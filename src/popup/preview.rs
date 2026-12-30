@@ -1,0 +1,221 @@
+//! Render the actual candidate painter offscreen. No Windows preferences
+//! are changed and no screen contents are captured.
+use super::*;
+use crate::engine::Engine;
+use std::{fs, io::BufWriter};
+
+unsafe fn render(view: View, dpi: u32, dark: bool, stem: &str) -> (i32, i32) {
+    let dc = CreateCompatibleDC(null_mut());
+    let f = Frame::layout(
+        dc,
+        view,
+        Font::new(dc, dpi, Preferences::default()),
+        1920,
+        0,
+    );
+    let (w, h) = (f.w, f.h);
+    let bmi = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut data = null_mut();
+    let bitmap = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut data, null_mut(), 0);
+    assert!(!data.is_null());
+    let prev = SelectObject(dc, bitmap);
+    f.draw(dc, None, Palette::system(dark, None));
+    GdiFlush();
+    let pixels = std::slice::from_raw_parts(data.cast::<u8>(), (w * h * 4) as usize);
+    let rgb: Vec<u8> = pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [p[2], p[1], p[0]])
+        .collect();
+    assert!(rgb.iter().min() < rgb.iter().max());
+    fs::create_dir_all("artifacts").unwrap();
+    let path = format!("artifacts/{stem}-{dpi}.png");
+    let file = BufWriter::new(fs::File::create(path).unwrap());
+    let mut enc = png::Encoder::new(file, w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header().unwrap().write_image_data(&rgb).unwrap();
+    let mut lf = LOGFONTW::default();
+    GetObjectW(
+        f.font.face,
+        size_of::<LOGFONTW>() as i32,
+        (&mut lf as *mut LOGFONTW).cast(),
+    );
+    println!(
+        "{} dpi, {} @ {} px, {w}x{h}",
+        dpi,
+        String::from_utf16_lossy(&lf.lfFaceName).trim_end_matches('\0'),
+        lf.lfHeight
+    );
+    SelectObject(dc, prev);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    (w, h)
+}
+
+#[test]
+fn reuse_buffer_on_repeated_compositions() {
+    unsafe {
+        // Render the transition from single-character to phrase candidates
+        // hundreds of times to the same backing store without showing a window.
+        let popup = Popup::new(|_| {}, || {});
+        assert!(!popup.wnd.is_null());
+        let dc = GetDC(popup.wnd);
+        let font = Font::new(dc, 96, Preferences::default());
+        let mut engine = Engine::default();
+        let mut views = vec![];
+        for ch in "nihao".chars() {
+            engine.handle(Action::Letter(ch));
+            views.push(engine.view());
+        }
+        let mut warm_bitmap = None;
+        let mut times = Vec::new();
+        for pass in 0..201 {
+            let mut width = 0;
+            for view in &views {
+                let before = std::time::Instant::now();
+                let frame = Frame::layout(dc, view.clone(), font.clone(), 1920, width);
+                width = frame.w;
+                popup.data.frame.replace(Some(frame));
+                popup.data.dirty.set(true);
+                popup.data.prepare(dc);
+                GdiFlush();
+                if pass > 0 {
+                    times.push(before.elapsed())
+                }
+                let surface = popup.data.surface.borrow();
+                let s = surface.as_ref().unwrap();
+                assert!(s.width >= width);
+                if let Some(bitmap) = warm_bitmap {
+                    assert_eq!(s.bitmap, bitmap)
+                }
+            }
+            warm_bitmap = popup.data.surface.borrow().as_ref().map(|s| s.bitmap);
+        }
+        times.sort_unstable();
+        println!(
+            "{} offscreen layouts and redraws, median {:?}, p95 {:?}",
+            times.len(),
+            times[times.len() / 2],
+            times[times.len() * 95 / 100]
+        );
+        ReleaseDC(popup.wnd, dc);
+    }
+}
+
+#[test]
+fn steady_layout_and_alpha() {
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        let mut s = Surface::new(dc, 1024, 256).unwrap();
+        for dpi in [96, 120, 144, 192] {
+            let font = Font::new(dc, dpi, Preferences::default());
+            let mut dims = None;
+            for seq in ["shi", "nihao", "hello", "world"] {
+                let mut e = Engine::default();
+                for c in seq.chars() {
+                    if let Some(write) = e.handle(Action::Letter(c)) {
+                        e.inserted(write);
+                    }
+                    if e.view().items.is_empty() {
+                        continue;
+                    }
+                    let f = Frame::layout(dc, e.view(), font.clone(), 1920, 0);
+                    assert_eq!(
+                        *dims.get_or_insert((f.w, f.h)),
+                        (f.w, f.h),
+                        "{dpi} {seq} {c}"
+                    );
+                    f.draw(s.dc, None, Palette::system(true, None));
+                    s.finish(&f);
+                    assert_eq!(*s.pixels, 0);
+                    for y in 0..f.h {
+                        assert_eq!(
+                            *s.pixels.offset((y * s.width + f.w / 2) as isize) >> 24,
+                            255
+                        );
+                    }
+                }
+            }
+        }
+        DeleteDC(dc);
+    }
+}
+
+#[test]
+fn themes_and_scaling() {
+    unsafe {
+        let mut e = Engine::default();
+        for c in "shi".chars() {
+            e.handle(Action::Letter(c));
+        }
+        let small = render(e.view(), 96, false, "light");
+        let large = render(e.view(), 144, false, "light");
+        assert!(large.0 > small.0 && large.1 > small.1);
+        assert_eq!(large, render(e.view(), 144, true, "dark"));
+        e.reset();
+        for c in "nih".chars() {
+            e.handle(Action::Letter(c));
+        }
+        render(e.view(), 144, true, "nih");
+        e.handle(Action::Letter('a'));
+        render(e.view(), 144, false, "niha");
+        e.handle(Action::Letter('o'));
+        render(e.view(), 96, false, "nihao");
+        render(e.view(), 144, true, "nihao");
+        e.reset();
+        for c in "chuangjie".chars() {
+            e.handle(Action::Letter(c));
+        }
+        e.handle(Action::Choose(2));
+        render(e.view(), 144, true, "composing");
+        e.reset();
+        for c in "nihaoshijie".chars() {
+            e.handle(Action::Letter(c));
+        }
+        render(e.view(), 144, false, "sentence");
+        for seq in [
+            "meiguo", "zhongguo", "pingguo", "kaixin", "USA", "hello", "world",
+        ] {
+            e.reset();
+            for c in seq.chars() {
+                if let Some(write) = e.handle(Action::Letter(c)) {
+                    e.inserted(write);
+                }
+            }
+            println!("emoji {seq} {:?}", e.view().items);
+            render(e.view(), 144, seq == "meiguo" || seq == "world", seq);
+        }
+        for seq in ["hel", "wor"] {
+            e.reset();
+            for c in seq.chars() {
+                e.handle(Action::Letter(c));
+            }
+            render(e.view(), 144, true, seq);
+            render(e.view(), 96, false, seq);
+        }
+        render(
+            crate::english::Word::suggest("Hell", true, true).view(),
+            144,
+            true,
+            "english",
+        );
+        render(
+            crate::english::Word::suggest("worl", true, true).view(),
+            144,
+            false,
+            "world-completion",
+        );
+    }
+}

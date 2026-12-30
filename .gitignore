@@ -1,0 +1,10 @@
+/.tools/
+/target/
+/dist/
+/artifacts/
+*.pdb
+*.zip
+*.dpapi
+*.pfx
+*.key
+*.sqlite3*

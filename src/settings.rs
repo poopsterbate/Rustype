@@ -1,0 +1,52 @@
+//! Read once per candidate window, then only on a settings notification.
+use windows_sys::{Win32::System::Registry::*, core::w};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Preferences {
+    pub theme: u32,
+    pub accent: Option<u32>,
+    pub scale: i32,
+    pub spacing: i32,
+    pub auto_english: bool,
+    pub completions: bool,
+    pub emoji: bool,
+    pub seconds: u32,
+}
+
+impl Preferences {
+    pub fn load() -> Self {
+        Self::read(|name, fallback| unsafe {
+            let mut value = 0u32;
+            let result = RegGetValueW(
+                HKEY_CURRENT_USER,
+                w!("Software\\Rustype"),
+                name,
+                RRF_RT_REG_DWORD,
+                std::ptr::null_mut(),
+                (&mut value as *mut u32).cast(),
+                &mut 4,
+            );
+            if result == 0 { value } else { fallback }
+        })
+    }
+    fn read(get: impl Fn(*const u16, u32) -> u32) -> Self {
+        let color = get(w!("Accent"), u32::MAX);
+        Self {
+            theme: get(w!("Theme"), 0),
+            accent: (color <= 0xffffff).then_some(color),
+            scale: get(w!("Scale"), 100).clamp(80, 180) as i32,
+            spacing: get(w!("Spacing"), 1).min(2) as i32,
+            auto_english: get(w!("AutoEnglish"), 1) != 0,
+            completions: get(w!("Completions"), 1) != 0,
+            emoji: get(w!("Emoji"), 1) != 0,
+            seconds: get(w!("IdleSeconds"), 3).min(60),
+        }
+    }
+}
+
+#[cfg(test)]
+impl Default for Preferences {
+    fn default() -> Self {
+        Self::read(|_, default| default)
+    }
+}

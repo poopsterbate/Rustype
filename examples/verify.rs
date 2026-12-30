@@ -1,0 +1,538 @@
+//! Integration check for an *installed* DLL. Exercises Windows TSF only in
+//! this process and drives a private RichEdit. No system-wide key injection.
+#![allow(unsafe_op_in_unsafe_fn)]
+use std::ptr::{null, null_mut};
+use windows::{
+    Win32::{
+        Foundation::{LPARAM, WPARAM},
+        System::Com::*,
+        UI::{Input::KeyboardAndMouse::HKL, TextServices::*},
+    },
+    core::{GUID, Result},
+};
+use windows_sys::{
+    Win32::{
+        Foundation::HWND,
+        System::LibraryLoader::*,
+        UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    },
+    core::w,
+};
+const CLSID: GUID = GUID::from_u128(0x128f0dd7_bec5_4ac0_8916_7e66d4ada36c);
+const PROFILE: GUID = GUID::from_u128(0xf40b4a10_7f29_4844_b6d3_865692494d9e);
+
+#[path = "support/reload.rs"]
+mod reload;
+
+unsafe fn pump() {
+    for _ in 0..4 {
+        let mut msg = MSG::default();
+        while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(3));
+    }
+}
+
+unsafe fn read(wnd: HWND) -> String {
+    let mut buf = [0u16; 512];
+    let n = GetWindowTextW(wnd, buf.as_mut_ptr(), 512);
+    String::from_utf16_lossy(&buf[..n as usize])
+}
+
+// A hidden host has no foreground keystroke manager. In this mode use
+// the installed service's own sink with the same real RichEdit context.
+enum Keys {
+    Host(ITfKeystrokeMgr),
+    Local(ITfKeyEventSink, ITfContext),
+}
+#[allow(non_snake_case)]
+impl Keys {
+    unsafe fn TestKeyDown(&self, k: WPARAM, l: LPARAM) -> Result<windows::core::BOOL> {
+        match self {
+            Self::Host(mgr) => mgr.TestKeyDown(k, l),
+            Self::Local(s, c) => s.OnTestKeyDown(c, k, l),
+        }
+    }
+    unsafe fn KeyDown(&self, k: WPARAM, l: LPARAM) -> Result<windows::core::BOOL> {
+        match self {
+            Self::Host(mgr) => mgr.KeyDown(k, l),
+            Self::Local(s, c) => s.OnKeyDown(c, k, l),
+        }
+    }
+    unsafe fn TestKeyUp(&self, k: WPARAM, l: LPARAM) -> Result<windows::core::BOOL> {
+        match self {
+            Self::Host(mgr) => mgr.TestKeyUp(k, l),
+            Self::Local(s, c) => s.OnTestKeyUp(c, k, l),
+        }
+    }
+    unsafe fn KeyUp(&self, k: WPARAM, l: LPARAM) -> Result<windows::core::BOOL> {
+        match self {
+            Self::Host(mgr) => mgr.KeyUp(k, l),
+            Self::Local(s, c) => s.OnKeyUp(c, k, l),
+        }
+    }
+}
+unsafe fn dispatch(keys: &Keys, k: u8) -> Result<std::time::Duration> {
+    let vk = WPARAM(k as usize);
+    let flags = LPARAM(1 | ((MapVirtualKeyW(k.into(), MAPVK_VK_TO_VSC) as isize) << 16));
+    let start = std::time::Instant::now();
+    assert!(keys.TestKeyDown(vk, flags)?.as_bool(), "rejected key {k}");
+    assert!(keys.KeyDown(vk, flags)?.as_bool(), "not handled {k}");
+    let up = LPARAM(flags.0 | (0xc0000000u32 as isize));
+    if keys.TestKeyUp(vk, up)?.as_bool() {
+        let _ = keys.KeyUp(vk, up)?;
+    }
+    Ok(start.elapsed())
+}
+unsafe fn press(keys: &Keys, k: u8) -> Result<std::time::Duration> {
+    let time = dispatch(keys, k)?;
+    pump();
+    Ok(time)
+}
+unsafe fn popup_visible() -> bool {
+    unsafe extern "system" fn check(w: HWND, found: isize) -> i32 {
+        let mut buf = [0u16; 96];
+        let n = GetClassNameW(w, buf.as_mut_ptr(), 96);
+        if IsWindowVisible(w) != 0
+            && String::from_utf16_lossy(&buf[..n as usize]).starts_with("Rustype.Candidates.")
+        {
+            *(found as *mut bool) = true;
+            return 0;
+        }
+        1
+    }
+    let mut result = false;
+    EnumThreadWindows(
+        windows_sys::Win32::System::Threading::GetCurrentThreadId(),
+        Some(check),
+        (&mut result as *mut bool) as isize,
+    );
+    result
+}
+unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
+    use windows::core::Interface;
+    let manual = std::env::args().any(|arg| arg == "--manual");
+    let background = staged.is_some() || std::env::args().any(|arg| arg == "--background");
+    let tm: ITfThreadMgr = CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER)?;
+    let mut app_id = 0;
+    if background {
+        tm.cast::<ITfThreadMgrEx>()?.ActivateEx(
+            &mut app_id,
+            TF_TMAE_NOACTIVATETIP | TF_TMAE_NOACTIVATEKEYBOARDLAYOUT,
+        )?;
+    } else {
+        tm.Activate()?;
+    }
+    let pm: ITfInputProcessorProfileMgr =
+        CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?;
+    let mut profile = TF_INPUTPROCESSORPROFILE::default();
+    pm.GetProfile(
+        TF_PROFILETYPE_INPUTPROCESSOR,
+        0x804,
+        &CLSID,
+        &PROFILE,
+        HKL::default(),
+        &mut profile,
+    )?;
+    println!(
+        "{}-bit profile flags = {} category = {:?}",
+        usize::BITS,
+        profile.dwFlags,
+        profile.catid
+    );
+    assert_eq!(profile.catid, GUID_TFCAT_TIP_KEYBOARD);
+    assert_ne!(profile.dwFlags & TF_IPP_FLAG_ENABLED, 0);
+    let service: ITfTextInputProcessor = if let Some(fixture) = staged {
+        fixture.create()?
+    } else {
+        CoCreateInstance(&CLSID, None, CLSCTX_INPROC_SERVER)?
+    };
+    println!("COM activation passed");
+    let module = LoadLibraryExW(w!("msftedit.dll"), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
+    assert!(!module.is_null());
+    let parent = CreateWindowExW(
+        if background { WS_EX_NOACTIVATE } else { 0 },
+        w!("STATIC"),
+        if manual {
+            w!("Rustype temporary test - text is not saved")
+        } else {
+            w!("Rustype integration test")
+        },
+        WS_OVERLAPPEDWINDOW,
+        80,
+        80,
+        500,
+        150,
+        null_mut(),
+        null_mut(),
+        null_mut(),
+        null(),
+    );
+    let edit = CreateWindowExW(
+        0,
+        if manual {
+            w!("EDIT")
+        } else {
+            w!("RICHEDIT50W")
+        },
+        w!(""),
+        WS_VISIBLE | WS_CHILD | ES_MULTILINE as u32,
+        0,
+        0,
+        480,
+        80,
+        parent,
+        null_mut(),
+        null_mut(),
+        null(),
+    );
+    assert!(!edit.is_null());
+    if !manual {
+        SendMessageW(edit, WM_USER + 204, 0x10000, 0x10000);
+    }
+    if !background {
+        ShowWindow(parent, SW_SHOW);
+        for _ in 0..3500 {
+            pump();
+            if GetForegroundWindow() == parent {
+                break;
+            }
+        }
+        assert_eq!(
+            GetForegroundWindow(),
+            parent,
+            "The test window needs keyboard focus"
+        );
+    }
+    SetFocus(edit);
+    pump();
+    let mut old = TF_INPUTPROCESSORPROFILE::default();
+    if background {
+        println!("Private client id {app_id}");
+        // The test client owns its own sink dispatch. With NOACTIVATETIP,
+        // TSF will reject registration as its foreground keystroke handler.
+        if let Err(err) = service.Activate(&tm, app_id) {
+            if err.code() != windows::Win32::Foundation::E_INVALIDARG {
+                return Err(err);
+            }
+            println!("No foreground registration. Testing direct COM events.");
+        }
+    } else {
+        pm.GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut old)?;
+        println!("Starting profile {:x} {:?}", old.langid, old.clsid);
+        let mut layouts = [null_mut(); 24];
+        let n = GetKeyboardLayoutList(24, layouts.as_mut_ptr());
+        let ls = &layouts[..n as usize];
+        println!("Layouts {:?}, current {:?}", ls, GetKeyboardLayout(0));
+        if let Some(hkl) = ls.iter().find(|h| **h as usize & 0xffff == 0x804) {
+            ActivateKeyboardLayout(*hkl, 0);
+            pump();
+        }
+        pm.ActivateProfile(
+            TF_PROFILETYPE_INPUTPROCESSOR,
+            0x804,
+            &CLSID,
+            &PROFILE,
+            HKL::default(),
+            TF_IPPMF_FORPROCESS,
+        )?;
+        pump();
+        for _ in 0..15 {
+            pump()
+        }
+    }
+    println!(
+        "Is foreground {} has focus {:?}",
+        GetForegroundWindow() == parent,
+        tm.IsThreadFocus()
+    );
+    if !background {
+        pm.GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut profile)?;
+    }
+    println!(
+        "Active lang = {:x} clsid = {:?}, flags = {} layout = {:?} thread flags = {:x}",
+        profile.langid,
+        profile.clsid,
+        profile.dwFlags,
+        GetKeyboardLayout(0),
+        tm.cast::<ITfThreadMgrEx>()?.GetActiveFlags()?
+    );
+    SetFocus(edit);
+    pump();
+    let keys = tm.cast::<ITfKeystrokeMgr>()?;
+    println!(
+        "Focused doc {:?}, foreground TIP {:?}",
+        tm.GetFocus(),
+        keys.GetForeground()
+    );
+    let ctx = tm.GetFocus()?.GetTop()?;
+    println!(
+        "Top context {:?}, target {:?}, host {:?}",
+        ctx,
+        ctx.GetActiveView()?.GetWnd(),
+        edit
+    );
+    let keys = if background {
+        Keys::Local(service.cast()?, ctx.clone())
+    } else {
+        assert_eq!(keys.GetForeground()?, CLSID);
+        Keys::Host(keys)
+    };
+    if manual {
+        // Normal Win32 message loop, no explicit key dispatch to TSF.
+        // Close the window to finish, or let it time out.
+        for _ in 0..7000 {
+            if IsWindow(parent) == 0 {
+                break;
+            }
+            pump();
+        }
+    } else {
+        assert_eq!(ctx.GetActiveView()?.GetWnd()?.0, edit);
+        let mut timings = vec![];
+        for (seq, expect) in [
+            ("SHI ", "是"),
+            ("NIH ", "是你好"),
+            ("CHUANGJIE35", "是你好创界"),
+            ("CHUANGJIE ", "是你好创界创界"),
+            ("SHI2", "是你好创界创界时"),
+            ("SHI ", "是你好创界创界时时"),
+            ("ZH\x1b", "是你好创界创界时时"),
+            ("SHI\x22\x22\x224", "是你好创界创界时时室"),
+            ("SHI ", "是你好创界创界时时室时"),
+            ("ZHONGGUO ", "是你好创界创界时时室时中国"),
+            ("NIHAO ", "是你好创界创界时时室时中国你好"),
+            ("NIHA1", "是你好创界创界时时室时中国你好你好"),
+            ("CHUANGJ ", "是你好创界创界时时室时中国你好你好创界"),
+        ] {
+            for k in seq.bytes() {
+                timings.push(press(&keys, k)?);
+            }
+            let got = read(edit);
+            println!("{seq:?} => {got:?}");
+            assert_eq!(got, expect);
+            assert!(!popup_visible(), "popup still visible after {seq}");
+        }
+        println!("First key on a new profile {:?}", timings.remove(0));
+        timings.sort_unstable();
+        println!(
+            "TSF key handlers, {} keys, median {:?}, p95 {:?}, max {:?}",
+            timings.len(),
+            timings[timings.len() / 2],
+            timings[timings.len() * 95 / 100],
+            timings.last().unwrap()
+        );
+        // Exercise the TSF path for every letter and Space. Hosts may
+        // query a key several times before issuing one actual KeyDown.
+        let base = read(edit);
+        for (seq, expect, visible) in [
+            ("HELL", "hell", true),
+            ("O", "hello", true),
+            (" ", "hello ", false),
+            ("WORL", "hello worl", true),
+            ("D ", "hello world ", false),
+            ("NIHAO ", "hello world 你好", false),
+            ("HELL\t", "hello world 你好hello", false),
+            ("WORL\t", "hello world 你好helloworld", false),
+            ("HEL5", "hello world 你好helloworldhello", false),
+            ("WOR5", "hello world 你好helloworldhelloworld", false),
+        ] {
+            for k in seq.bytes() {
+                if k == b' ' {
+                    for _ in 0..2 {
+                        assert!(keys.TestKeyDown(WPARAM(k as usize), LPARAM(1))?.as_bool());
+                    }
+                }
+                press(&keys, k)?;
+            }
+            assert_eq!(read(edit).to_ascii_lowercase(), format!("{base}{expect}"));
+            assert_eq!(popup_visible(), visible, "{seq}");
+            println!("{seq:?} => {expect:?}, visible={visible}");
+        }
+        let before = read(edit).to_ascii_lowercase();
+        let mut expected = before;
+        let start = std::time::Instant::now();
+        for _ in 0..8 {
+            for &k in b"HELLO WORLD NIHAO " {
+                dispatch(&keys, k)?;
+            }
+            expected.push_str("hello world 你好");
+        }
+        let time = start.elapsed();
+        pump();
+        assert_eq!(read(edit).to_ascii_lowercase(), expected);
+        assert!(!popup_visible());
+        println!("144 consecutive mixed keys passed in {time:?}, without pauses between keys");
+        if std::env::args().any(|arg| arg == "--idle") {
+            let wait = |ms| {
+                let until = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+                while std::time::Instant::now() < until {
+                    pump();
+                }
+            };
+            let base = read(edit).to_ascii_lowercase();
+            for k in b"HELL" {
+                press(&keys, *k)?;
+            }
+            wait(1650);
+            press(&keys, b'O')?;
+            wait(1650);
+            assert!(popup_visible(), "did not extend timer");
+            wait(1550);
+            assert!(!popup_visible());
+            assert_eq!(read(edit).to_ascii_lowercase(), format!("{base}hello"));
+            for k in b"NIH" {
+                press(&keys, *k)?;
+            }
+            wait(3250);
+            assert!(popup_visible(), "timed out in Pinyin");
+            press(&keys, b' ')?;
+            assert_eq!(read(edit).to_ascii_lowercase(), format!("{base}hello你好"));
+            for k in b"HELL" {
+                press(&keys, *k)?;
+            }
+            assert!(
+                !keys
+                    .TestKeyDown(WPARAM(b'7' as usize), LPARAM(1))?
+                    .as_bool()
+            );
+            assert!(!popup_visible());
+            std::thread::sleep(std::time::Duration::from_millis(3250));
+            for k in b"NIHAO " {
+                press(&keys, *k)?;
+            }
+            assert_eq!(
+                read(edit).to_ascii_lowercase(),
+                format!("{base}hello你好hell你好")
+            );
+            println!("English idle timer, extension, stalled message loop and Pinyin pause passed");
+        }
+        if let Some(fixture) = staged {
+            fixture.exercise(&keys, edit)?;
+        } else if std::env::args().any(|a| a == "--await-update") {
+            reload::installed(&keys, edit)?;
+        }
+        for (seq, expected) in [
+            ("MEIGUO2", "🇺🇸"),
+            ("MEIGUO2", "🇺🇸"),
+            ("MEIGUO ", "美国"),
+            ("ZHONGGUO2", "🇨🇳"),
+            ("KAIXIN2", "😄"),
+            ("PINGGUO2", "🍎"),
+            ("USA2", "🇺🇸"),
+            ("USA ", "usa "),
+            ("USA1", "usa"),
+            ("HELLO2", "👋"),
+        ] {
+            let base = read(edit);
+            for key in seq.bytes() {
+                press(&keys, key)?;
+            }
+            let result = read(edit);
+            assert_eq!(
+                result.strip_prefix(&base).unwrap().to_ascii_lowercase(),
+                expected,
+                "{seq}"
+            );
+            assert!(!popup_visible());
+            println!("{seq:?} => {expected:?}");
+        }
+        // Esc dismisses an English suggestion, digits stay native.
+        for &k in b"TEST\x1b" {
+            press(&keys, k)?;
+        }
+        assert!(!popup_visible());
+        assert!(
+            !keys
+                .TestKeyDown(WPARAM(b'1' as usize), LPARAM(1))?
+                .as_bool()
+        );
+        press(&keys, b' ')?;
+        assert!(read(edit).to_ascii_lowercase().ends_with("test "));
+        // Local empty Windows control with the password style, no credentials.
+        let private = CreateWindowExW(
+            0,
+            w!("EDIT"),
+            w!(""),
+            WS_CHILD | WS_VISIBLE | ES_PASSWORD as u32,
+            0,
+            85,
+            300,
+            30,
+            parent,
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        assert!(!private.is_null());
+        press(&keys, b'N')?;
+        assert!(popup_visible());
+        SetFocus(private);
+        if let Keys::Local(s, _) = &keys {
+            s.OnSetFocus(false)?;
+        }
+        pump();
+        assert_eq!(GetFocus(), private);
+        assert!(!popup_visible());
+        assert!(
+            !keys
+                .TestKeyDown(WPARAM(b'N' as usize), LPARAM(1))?
+                .as_bool()
+        );
+        assert!(!popup_visible());
+        SetFocus(edit);
+        pump();
+        DestroyWindow(private);
+        println!("Password-style edit bypass passed");
+    }
+    if background {
+        service.Deactivate()?;
+    } else if old.dwProfileType == TF_PROFILETYPE_KEYBOARDLAYOUT {
+        ActivateKeyboardLayout(old.hkl.0, 0);
+        pump();
+    } else if old.dwProfileType != 0 {
+        pm.ActivateProfile(
+            old.dwProfileType,
+            old.langid,
+            &old.clsid,
+            &old.guidProfile,
+            old.hkl,
+            0,
+        )?;
+        pump();
+    }
+    for _ in 0..if background { 0 } else { 150 } {
+        pump();
+    }
+    DestroyWindow(parent);
+    tm.Deactivate()?;
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!(
+        "rustype-check-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    unsafe {
+        std::env::set_var("LOCALAPPDATA", &dir);
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let staged = std::env::args()
+            .any(|a| a == "--reload")
+            .then(|| reload::Fixture::stage(&dir));
+        let result = check(staged.as_ref());
+        drop(staged);
+        CoUninitialize();
+        let _ = std::fs::remove_file(dir.join("Rustype/choices.sqlite3"));
+        let _ = std::fs::remove_dir(dir.join("Rustype"));
+        let _ = std::fs::remove_dir(dir);
+        result
+    }
+}

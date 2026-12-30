@@ -1,0 +1,1087 @@
+use crate::{
+    dictionary::{self, Choice},
+    english::Word,
+    history::History,
+};
+use std::collections::HashSet;
+
+pub const PAGE: usize = 5;
+const MAX: usize = 63;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Letter(char),
+    Separator,
+    Back,
+    Cancel,
+    Choose(usize),
+    Accept,
+    Previous,
+    Next,
+    Left,
+    Right,
+    Singles,
+    Punct(char),
+}
+
+#[derive(Default)]
+pub struct Engine {
+    code: String,
+    original: String,
+    required: u64,
+    picked: Vec<Choice>,
+    pub choices: Vec<Choice>,
+    pub cursor: usize,
+    pub english: Option<Word>,
+    pub(crate) pinyin_only: bool,
+    pub(crate) hide_completions: bool,
+    pub(crate) hide_emoji: bool,
+    history: Option<History>,
+}
+
+#[derive(Clone)]
+pub struct Commit {
+    pub text: String,
+    pub literal: bool,
+    pub replace: Option<String>,
+    code: String,
+    parts: Vec<Choice>,
+}
+
+impl Commit {
+    fn plain(text: String, literal: bool) -> Self {
+        Self {
+            text,
+            literal,
+            replace: None,
+            code: String::new(),
+            parts: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct View {
+    pub reading: String,
+    pub hint: String,
+    pub items: Vec<String>,
+    pub selected: usize,
+    pub page: usize,
+    pub pages: usize,
+    pub english: bool,
+}
+
+fn mask(n: usize) -> u64 {
+    u64::MAX >> (63 - n)
+}
+
+// Find an exact cover of the spelling. Edges are whole dictionary words.
+// Each boundary written by the user is mandatory. The cost favors common
+// words over accidental chains of characters with very short syllables.
+fn paths(code: &str, required: u64) -> Vec<Option<(f64, Choice)>> {
+    let n = code.len();
+    let mut best = vec![None; n + 1];
+    best[n] = Some((
+        0.,
+        Choice {
+            text: String::new(),
+            ends: 0,
+            prediction: None,
+        },
+    ));
+    for i in (0..n).rev() {
+        for j in (i + 1..=n).rev() {
+            let Some((tail_cost, tail)) = &best[j] else {
+                continue;
+            };
+            let need = ((required & mask(j)) >> i) & !1;
+            let Some((text, ends, w)) = dictionary::matches(&code[i..j], need).next() else {
+                continue;
+            };
+            let single = ends.count_ones() == 1;
+            let cost = tail_cost + if single { 23. } else { 18. } - (w.max(1) as f64).ln();
+            if best[i].as_ref().is_none_or(|(c, _)| cost < *c) {
+                best[i] = Some((
+                    cost,
+                    Choice {
+                        text: format!("{text}{}", tail.text),
+                        ends: ends | (tail.ends << (j - i)),
+                        prediction: None,
+                    },
+                ));
+            }
+        }
+    }
+    best
+}
+
+// Extend only the last syllable. Earlier letters and explicit apostrophes
+// must match exactly. This never substitutes, drops or swaps sounds.
+fn predictions(code: &str, required: u64, history: Option<&History>) -> Vec<Choice> {
+    let n = code.len();
+    if required & (1 << n) != 0 || n == MAX {
+        return Vec::new();
+    }
+    let mut result = history
+        .and_then(|h| h.predict(code, required).ok())
+        .unwrap_or_default();
+    let mut ranked = Vec::new();
+    for start in n.saturating_sub(5)..n {
+        if required & !mask(start) != 0 {
+            continue;
+        }
+        let partial = &code[start..];
+        let boundary = if start == 0 { 0 } else { 1 << start };
+        for syllable in dictionary::starting_with(partial).filter(|s| s.len() > partial.len()) {
+            let key = format!("{}{syllable}", &code[..start]);
+            if key.len() > MAX {
+                continue;
+            }
+            let end = 1u64 << key.len();
+            for (text, ends, freq) in dictionary::matches(&key, required | boundary)
+                .filter(|(_, ends, _)| ends & !mask(start) == end)
+                .take(PAGE)
+            {
+                // Complete greetings are useful as standalone suggestions.
+                // The source corpus favors unfinished fragments like 你还.
+                let weight = if text == "你好" {
+                    freq.saturating_mul(2)
+                } else {
+                    freq
+                };
+                ranked.push((std::cmp::Reverse(weight), key.clone(), text, ends));
+            }
+        }
+    }
+    ranked.sort_unstable();
+    result.extend(
+        ranked
+            .into_iter()
+            .take(3 * PAGE)
+            .map(|(_, key, text, ends)| Choice {
+                text: text.to_owned(),
+                ends,
+                prediction: Some(key),
+            }),
+    );
+    result
+}
+
+fn lookup(code: &str, required: u64, history: Option<&History>) -> Vec<Choice> {
+    let mut list = Vec::new();
+    if code.is_empty() {
+        return list;
+    }
+    let best = paths(code, required);
+    let mut seen = HashSet::new();
+    // Show normal syllable boundaries first. For example, chuang|jie
+    // must come before a possible but unlikely chuang|ji|e split.
+    let preferred = best[0].as_ref().map_or(0, |(_, word)| word.ends);
+    let aligned = |len: &usize| preferred & (1 << *len) != 0;
+    let lengths = (1..=code.len()).rev();
+    for len in lengths
+        .clone()
+        .filter(aligned)
+        .chain(lengths.filter(|n| !aligned(n)))
+    {
+        if best[0].is_some() && best[len].is_none() {
+            continue;
+        }
+        let key = &code[..len];
+        let need = required & mask(len);
+        let mut raw = dictionary::matches(key, need).peekable();
+        let exact = len == code.len();
+        if !exact && raw.peek().is_none() && history.is_none() {
+            continue;
+        }
+        if let Some(h) = history
+            && let Ok(learned) = h.get(key, need)
+        {
+            for choice in learned {
+                if seen.insert(choice.text.clone()) {
+                    list.push(choice)
+                }
+            }
+        }
+        if exact && raw.peek().is_none() && list.is_empty() {
+            for word in predictions(code, required, history) {
+                if seen.insert(word.text.clone()) {
+                    list.push(word)
+                }
+            }
+        }
+        // Offer a sentence when there is no single dictionary entry.
+        // Don't fabricate a two-character name from two unrelated syllables.
+        if exact
+            && raw.peek().is_none()
+            && let Some((_, sentence)) = &best[0]
+            && sentence.ends.count_ones() >= 3
+            && seen.insert(sentence.text.clone())
+        {
+            list.push(sentence.clone());
+        }
+        for (text, ends, _) in raw {
+            if seen.insert(text.to_owned()) {
+                list.push(Choice {
+                    text: text.to_owned(),
+                    ends,
+                    prediction: None,
+                })
+            }
+        }
+    }
+    list
+}
+
+impl Engine {
+    pub fn local() -> Self {
+        Self {
+            history: History::local(),
+            ..Self::default()
+        }
+    }
+    pub fn active(&self) -> bool {
+        !self.code.is_empty()
+    }
+    pub fn reset(&mut self) {
+        self.english = None;
+        self.code.clear();
+        self.original.clear();
+        self.required = 0;
+        self.picked.clear();
+        self.choices.clear();
+        self.cursor = 0;
+    }
+    fn consumed(&self) -> usize {
+        self.picked.iter().map(Choice::len).sum()
+    }
+    fn literal(&self) -> Commit {
+        let mut text: String = self.picked.iter().map(|c| c.text.as_str()).collect();
+        for (i, c) in self.original.bytes().enumerate().skip(self.consumed()) {
+            text.push(c as char);
+            if self.required & (1 << (i + 1)) != 0 {
+                text.push('\'')
+            }
+        }
+        Commit::plain(text, true)
+    }
+    fn refresh(&mut self) {
+        let start = self.consumed();
+        self.cursor = 0;
+        self.choices = lookup(
+            &self.code[start..],
+            (self.required >> start) & !1,
+            self.history.as_ref(),
+        );
+        if !self.hide_emoji && start == 0 && !self.choices.is_empty() {
+            // Only completed words qualify. A partial syllable or an emoji
+            // for just the first character must not crowd out the full word.
+            let found = self
+                .choices
+                .iter()
+                .take(PAGE - 1)
+                .enumerate()
+                .find_map(|(i, c)| {
+                    if c.prediction.is_some() || c.len() != self.code.len() {
+                        return None;
+                    }
+                    crate::emoji::lookup(&c.text).map(|symbol| (i + 1, symbol, c.ends))
+                });
+            if let Some((slot, symbol, ends)) = found {
+                self.choices.insert(
+                    slot,
+                    Choice {
+                        text: symbol.into(),
+                        ends,
+                        prediction: None,
+                    },
+                );
+                return;
+            }
+            // A few English names (sun, moon, panda...) also parse as
+            // Pinyin. Offer the pair together after the Chinese choices.
+            if !self.pinyin_only
+                && self.required == 0
+                && let Some(symbol) = crate::emoji::lookup(&self.code)
+            {
+                let slot = self.choices.len().min(PAGE - 2);
+                for (i, text) in [self.original.clone(), symbol.to_owned()]
+                    .into_iter()
+                    .enumerate()
+                {
+                    self.choices.insert(
+                        slot + i,
+                        Choice {
+                            text,
+                            ends: 1 << self.code.len(),
+                            prediction: None,
+                        },
+                    );
+                }
+                return;
+            }
+        }
+        // "hel" and "wor" still have possible Pinyin endings. Keep the
+        // leading Chinese choices and offer explicit English completions
+        // only when the Pinyin is incomplete, never for "shi" or "nihao".
+        if !self.pinyin_only
+            && !self.hide_completions
+            && start == 0
+            && self.required == 0
+            && (3..=6).contains(&self.code.len())
+            && self.choices.len() >= 3
+            && !dictionary::possible(&self.code, 1 << self.code.len())
+        {
+            for (slot, text) in crate::english::common(&self.code, &self.original).enumerate() {
+                self.choices.insert(
+                    3 + slot,
+                    Choice {
+                        ends: 1 << text.len(),
+                        prediction: Some(text.to_ascii_lowercase()),
+                        text,
+                    },
+                );
+            }
+        }
+    }
+
+    pub fn view(&self) -> View {
+        if let Some(word) = &self.english {
+            return word.view();
+        }
+        let start = self.consumed();
+        let mut reading: String = self.picked.iter().map(|c| c.text.as_str()).collect();
+        if start != 0 {
+            reading.push(' ')
+        }
+        let choice = self.choices.get(self.cursor);
+        let typed = &self.code[start..];
+        let prediction = choice.and_then(|c| c.prediction.as_deref());
+        let mut inferred = choice.map_or(0, |c| c.ends << start);
+        let hint = match prediction {
+            Some(key) if key.starts_with(typed) => key[typed.len()..].to_owned(),
+            Some(key) => {
+                inferred = 0;
+                format!("  ·  {key}")
+            }
+            None => String::new(),
+        };
+        for i in start..self.code.len() {
+            if i > start && (self.required | inferred) & (1 << i) != 0 {
+                reading.push('\'')
+            }
+            reading.push(self.code.as_bytes()[i] as char)
+        }
+        if self.required & (1 << self.code.len()) != 0 {
+            reading.push('\'')
+        }
+        let page = self.cursor / PAGE;
+        View {
+            reading,
+            hint,
+            items: self
+                .choices
+                .iter()
+                .skip(page * PAGE)
+                .take(PAGE)
+                .map(|c| c.text.clone())
+                .collect(),
+            selected: self.cursor % PAGE,
+            page,
+            pages: self.choices.len().div_ceil(PAGE),
+            english: false,
+        }
+    }
+
+    // No mutation for a final choice until the target confirms insertion.
+    pub fn handle(&mut self, action: Action) -> Option<Commit> {
+        use Action::*;
+        if let Some(word) = &self.english {
+            return match action {
+                // The prefix has already been written to the editor.
+                Letter(ch) => Some(Commit::plain(ch.to_string(), true)),
+                Choose(1) if word.symbol.is_some() => {
+                    let mut c = Commit::plain(word.symbol?.into(), false);
+                    c.replace = Some(word.prefix.clone());
+                    Some(c)
+                }
+                Choose(slot) => Some(Commit::plain(word.suffix(slot)?.to_owned(), false)),
+                Accept => Some(Commit::plain(" ".into(), false)),
+                _ => None,
+            };
+        }
+        let end = self.code.len();
+        match action {
+            Letter(c) if c.is_ascii_alphabetic() && end < MAX => {
+                self.code.push(c.to_ascii_lowercase());
+                self.original.push(c);
+            }
+            Letter(c) if c.is_ascii_alphabetic() => {
+                let mut raw = self.literal();
+                raw.text.push(c);
+                return Some(raw);
+            }
+            Separator if end > self.consumed() => self.required |= 1 << end,
+            Back if end > 0 => {
+                if self.required & (1 << end) != 0 {
+                    self.required &= !(1 << end)
+                } else if self.picked.pop().is_none() {
+                    self.code.pop();
+                    self.original.pop();
+                }
+            }
+            Cancel => {
+                self.reset();
+                return None;
+            }
+            Singles => {
+                if let Some(i) = self.choices.iter().position(|c| {
+                    !c.text.is_ascii()
+                        && c.ends.count_ones() == 1
+                        && crate::emoji::image(&c.text).is_none()
+                }) {
+                    self.cursor = i;
+                }
+                return None;
+            }
+            Previous | Next | Left | Right => {
+                let last = self.choices.len().saturating_sub(1);
+                self.cursor = match action {
+                    Previous => (self.cursor / PAGE).saturating_sub(1) * PAGE,
+                    Next if (self.cursor / PAGE + 1) * PAGE <= last => {
+                        (self.cursor / PAGE + 1) * PAGE
+                    }
+                    Left => self.cursor.saturating_sub(1),
+                    Right => (self.cursor + 1).min(last),
+                    _ => self.cursor,
+                };
+                return None;
+            }
+            Punct(c) if !self.active() => {
+                return Some(Commit::plain(c.to_string(), false));
+            }
+            Choose(_) | Accept | Punct(_) => {
+                let idx = if let Choose(slot) = action {
+                    self.cursor / PAGE * PAGE + slot
+                } else {
+                    self.cursor
+                };
+                let c = self.choices.get(idx)?.clone();
+                if c.text.is_ascii() || crate::emoji::image(&c.text).is_some() {
+                    let mut word = c.text;
+                    if let Punct(ch) = action {
+                        word.push(ch);
+                    }
+                    return Some(Commit::plain(word, false));
+                }
+                if c.prediction.is_none() && self.consumed() + c.len() < end {
+                    if !matches!(action, Punct(_)) {
+                        self.picked.push(c);
+                    }
+                } else {
+                    let mut code = self.code.clone();
+                    if let Some(key) = &c.prediction {
+                        code.replace_range(self.consumed().., key);
+                    }
+                    let mut parts = self.picked.clone();
+                    parts.push(c);
+                    let mut text: String = parts.iter().map(|p| p.text.as_str()).collect();
+                    // Do not overflow the 63-letter boundary mask with a predicted ending.
+                    if !code.starts_with(&self.code) || code.len() > MAX {
+                        parts.clear()
+                    }
+                    if let Punct(ch) = action {
+                        text.push(ch)
+                    }
+                    return Some(Commit {
+                        text,
+                        replace: None,
+                        code,
+                        parts,
+                        literal: false,
+                    });
+                }
+            }
+            _ => return None,
+        }
+        if matches!(action, Letter(_) | Separator) {
+            let start = self.consumed();
+            if !dictionary::possible(&self.code[start..], (self.required >> start) & !1) {
+                return Some(self.literal());
+            }
+        }
+        self.refresh();
+        (self.active() && self.choices.is_empty()).then(|| self.literal())
+    }
+
+    // Windows can accept an asynchronous edit. Move on to the next key
+    // immediately, but record a choice only once the edit actually succeeds.
+    pub fn advance(&mut self, commit: &Commit) {
+        let english = (commit.literal && !self.pinyin_only).then(|| {
+            let previous = self.english.take();
+            if previous.as_ref().is_some_and(|w| !w.tracking())
+                || (self.hide_completions && self.hide_emoji)
+            {
+                return Word::default();
+            }
+            let mut word = previous.unwrap_or_default();
+            word.prefix.push_str(&commit.text);
+            Word::suggest(&word.prefix, !self.hide_completions, !self.hide_emoji)
+        });
+        self.reset();
+        self.english = english;
+    }
+
+    pub fn learn(&mut self, commit: &Commit) {
+        if !commit.parts.is_empty()
+            && let Some(h) = &mut self.history
+        {
+            let _ = h.save(&commit.code, &commit.parts);
+        }
+    }
+    #[cfg(test)]
+    pub fn inserted(&mut self, commit: Commit) {
+        self.advance(&commit);
+        self.learn(&commit);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+    fn fresh() -> Engine {
+        Engine {
+            history: Some(History::open(Path::new(":memory:")).unwrap()),
+            ..Engine::default()
+        }
+    }
+    fn type_in(e: &mut Engine, code: &str) {
+        for c in code.chars() {
+            e.handle(if c == '\'' {
+                Action::Separator
+            } else {
+                Action::Letter(c)
+            });
+        }
+    }
+    fn choose(e: &mut Engine, s: &str) -> Option<Commit> {
+        let i = e
+            .choices
+            .iter()
+            .position(|c| c.text == s)
+            .unwrap_or_else(|| panic!("no {s} for {}", e.code));
+        while e.cursor / PAGE < i / PAGE {
+            e.handle(Action::Next);
+        }
+        e.handle(Action::Choose(i % PAGE))
+    }
+    #[test]
+    fn typing_preferences_are_independent() {
+        let mut e = fresh();
+        e.pinyin_only = true;
+        type_in(&mut e, "hel");
+        assert!(!e.view().items.iter().any(|item| item.is_ascii()));
+        let literal = e.handle(Action::Letter('l')).unwrap();
+        assert_eq!(literal.text, "hell");
+        e.inserted(literal);
+        assert!(e.english.is_none());
+        type_in(&mut e, "nihao");
+        assert_eq!(e.view().items[0], "你好");
+        e.reset();
+        e.pinyin_only = false;
+        e.hide_emoji = true;
+        type_in(&mut e, "meiguo");
+        assert!(!e.view().items.iter().any(|c| c == "🇺🇸"));
+        e.reset();
+        type_in(&mut e, "hel");
+        assert!(e.view().items.iter().any(|c| c == "hello"));
+        e.reset();
+        e.hide_completions = true;
+        for c in "hello".chars() {
+            if let Some(write) = e.handle(Action::Letter(c)) {
+                e.inserted(write);
+            }
+        }
+        assert!(!e.english.as_ref().unwrap().visible());
+    }
+    #[test]
+    fn common_spellings() {
+        println!("{} dictionary entries", dictionary::ENTRIES);
+        for (code, expected) in [
+            ("shi", "是"),
+            ("nihao", "你好"),
+            ("zhongguo", "中国"),
+            ("woaini", "我爱你"),
+            ("nihaoshijie", "你好世界"),
+            ("jintiantianqi", "今天天气"),
+            ("xi'an", "西安"),
+            ("nv", "女"),
+            ("lv", "绿"),
+        ] {
+            let mut e = fresh();
+            type_in(&mut e, code);
+            assert_eq!(e.choices[0].text, expected, "{code}");
+        }
+    }
+    #[test]
+    fn incomplete_spelling_always_has_candidates() {
+        for letter in 'a'..='z' {
+            let mut e = fresh();
+            let result = e.handle(Action::Letter(letter));
+            if matches!(letter, 'i' | 'u' | 'v') {
+                assert!(result.is_some_and(|c| c.literal && c.text == letter.to_string()));
+            } else {
+                assert!(result.is_none());
+                assert!(!e.view().items.is_empty(), "{letter}");
+            }
+        }
+        for code in [
+            "sh",
+            "nihaoq",
+            "siq",
+            "chuanjieq",
+            "xi'an",
+            "zhonghua",
+            "woainihaoshijie",
+        ] {
+            let mut e = fresh();
+            for c in code.chars() {
+                let action = if c == '\'' {
+                    Action::Separator
+                } else {
+                    Action::Letter(c)
+                };
+                assert!(e.handle(action).is_none(), "{code}");
+                assert!(!e.view().items.is_empty(), "{code}");
+                assert!(e.view().pages >= 1);
+            }
+        }
+        let mut e = fresh();
+        type_in(&mut e, "si");
+        assert!(!e.choices.iter().any(|c| c.text == "是"));
+    }
+    #[test]
+    fn prefix_completion() {
+        for (typed, full, text) in [
+            ("nih", "nihao", "你好"),
+            ("niha", "nihao", "你好"),
+            ("ni'h", "nihao", "你好"),
+            ("sh", "shi", "是"),
+            ("zhongg", "zhongguo", "中国"),
+            ("shij", "shijian", "时间"),
+        ] {
+            let mut e = fresh();
+            type_in(&mut e, typed);
+            let v = e.view();
+            println!("{typed} => {} + {} {:?}", v.reading, v.hint, v.items);
+            assert_eq!(v.items[0], text, "{typed}");
+            let commit = e.handle(Action::Accept).unwrap();
+            assert_eq!(commit.code, full);
+            assert_eq!(commit.text, text);
+            e.inserted(commit);
+            let h = e.history.as_ref().unwrap();
+            assert_eq!(h.get(full, 0).unwrap()[0].text, text);
+            assert!(h.get(typed, 0).unwrap().is_empty());
+        }
+    }
+    #[test]
+    fn partial_character_selection_keeps_tail_and_trains_expanded_code() {
+        let mut e = fresh();
+        type_in(&mut e, "nih");
+        assert!(choose(&mut e, "你").is_none());
+        assert_eq!(e.view().reading, "你 h");
+        let c = choose(&mut e, "好").unwrap();
+        assert_eq!(c.code, "nihao");
+        e.inserted(c);
+        type_in(&mut e, "nih");
+        assert_eq!(e.view().items[0], "你好");
+        assert_eq!(e.view().hint, "ao");
+        e.handle(Action::Letter('a'));
+        assert_eq!(e.view().hint, "o");
+        e.handle(Action::Letter('o'));
+        assert!(e.view().hint.is_empty());
+    }
+    #[test]
+    fn malformed_spelling_cannot_be_learned() {
+        let mut e = fresh();
+        for (key, raw) in [
+            ("v", "v"),
+            ("U", "U"),
+            ("zzzz", "zz"),
+            ("nhao", "nh"),
+            ("s'hi", "s'"),
+            ("Hello", "Hell"),
+            ("test", "test"),
+            ("paSSword", "paSS"),
+            ("EnglishX", "EnglishX"),
+        ] {
+            e.reset();
+            let c = key
+                .chars()
+                .find_map(|ch| {
+                    e.handle(if ch == '\'' {
+                        Action::Separator
+                    } else {
+                        Action::Letter(ch)
+                    })
+                })
+                .unwrap();
+            assert!(c.literal);
+            assert_eq!(c.text, raw);
+            assert!(c.parts.is_empty(), "{key}");
+            e.inserted(c);
+            assert!(
+                e.history
+                    .as_ref()
+                    .unwrap()
+                    .get(&raw.to_ascii_lowercase(), 0)
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+    }
+    #[test]
+    fn chinese_emoji_never_displace_the_word() {
+        let mut e = fresh();
+        for (code, word, icon) in [
+            ("meiguo", "美国", "🇺🇸"),
+            ("zhongguo", "中国", "🇨🇳"),
+            ("pingguo", "苹果", "🍎"),
+            ("kaixin", "开心", "😄"),
+            ("aixin", "爱心", "❤️"),
+            ("kafei", "咖啡", "☕"),
+            ("nihao", "你好", "👋"),
+        ] {
+            type_in(&mut e, code);
+            assert_eq!(&e.view().items[..2], [word, icon], "{code}");
+            let c = e.handle(Action::Choose(1)).unwrap();
+            assert_eq!(c.text, icon);
+            assert!(c.parts.is_empty() && c.replace.is_none());
+            e.inserted(c);
+            type_in(&mut e, code);
+            assert_eq!(e.view().items[0], word);
+            e.reset();
+        }
+    }
+    #[test]
+    fn english_emoji_require_explicit_selection() {
+        let mut e = fresh();
+        for (key, icon) in [
+            ("USA", "🇺🇸"),
+            ("usa", "🇺🇸"),
+            ("UsA", "🇺🇸"),
+            ("hello", "👋"),
+            ("world", "🌍"),
+            ("coffee", "☕"),
+            ("apple", "🍎"),
+        ] {
+            let mut doc = String::new();
+            for c in key.chars() {
+                if let Some(commit) = e.handle(Action::Letter(c)) {
+                    doc.push_str(&commit.text);
+                    e.inserted(commit);
+                }
+            }
+            assert_eq!(doc, key);
+            assert_eq!(&e.view().items[..2], [key, icon], "{key}");
+            assert_eq!(e.handle(Action::Accept).unwrap().text, " ");
+            let c = e.handle(Action::Choose(1)).unwrap();
+            assert_eq!(c.replace.as_deref(), Some(key));
+            assert_eq!(c.text, icon);
+            assert!(c.parts.is_empty());
+            e.inserted(c);
+        }
+    }
+    #[test]
+    fn english_options_leave_chinese_first() {
+        let mut e = fresh();
+        for (prefix, expected) in [("Hel", "Hello"), ("wor", "world")] {
+            type_in(&mut e, prefix);
+            let items = e.view().items;
+            assert!(items[..3].iter().all(|w| !w.is_ascii()));
+            assert_eq!(items[4], expected);
+            let commit = e.handle(Action::Choose(4)).unwrap();
+            assert!(commit.parts.is_empty());
+            assert_eq!(commit.text, expected);
+            e.inserted(commit);
+        }
+        for pinyin in ["shi", "you", "nihao", "chuangjie", "she"] {
+            type_in(&mut e, pinyin);
+            assert!(e.view().items.iter().all(|w| !w.is_ascii()));
+            e.reset();
+        }
+    }
+    #[test]
+    fn english_completions_preserve_typed_prefix_and_space() {
+        println!("{} English words", env!("RUSTYPE_ENGLISH"));
+        for (prefix, expected) in [
+            ("hell", "hello"),
+            ("Hell", "Hello"),
+            ("HELL", "HELLO"),
+            ("worl", "world"),
+            ("compu", "computer"),
+            ("th", "the"),
+        ] {
+            let mut e = fresh();
+            let mut text = String::new();
+            for ch in prefix.chars() {
+                if let Some(c) = e.handle(Action::Letter(ch)) {
+                    text.push_str(&c.text);
+                    e.inserted(c);
+                }
+            }
+            let view = e.view();
+            assert_eq!(text, prefix, "{prefix}");
+            assert!(view.english);
+            assert_eq!(view.items[0], expected);
+            assert_eq!(format!("{}{}", view.reading, view.hint), expected);
+            let completion = e.handle(Action::Choose(0)).unwrap();
+            assert_eq!(format!("{text}{}", completion.text), expected);
+            assert!(completion.parts.is_empty());
+            let space = e.handle(Action::Accept).unwrap();
+            assert_eq!(space.text, " ");
+            assert!(space.parts.is_empty());
+            e.inserted(space);
+            assert!(e.english.is_none() && !e.active());
+        }
+    }
+    #[test]
+    fn mixed_text_rapid_edits() {
+        let mut e = fresh();
+        let mut output = String::new();
+        let mut writes = vec![];
+        for ch in "Hello world nihao ".chars() {
+            let a = if ch == ' ' {
+                Action::Accept
+            } else {
+                Action::Letter(ch)
+            };
+            if let Some(commit) = e.handle(a) {
+                output.push_str(&commit.text);
+                e.advance(&commit);
+                writes.push(commit);
+            }
+        }
+        assert_eq!(output, "Hello world 你好");
+        type_in(&mut e, "shi");
+        for write in &writes {
+            e.learn(write);
+        }
+        assert_eq!(e.view().reading, "shi");
+        assert_eq!(e.view().items[0], "是");
+        assert!(
+            e.history
+                .as_ref()
+                .unwrap()
+                .get("hello", 0)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            e.history
+                .as_ref()
+                .unwrap()
+                .get("world", 0)
+                .unwrap()
+                .is_empty()
+        );
+    }
+    #[test]
+    fn valid_prefixes_do_not_switch_to_english() {
+        for syl in dictionary::starting_with("") {
+            let mut e = Engine::default();
+            for ch in syl.chars() {
+                assert!(e.handle(Action::Letter(ch)).is_none(), "{syl}");
+                assert!(!e.choices.is_empty(), "{syl}");
+            }
+        }
+        let mut e = fresh();
+        type_in(&mut e, "NiHao");
+        assert_eq!(e.view().items[0], "你好");
+        e.handle(Action::Back);
+        assert_eq!(e.view().items[0], "你好");
+        e.handle(Action::Cancel);
+        type_in(&mut e, "hE");
+        e.handle(Action::Back);
+        type_in(&mut e, "el");
+        assert_eq!(e.handle(Action::Letter('L')).unwrap().text, "helL");
+    }
+    #[test]
+    fn learned_completions_and_backspace() {
+        let mut e = fresh();
+        type_in(&mut e, "nih");
+        let c = choose(&mut e, "你还").unwrap();
+        e.inserted(c);
+        type_in(&mut e, "nihao");
+        assert_eq!(e.choices[0].text, "你好");
+        e.handle(Action::Back);
+        assert_eq!(e.view().items[0], "你还");
+        e.handle(Action::Back);
+        assert_eq!(e.view().items[0], "你还");
+        e.handle(Action::Cancel);
+        type_in(&mut e, "chuangjie");
+        choose(&mut e, "创");
+        let c = choose(&mut e, "界").unwrap();
+        e.inserted(c);
+        type_in(&mut e, "chuangj");
+        assert_eq!(e.view().items[0], "创界");
+    }
+    #[test]
+    fn frequency_then_counts() {
+        let mut e = fresh();
+        for word in ["室", "室", "试"] {
+            type_in(&mut e, "shi");
+            let commit = choose(&mut e, word).unwrap();
+            assert_eq!(commit.text, word);
+            e.inserted(commit);
+        }
+        type_in(&mut e, "shi");
+        assert_eq!(&e.view().items[..3], ["室", "试", "是"]);
+        assert_eq!(e.choices.iter().filter(|c| c.text == "室").count(), 1);
+    }
+    #[test]
+    fn learn_after_insert_across_process_connections() {
+        let path =
+            std::env::temp_dir().join(format!("rustype-{}-test.sqlite3", std::process::id()));
+        let mut e = Engine {
+            history: Some(History::open(&path).unwrap()),
+            ..Engine::default()
+        };
+        let mut other = Engine {
+            history: Some(History::open(&path).unwrap()),
+            ..Engine::default()
+        };
+        type_in(&mut e, "chuangjie");
+        assert_eq!(&e.view().items[..3], ["床", "窗", "创"]);
+        assert_eq!(e.view().reading, "chuang'jie");
+        assert!(!e.choices.iter().any(|c| c.text == "创界"));
+        assert!(choose(&mut e, "创").is_none());
+        assert_eq!(e.view().reading, "创 jie");
+        let commit = choose(&mut e, "界").unwrap();
+        assert_eq!(commit.text, "创界");
+        type_in(&mut other, "chuangjie");
+        assert_ne!(other.choices[0].text, "创界");
+        e.inserted(commit);
+        other.reset();
+        type_in(&mut other, "chuang'jie");
+        assert_eq!(other.choices[0].text, "创界");
+        drop((e, other));
+        let mut reopened = Engine {
+            history: Some(History::open(&path).unwrap()),
+            ..Engine::default()
+        };
+        type_in(&mut reopened, "chuangjie");
+        assert_eq!(reopened.choices[0].text, "创界");
+        drop(reopened);
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn cancel_undo_and_prioritize_new_compound() {
+        let mut e = fresh();
+        for _ in 0..3 {
+            type_in(&mut e, "shijie");
+            let c = choose(&mut e, "世界").unwrap();
+            e.inserted(c);
+        }
+        type_in(&mut e, "shijie");
+        choose(&mut e, "试");
+        e.handle(Action::Back);
+        assert_eq!(e.view().reading, "shi'jie");
+        choose(&mut e, "试");
+        e.handle(Action::Cancel);
+        type_in(&mut e, "shijie");
+        assert_eq!(e.choices[0].text, "世界");
+        choose(&mut e, "试");
+        let c = choose(&mut e, "界").unwrap();
+        e.inserted(c);
+        type_in(&mut e, "shijie");
+        assert_eq!(e.choices[0].text, "试界");
+    }
+    #[test]
+    fn skip_words_and_punctuate() {
+        let mut e = fresh();
+        type_in(&mut e, "shijie");
+        assert_eq!(e.choices[0].text, "世界");
+        e.handle(Action::Singles);
+        assert_eq!(e.choices[e.cursor].text, "是");
+        e.handle(Action::Accept);
+        assert_eq!(e.view().reading, "是 jie");
+        let c = e.handle(Action::Punct('。')).unwrap();
+        assert_eq!(c.text, "是接。");
+        e.inserted(c);
+        type_in(&mut e, "shijie");
+        assert_eq!(e.choices[0].text, "是接");
+    }
+    #[test]
+    fn no_traditional_variants() {
+        for (code, traditional) in [
+            ("ju", "車"),
+            ("che", "車"),
+            ("que", "卻"),
+            ("shi", "時"),
+            ("chuang", "創"),
+            ("guo", "國"),
+        ] {
+            let mut e = fresh();
+            type_in(&mut e, code);
+            assert!(!e.choices.iter().any(|item| item.text == traditional));
+        }
+    }
+    #[test]
+    #[ignore = "release-mode timing with a disposable on-disk database"]
+    fn typing_latency() {
+        use std::time::Instant;
+        let path =
+            std::env::temp_dir().join(format!("rustype-latency-{}.sqlite3", std::process::id()));
+        let mut e = Engine {
+            history: Some(History::open(&path).unwrap()),
+            ..Engine::default()
+        };
+        let (mut letters, mut commits) = (vec![], vec![]);
+        for _ in 0..24 {
+            for code in [
+                "shi",
+                "nihao",
+                "zhongguo",
+                "jintiantianqi",
+                "woaini",
+                "nihaoshijie",
+                "woshizhongguoren",
+            ] {
+                for c in code.chars() {
+                    let before = Instant::now();
+                    e.handle(Action::Letter(c));
+                    std::hint::black_box(e.view());
+                    letters.push(before.elapsed());
+                }
+                let before = Instant::now();
+                let commit = e.handle(Action::Accept).unwrap();
+                e.inserted(commit);
+                commits.push(before.elapsed());
+            }
+        }
+        for (name, times) in [("key", &mut letters), ("commit", &mut commits)] {
+            times.sort_unstable();
+            let n = times.len();
+            println!(
+                "{name} (n={n}): median {:?}, p95 {:?}, max {:?}",
+                times[n / 2],
+                times[n * 95 / 100],
+                times[n - 1]
+            );
+        }
+        drop(e);
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn bounded_long_input() {
+        let mut e = fresh();
+        type_in(&mut e, &"shi".repeat(30));
+        assert_eq!(e.code.len(), 63);
+        let c = e.handle(Action::Accept).unwrap();
+        e.inserted(c);
+        type_in(&mut e, &"shi".repeat(21));
+        assert_eq!(e.choices[0].len(), 63);
+    }
+}

@@ -1,0 +1,177 @@
+//! Convert Rime Ice's tab-separated Simplified Chinese dictionaries to a
+//! read-only, sorted index. Windows shares the DLL's read-only pages among
+//! hosts. Lookups need no dictionary parser or per-process heap copy.
+use std::{
+    collections::{BTreeMap, BTreeSet, HashSet},
+    env, fs,
+    path::PathBuf,
+};
+
+fn main() {
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    english_index(&out);
+    for name in ["emoji-keys", "emoji-icons"] {
+        let path = format!("data/{name}.tsv");
+        println!("cargo:rerun-if-changed={path}");
+        let data = fs::read_to_string(path).unwrap();
+        let mut offsets = Vec::new();
+        let mut pos = 0u32;
+        let mut last = "";
+        for line in data.split_inclusive('\n') {
+            let key = line.split_once('\t').unwrap().0;
+            assert!(key > last);
+            last = key;
+            offsets.extend(pos.to_le_bytes());
+            pos += line.len() as u32;
+        }
+        offsets.extend(pos.to_le_bytes());
+        fs::write(out.join(format!("{name}.bin")), offsets).unwrap();
+    }
+    let mut rows = Vec::new();
+    let mut alphabet = HashSet::new();
+    let mut syllables = BTreeSet::new();
+    for name in ["8105", "base", "ext"] {
+        let path = format!("data/{name}.dict.yaml");
+        println!("cargo:rerun-if-changed={path}");
+        let data = fs::read_to_string(path).unwrap();
+        let mut extension = false;
+        for line in data.lines() {
+            if line.starts_with("### ") {
+                extension = name == "8105" && line.starts_with("### 扩展");
+            }
+            if extension || line.starts_with('#') {
+                continue;
+            }
+            let mut fields = line.split('\t');
+            let (Some(text), Some(pinyin), Some(freq)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                continue;
+            };
+            let Ok(weight) = freq.trim().parse::<u32>() else {
+                continue;
+            };
+            let n = text.chars().count();
+            if n == 0
+                || n != pinyin.split_whitespace().count()
+                || !pinyin.bytes().all(|x| x == b' ' || x.is_ascii_lowercase())
+            {
+                continue;
+            }
+            if name == "8105" {
+                // The upstream table includes a few nonstandard variants
+                // alongside standard characters. Do not offer those forms.
+                if matches!(text, "車" | "祕" | "甦" | "於") {
+                    continue;
+                }
+                alphabet.insert(text.chars().next().unwrap());
+                syllables.insert(pinyin.to_owned());
+            } else if !text.chars().all(|c| alphabet.contains(&c)) {
+                continue;
+            }
+            let code = pinyin.replace(' ', "");
+            if code.len() > 63 || code.is_empty() {
+                continue;
+            }
+            // Bit i marks a boundary after i letters, including the final syllable.
+            let mut ends = 0u64;
+            let mut i = 0;
+            for syl in pinyin.split_whitespace() {
+                i += syl.len();
+                ends |= 1 << i;
+            }
+            rows.push((code, std::cmp::Reverse(weight), text.to_owned(), ends));
+        }
+    }
+    rows.sort_unstable();
+    assert!(rows.len() > 500_000);
+    println!("cargo:rustc-env=RUSTYPE_ENTRIES={}", rows.len());
+    let mut idx = Vec::new();
+    let mut buf = Vec::new();
+    let mut previous = "";
+    for (code, weight, text, ends) in &rows {
+        if previous != code {
+            idx.extend((buf.len() as u32).to_le_bytes());
+            buf.push(code.len() as u8);
+            buf.extend(code.as_bytes());
+            previous = code;
+        }
+        buf.extend(weight.0.to_le_bytes());
+        buf.extend(ends.to_le_bytes());
+        buf.push(u8::try_from(text.len()).unwrap());
+        buf.extend(text.as_bytes());
+    }
+    idx.extend((buf.len() as u32).to_le_bytes());
+    fs::write(out.join("index.bin"), idx).unwrap();
+    fs::write(out.join("words.bin"), buf).unwrap();
+    // Only a few hundred distinct endings need to be checked for a prefix.
+    fs::write(
+        out.join("syllables.txt"),
+        syllables.into_iter().collect::<Vec<_>>().join("\n"),
+    )
+    .unwrap();
+}
+
+// Keep each two-letter bucket in corpus frequency order. The IME can
+// directly scan one short slice of read-only data, without a heap index.
+fn english_index(out: &std::path::Path) {
+    let path = "data/en_50k.txt";
+    println!("cargo:rerun-if-changed={path}");
+    let source = fs::read_to_string(path).unwrap();
+    let mut groups: BTreeMap<&str, String> = BTreeMap::new();
+    let mut count = 0;
+    let mut common = String::new();
+    for line in source.lines().take(20000) {
+        let (word, frequency) = line.split_once(' ').unwrap();
+        if !(3..=24).contains(&word.len()) || !word.bytes().all(|c| c.is_ascii_lowercase()) {
+            continue;
+        }
+        // Avoid suggesting common profanity unprompted.
+        if [
+            "fuck",
+            "shit",
+            "bitch",
+            "asshole",
+            "bastard",
+            "cunt",
+            "dick",
+            "piss",
+            "bullshit",
+            "nigg",
+            "motherfuck",
+            "porn",
+            "cock",
+            "whore",
+            "slut",
+        ]
+        .iter()
+        .any(|s| word.contains(s))
+        {
+            continue;
+        }
+        let bucket = groups.entry(&word[..2]).or_default();
+        bucket.push_str(word);
+        bucket.push('\n');
+        if word.len() <= 7 && frequency.parse::<u32>().unwrap() >= 100_000 {
+            common.push_str(word);
+            common.push('\n');
+        }
+        count += 1;
+    }
+    assert!(count > 15000);
+    let mut words = String::new();
+    let mut offsets = Vec::new();
+    for a in 'a'..='z' {
+        for b in 'a'..='z' {
+            offsets.push(words.len());
+            if let Some(section) = groups.get(format!("{a}{b}").as_str()) {
+                words.push_str(section);
+            }
+        }
+    }
+    offsets.push(words.len());
+    println!("cargo:rustc-env=RUSTYPE_ENGLISH={count}");
+    fs::write(out.join("en_offsets.rs"), format!("{offsets:?}")).unwrap();
+    fs::write(out.join("en.txt"), words).unwrap();
+    fs::write(out.join("en_common.txt"), common).unwrap();
+}
