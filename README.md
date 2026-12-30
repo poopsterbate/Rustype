@@ -1,6 +1,6 @@
 # Rustype 全拼
 
-[English](#english) · [简体中文](#简体中文) · [Download for Windows / 下载 Windows 安装包](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)
+[English](#english) · [简体中文](#简体中文) · [Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe) · [macOS preview](#macos)
 
 ![Rustype suggesting 你好 for nihao](docs/nihao.png)
 
@@ -10,7 +10,25 @@ I live in Hangzhou and I’ve been learning Chinese for ten years. I’ve tried 
 Pinyin keyboard built into Windows and plenty of other input methods. None of
 them quite worked the way I wanted, so I made Rustype.
 
-### Get started
+The installer and Settings follow the system language. You can choose **English**,
+**简体中文** or **繁體中文** in **Appearance → Language**. This is independent of
+the characters you type. Simplified Chinese is the default output.
+
+### Switch between Chinese and English
+
+Tap **Shift** on Windows or **Caps Lock** on Mac. Tap again to go back.
+Holding Shift to capitalize a letter keeps the current language. English
+selected with the switch stays on through a pause. The three-second timeout
+only applies when Rustype detects English automatically.
+
+In **Rustype Settings → Typing → Switch Chinese / English**, click the
+current key, then press the single key you want. **Reset** restores the
+platform default. Choose a key you can spare, since tapping it switches
+languages while Rustype is active. Some shortcuts are reserved by the
+system. If macOS uses Caps Lock to change input sources, choose a different
+key in Rustype or change that option in Keyboard settings.
+
+### Windows
 
 1. [Download RustypeSetup.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)
    for x64 Windows 10 or 11 with .NET Framework 4.8. Run it and approve the
@@ -23,6 +41,29 @@ them quite worked the way I wanted, so I made Rustype.
 
 Windows may show **Unknown publisher** because the installer has no Authenticode
 certificate. Updates have a separate signature checked by Rustype Settings.
+
+### macOS
+
+1. **Developer preview for macOS 13+**. [Download the Mac builder](https://github.com/poopsterbate/Rustype/releases/download/v1.2.0/Rustype-Mac-Builder.zip)
+   and unzip it on a Mac with Apple Command Line Tools installed.
+   Open **Install Rustype.command**. It uses the included Apple silicon and Intel
+   Rust libraries, builds the native apps, runs smoke tests and opens
+   `dist/Rustype.pkg`. The Mac interface and installation still need native
+   verification. This preview has no Apple Developer ID or notarization.
+   [macOS may block installation](https://support.apple.com/en-us/102445).
+2. Open **Rustype Settings** in Applications to pick your theme, color and
+   Chinese output. Click **Open Keyboard Settings**.
+3. In **Keyboard → Text Input → Edit → +**, find **Rustype 全拼** under
+   **Chinese, Simplified**. Add it and select it from the input menu.
+   If it is missing, log out and back in. Type `nihao` and press **Space**.
+
+The Mac input method uses InputMethodKit and AppKit. Its settings app has
+a manual update check that requires a published Mac update manifest.
+The builder preview has no signed Mac update available yet.
+After upgrading, log out and back in to reload the
+input method. To remove Rustype, first remove the input source in Keyboard
+settings, then remove `/Library/Input Methods/Rustype.app` and
+`/Applications/Rustype Settings.app` after logging out and back in.
 
 ### Try it
 
@@ -41,9 +82,11 @@ or **Page Down** to change pages, and **Esc** to cancel. **Tab** jumps to
 individual characters in Pinyin and accepts a suggested completion in English.
 Use an apostrophe to mark a boundary, as in `xi'an`.
 
-Open **Rustype Settings** from Start to change the accent color, candidate
-size, character spacing, output script, English timeout, suggestions and emoji.
-The default font and scale follow Windows. Traditional output uses Windows
+Open **Rustype Settings** from Start or Applications. The highlight follows
+the system accent by default. Choose a preset or enter RGB values with
+**RGB** on Windows or the native color panel on Mac. You can also adjust
+candidate size and spacing, the English timeout, suggestions and emoji.
+The default font and scale follow your system. Traditional output uses system
 character conversion and shares your learned rankings. Some characters have
 several traditional forms, so check ambiguous names and phrases.
 
@@ -52,11 +95,12 @@ several traditional forms, so check ambiguous names and phrases.
 ### Privacy and updates
 
 Typing and learning work offline. Your selections stay in
-`%LOCALAPPDATA%\Rustype\choices.sqlite3`. Only completed Chinese selections
-are learned. Rustype bypasses protected fields when the app or Windows
+`%LOCALAPPDATA%\Rustype\choices.sqlite3` on Windows and
+`~/Library/Application Support/Rustype/choices.sqlite3` on Mac. Only completed Chinese selections
+are learned. Rustype bypasses protected fields when the app or system
 identifies them.
 
-Open **Updates → Check for updates** or enable **Check daily**. Only the
+Open **Updates → Check for updates** or enable **Check daily** on Windows. Only the
 separate settings app contacts the release host. No typed text is sent.
 Rustype verifies the signed manifest and installer hash before asking Windows
 to install an update. Compatible engines switch between words, so you can
@@ -69,13 +113,29 @@ and learned words are kept.
 
 我在杭州生活，学中文已经十年了。Windows 自带的拼音输入法我用过，其他输入法也试了不少，总有些地方不合我的打字习惯。于是我自己做了 Rustype。
 
-### 安装与使用
+安装程序和设置界面默认跟随系统语言。可以在「外观 → 界面语言」中选择 **English、简体中文或繁體中文**。界面语言和输入的简繁体可以分别设置，默认输出简体中文。
+
+### 中英文切换
+
+Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。默认的三秒等待时间只适用于自动识别的英文。
+
+在「Rustype 设置 → 输入 → 中英文切换」中，点击当前按键，再按一下想用的键即可。点击「重置」可恢复默认按键。单独按下这个键会切换语言，建议选择平时不常用的键。部分按键可能被系统占用。如果 macOS 已经用 Caps Lock 切换输入法，可以在 Rustype 里另选按键，也可以在系统的键盘设置中更改该选项。
+
+### Windows 安装
 
 1. [下载 RustypeSetup.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)，适用于装有 .NET Framework 4.8 的 x64 版 Windows 10 和 11。运行安装包，根据 Windows 提示授予管理员权限。安装会保留原有键盘和默认输入法。
 2. 首次设置默认选择**跟随系统（System）**和**简体（Simplified）**。也可以指定浅色或深色，设置窗口和候选框会一起切换。选择**繁體（Traditional）**后，仍然用全拼输入。
 3. 按 **Win + 空格** 切换到 **Rustype 全拼**，输入 `nihao`，按空格即可打出「你好」。
 
 安装包没有 Windows Authenticode 证书，系统可能显示「未知发布者」。Rustype 设置程序会单独验证更新签名。
+
+### macOS 安装
+
+1. **macOS 13 及以上版本的开发预览版**。在已安装 Apple 命令行工具的 Mac 上[下载构建工具包](https://github.com/poopsterbate/Rustype/releases/download/v1.2.0/Rustype-Mac-Builder.zip)并解压。打开 **Install Rustype.command**，它会使用内含的 Apple 芯片和 Intel 两种架构的 Rust 库，在本机构建原生应用，运行基础测试并打开 `dist/Rustype.pkg`。Mac 界面和安装流程仍待真机验证。预览版未使用 Apple 开发者 ID 签名，也未经 Apple 公证，[macOS 可能阻止安装](https://support.apple.com/zh-cn/102445)。
+2. 在「应用程序」中打开 **Rustype 设置**，选择主题、颜色和简繁体，再点击「打开键盘设置」。
+3. 前往「键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 **Rustype 全拼**，然后从输入法菜单切换到 Rustype。如果没有看到 Rustype，请注销后重新登录。输入 `nihao` 并按空格即可打出「你好」。
+
+Mac 版使用原生 InputMethodKit 和 AppKit。设置中的手动更新功能需要已发布的 Mac 更新签名文件，当前预览版暂未提供。更新后请注销并重新登录，让新版本生效。卸载时先在键盘设置中移除输入法，注销并重新登录后，再移除 `/Library/Input Methods/Rustype.app` 和 `/Applications/Rustype Settings.app`。
 
 ### 试一试
 
@@ -90,15 +150,15 @@ and learned words are kept.
 
 Rustype 只用全拼，不做模糊匹配。按 **1–5** 选词，按**空格**或**回车**确认当前候选，按 **Page Up / Page Down** 翻页，按 **Esc** 取消。输入拼音时按 **Tab** 跳到单字候选，输入英文时按 **Tab** 补全单词。可以用单引号分隔音节，例如 `xi'an`。
 
-从开始菜单打开 **Rustype Settings**，可以调整主题色、候选字大小和字距，切换简繁体，设置英文自动切换的等待时间、英文补全和表情推荐。默认字体和缩放跟随 Windows。简繁体共用选词记录。繁体输出采用 Windows 的简繁转换，遇到一简对多繁的字，尤其是人名和地名，建议确认一下。
+从开始菜单或「应用程序」打开 **Rustype 设置**。默认主题色跟随系统。可以选择预设颜色，也可以通过 Windows 版的 **RGB** 按钮或 Mac 的系统颜色面板自定义颜色。还可以调整候选字大小、字距、英文自动切换等待时间、英文补全和表情推荐。简繁体共用选词记录。繁体输出采用系统的简繁转换，遇到一简对多繁的字，尤其是人名和地名，建议确认一下。
 
 ![候选框外观设置](docs/settings.png)
 
 ### 隐私与更新
 
-打字和选词学习都能离线使用。Rustype 只学习已经确认的中文选词，记录保存在本机的 `%LOCALAPPDATA%\Rustype\choices.sqlite3`。如果应用或 Windows 将输入框标记为密码框等受保护区域，Rustype 会跳过该输入框。
+打字和选词学习都能离线使用。Rustype 只学习已经确认的中文选词。Windows 版记录保存在 `%LOCALAPPDATA%\Rustype\choices.sqlite3`，Mac 版保存在 `~/Library/Application Support/Rustype/choices.sqlite3`。如果应用或系统将输入框标记为密码框等受保护区域，Rustype 会跳过该输入框。
 
-在 **Updates** 页面点击 **Check for updates** 手动检查更新，也可以开启 **Check daily** 每天检查一次。只有独立的设置程序会连接更新服务器，输入内容不会上传。安装更新前，程序会验证更新签名和安装包哈希值。兼容的输入引擎会在当前词输入完毕后自动切换。加载器变更或应用本身有限制时，可能需要重新打开应用。
+在「更新」页面点击「检查更新」。Windows 版还可以开启「每天检查更新」。只有独立的设置程序会连接更新服务器，输入内容不会上传。安装更新前，程序会验证更新签名和安装包哈希值。Windows 版兼容的输入引擎会在当前词输入完毕后自动切换。加载器变更或应用本身有限制时，可能需要重新打开应用。
 
 可以在 Windows 的「设置 → 应用」中卸载 Rustype，卸载后会保留偏好设置和选词记录。
 
@@ -113,6 +173,17 @@ Visual Studio C++ Build Tools, Windows SDK and .NET Framework 4.8.
 ```powershell
 cargo test --workspace --locked --release --lib -- --include-ignored
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
+```
+
+On macOS, use Xcode command line tools, Python 3 and Rust stable. The
+script builds both architectures, runs native smoke tests and creates
+`dist/Rustype.pkg`.
+
+在 macOS 上安装 Xcode 命令行工具、Python 3 和 Rust 稳定版，运行以下命令构建通用安装包并执行基础测试。
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+bash mac/build.sh
 ```
 
 [Release guide / 发布说明](docs/releases.md) · [Latest release / 最新版本](https://github.com/poopsterbate/Rustype/releases/latest)
