@@ -149,7 +149,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     };
     _panel.contentView=_strip;
 }
-- (void)refresh:(id<IMKTextInput>)client {
+- (void)refresh:(id<IMKTextInput, NSObject>)client {
     Page page={0};rt_view(_session,&page);
     _english=page.english;
     [self arm];
@@ -203,7 +203,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     _strip.needsDisplay=YES;
     if(!_panel.visible)[_panel orderFrontRegardless];
 }
-- (BOOL)process:(unichar)key client:(id<IMKTextInput>)client {
+- (BOOL)process:(unichar)key client:(id<IMKTextInput, NSObject>)client {
     if(_editing || !_session || !client)return NO;
     _editing=YES;
     @try {

@@ -45,7 +45,7 @@ namespace Rustype {
         }
         void SizeForSetup() {
             Title = "Rustype · Quick setup";
-            MinWidth=0; MinHeight=0; Width=530; Height=496;
+            MinWidth=0; MinHeight=0; Width=530; Height=566;
             ResizeMode=ResizeMode.CanMinimize;
         }
         FrameworkElement ThemePicker() {
@@ -73,6 +73,7 @@ namespace Rustype {
             var body=Stack(false,Space(header,0,0,0,23),
                 Row("Language",null,Languages(Draw)),
                 Row("Theme",null,ThemePicker()),
+                AccentRow(),
                 Row("Chinese output",null,ScriptPicker()),
                 Space(Text("Try typing nihao and press Space for 你好. You can change these options anytime in Rustype Settings.",13,Muted,Normal),2,6,2,0));
             var layout=new DockPanel();
@@ -168,6 +169,13 @@ namespace Rustype {
             var preview = Preview(prefs.Theme == 0 ? Dark : prefs.Theme == 2,prefs.Accent,prefs.Scale,prefs.Spacing);
             body.Children.Add(Space(preview,0,0,0,18));
             body.Children.Add(Row("Theme",null,ThemePicker()));
+            body.Children.Add(AccentRow());
+            body.Children.Add(Row("Candidate size","Relative to the Windows font",Step("size",prefs.Scale+"%",
+                ()=>{prefs.Scale=Math.Max(80,prefs.Scale-10);Save();},()=>{prefs.Scale=Math.Min(180,prefs.Scale+10);Save();},
+                prefs.Scale>80,prefs.Scale<180)));
+            body.Children.Add(Row("Character spacing",null,Choices("Spacing",new[]{"Compact","Regular","Wide"},prefs.Spacing,i=>prefs.Spacing=i)));
+        }
+        Border AccentRow() {
             var dots = new StackPanel { Orientation = Orientation.Horizontal };
             for (int i=0;i<accents.Length;i++) {
                 int index=i; bool active = prefs.Accent==accents[i];
@@ -177,15 +185,16 @@ namespace Rustype {
                 dot.Width=dot.Height=26;
                 var ring=Box(dot,Panel,18,2,2,active?Primary:Brushes.Transparent);
                 ring.BorderThickness = new Thickness(2);
-                var button=ButtonOf(ring,swatches[i]+(active?", selected":""),()=>{prefs.Accent=accents[index]; Save();},Brushes.Transparent,3,0);
+                var button=ButtonOf(ring,T(swatches[i])+(active?" ✓":""),()=>{prefs.Accent=accents[index]; Save();},Brushes.Transparent,2,0);
                 button.ToolTip = T(i==0 ? "Use Windows accent" : swatches[i]); dots.Children.Add(button);
             }
             var color = Array.IndexOf(accents,prefs.Accent);
-            body.Children.Add(Row("Accent color",color>=0 ? swatches[color] : "Custom",dots));
-            body.Children.Add(Row("Candidate size","Relative to the Windows font",Step("size",prefs.Scale+"%",
-                ()=>{prefs.Scale=Math.Max(80,prefs.Scale-10);Save();},()=>{prefs.Scale=Math.Min(180,prefs.Scale+10);Save();},
-                prefs.Scale>80,prefs.Scale<180)));
-            body.Children.Add(Row("Character spacing",null,Choices("Spacing",new[]{"Compact","Regular","Wide"},prefs.Spacing,i=>prefs.Spacing=i)));
+            var pick=ButtonOf(Text("RGB",13,TextInk,Bold),"Custom color",()=>{
+                var chooser=new ColorPicker(prefs.Accent<0?SystemAccent():prefs.Accent,Dark){Owner=this};
+                if(chooser.ShowDialog()==true){prefs.Accent=chooser.Value;Save();}
+            },Side,10,6,color<0?Tint(prefs.Accent):Line);
+            pick.ToolTip=T("Custom color");dots.Children.Add(Space(pick,6,0,0,0));
+            return Row("Accent color",color>=0 ? swatches[color] : "#"+prefs.Accent.ToString("X6"),dots);
         }
         Border Preview(bool dark,int accent,int scale,int spacing) {
             Brush accentInk = Tint(accent < 0 ? SystemAccent() : accent);
@@ -309,7 +318,8 @@ namespace Rustype {
                     for(int i=0;i<2;i++) {
                         ui.sample=i==1;ui.prefs.Theme=i==0?0:2;ui.prefs.Traditional=i==1;
                         Lang.Mode=i==0?2:3;
-                        ui.Draw();ui.Snapshot(Path.Combine(args[1],"quick-"+i+".png"),514,457);
+                        ui.Draw();ui.Snapshot(Path.Combine(args[1],"quick-"+i+".png"),514,527);
+                        new ColorPicker(0x1476d4,i==1).Render(Path.Combine(args[1],"rgb-"+i+".png"));
                         ui.quick=false;ui.page=i+1;ui.Draw();ui.Snapshot(Path.Combine(args[1],"localized-"+i+".png"),780,656);ui.quick=true;
                     }
                     return 0;

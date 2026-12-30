@@ -1,6 +1,12 @@
 name: Build macOS installer
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        type: choice
+        description: Native smoke test host (both architectures are packaged)
+        default: macos-latest
+        options: [macos-latest, macos-15-intel, macos-26-intel]
   push:
     branches: [main]
     paths:
@@ -16,7 +22,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

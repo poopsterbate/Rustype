@@ -29,7 +29,7 @@ using System.Reflection;
 namespace Rustype { static class Build { internal const string Feed = "$Source"; } }
 "@
     [IO.File]::WriteAllText("$PWD\artifacts\pack\Build.cs",$config)
-    & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeSettings.exe /resource:desktop\publisher.xml,publisher.xml artifacts\pack\Build.cs desktop\Language.cs desktop\Ui.cs desktop\Preferences.cs desktop\Settings.cs desktop\Updates.cs
+    & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeSettings.exe /resource:desktop\publisher.xml,publisher.xml artifacts\pack\Build.cs desktop\Language.cs desktop\Ui.cs desktop\ColorPicker.cs desktop\Preferences.cs desktop\Settings.cs desktop\Updates.cs
     if($LASTEXITCODE){throw 'Settings failed to build'}
     if($SettingsOnly){return}
     Add-Type -AssemblyName System.IO.Compression.FileSystem
