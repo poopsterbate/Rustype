@@ -28,6 +28,13 @@ languages while Rustype is active. Some shortcuts are reserved by the
 system. If macOS uses Caps Lock to change input sources, choose a different
 key in Rustype or change that option in Keyboard settings.
 
+<details>
+<summary>See the Windows shortcut picker</summary>
+
+![Typing page waiting for the new switch key](docs/switch-en.png)
+
+</details>
+
 ### Windows
 
 1. [Download RustypeSetup.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)
@@ -120,6 +127,13 @@ and learned words are kept.
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。默认的三秒等待时间只适用于自动识别的英文。
 
 在「Rustype 设置 → 输入 → 中英文切换」中，点击当前按键，再按一下想用的键即可。点击「重置」可恢复默认按键。单独按下这个键会切换语言，建议选择平时不常用的键。部分按键可能被系统占用。如果 macOS 已经用 Caps Lock 切换输入法，可以在 Rustype 里另选按键，也可以在系统的键盘设置中更改该选项。
+
+<details>
+<summary>查看 Windows 版的按键设置界面</summary>
+
+![点击当前按键后，设置界面等待输入新的切换键](docs/switch-zh.png)
+
+</details>
 
 ### Windows 安装
 
