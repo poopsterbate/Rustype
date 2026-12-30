@@ -1,0 +1,56 @@
+#import <Cocoa/Cocoa.h>
+
+static NSString *const RTDomain = @"io.github.poopsterbate.Rustype";
+static NSString *const RTChange = @"io.github.poopsterbate.Rustype.PreferencesChanged";
+static NSUserDefaults *Prefs(void) {
+    static NSUserDefaults *p;
+    if (!p) {
+        p=[[NSUserDefaults alloc] initWithSuiteName:RTDomain];
+        [p registerDefaults:@{@"Scale":@100,@"Spacing":@1,@"IdleSeconds":@3,
+          @"AutoEnglish":@YES,@"Completions":@YES,@"Emoji":@YES}];
+    }
+    return p;
+}
+static NSInteger Language(void) {
+    NSInteger choice = [Prefs() integerForKey:@"Language"];
+    if (choice>=1 && choice<=3) return choice;
+    NSString *preferred=NSLocale.preferredLanguages.firstObject.lowercaseString;
+    if ([preferred hasPrefix:@"yue"]) return 3;
+    if (![preferred hasPrefix:@"zh"]) return 1;
+    if ([preferred containsString:@"hans"]) return 2;
+    return [preferred containsString:@"hant"] || [preferred containsString:@"-hk"] ||
+           [preferred containsString:@"-mo"] || [preferred containsString:@"-tw"] ? 3 : 2;
+}
+static NSString *Tr(NSString *key) {
+    static NSDictionary *strings;
+    NSInteger lang=Language();
+    if(lang==1)return key;
+    if(!strings){
+        NSString *path=[NSBundle.mainBundle pathForResource:@"ui" ofType:@"tsv"];
+        NSString *table=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+        NSMutableDictionary *dict=[NSMutableDictionary dictionary];
+        for(NSString *row in [table componentsSeparatedByString:@"\n"]){
+            NSArray *cols=[row componentsSeparatedByString:@"\t"];
+            if(cols.count==3) dict[cols[0]]=cols;
+        }
+        strings=[dict copy];
+    }
+    return [strings[key] objectAtIndex:lang-1] ?: key;
+}
+static NSAppearance *Theme(void) {
+    NSInteger style=[Prefs() integerForKey:@"Theme"];
+    if(style==0)return nil;
+    return [NSAppearance appearanceNamed:style==2?NSAppearanceNameDarkAqua:NSAppearanceNameAqua];
+}
+static NSColor *Accent(void) {
+    NSData *data=[Prefs() dataForKey:@"Accent"];
+    NSColor *c=data?[NSKeyedUnarchiver unarchivedObjectOfClass:NSColor.class fromData:data error:nil]:nil;
+    return c ?: NSColor.controlAccentColor;
+}
+static NSString *Output(NSString *word) {
+    if(![Prefs() boolForKey:@"Traditional"] || [word canBeConvertedToEncoding:NSASCIIStringEncoding]) return word;
+    return [word stringByApplyingTransform:@"Hans-Hant" reverse:NO] ?: word;
+}
+static NSString *Version(void) {
+    return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+}

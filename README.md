@@ -10,10 +10,6 @@ I live in Hangzhou and I’ve been learning Chinese for ten years. I’ve tried 
 Pinyin keyboard built into Windows and plenty of other input methods. None of
 them quite worked the way I wanted, so I made Rustype.
 
-One small example is 创界. It might be a brand name you use every day, even
-if it’s missing from a dictionary. Type `chuangjie`, pick 创 and 界 separately
-once, and Rustype puts 创界 first the next time you type it.
-
 ### Get started
 
 1. [Download RustypeSetup.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)
@@ -72,8 +68,6 @@ and learned words are kept.
 ## 简体中文
 
 我在杭州生活，学中文已经十年了。Windows 自带的拼音输入法我用过，其他输入法也试了不少，总有些地方不合我的打字习惯。于是我自己做了 Rustype。
-
-比如「创界」，它可能是你天天要打的品牌名，词库里却没有。第一次输入 `chuangjie` 时，分别选出「创」和「界」，下次再打同样的拼音，Rustype 就会把「创界」排在第一位。
 
 ### 安装与使用
 

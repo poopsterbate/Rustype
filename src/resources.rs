@@ -2,15 +2,17 @@
 //! standalone Rust consumers can still use a single self-contained binary.
 include!(concat!(env!("OUT_DIR"), "/layout.rs"));
 
-#[cfg(all(windows, feature = "shared-data", not(test)))]
+#[cfg(all(any(windows, target_os = "macos"), feature = "shared-data", not(test)))]
 mod storage {
     use memmap2::Mmap;
+    use std::sync::{Arc, Mutex, Weak};
+    #[cfg(windows)]
     use std::{
         fs::OpenOptions,
         os::windows::{ffi::OsStringExt, fs::OpenOptionsExt},
         path::PathBuf,
-        sync::{Arc, Mutex, Weak},
     };
+    #[cfg(windows)]
     use windows_sys::Win32::{
         Storage::FileSystem::FILE_SHARE_READ, System::LibraryLoader::GetModuleFileNameW,
     };
@@ -18,7 +20,8 @@ mod storage {
     #[derive(Clone)]
     pub struct Resources(Option<Arc<Mmap>>);
 
-    fn open() -> Option<Mmap> {
+    #[cfg(windows)]
+    fn file() -> Option<std::fs::File> {
         let mut path = [0u16; 32768];
         let n = unsafe {
             GetModuleFileNameW(crate::popup::module(), path.as_mut_ptr(), path.len() as u32)
@@ -28,11 +31,19 @@ mod storage {
         }
         let mut path = PathBuf::from(std::ffi::OsString::from_wide(&path[..n]));
         path.set_file_name("Rustype.dat");
-        let file = OpenOptions::new()
+        OpenOptions::new()
             .read(true)
             .share_mode(FILE_SHARE_READ)
             .open(path)
-            .ok()?;
+            .ok()
+    }
+    #[cfg(target_os = "macos")]
+    fn file() -> Option<std::fs::File> {
+        let binary = std::env::current_exe().ok()?;
+        std::fs::File::open(binary.parent()?.parent()?.join("Resources/Rustype.dat")).ok()
+    }
+    fn open() -> Option<Mmap> {
+        let file = file()?;
         if file.metadata().ok()?.len() != super::LENGTH as u64 {
             return None;
         }
@@ -58,7 +69,7 @@ mod storage {
         }
     }
 }
-#[cfg(not(all(windows, feature = "shared-data", not(test))))]
+#[cfg(not(all(any(windows, target_os = "macos"), feature = "shared-data", not(test))))]
 mod storage {
     #[derive(Default, Clone)]
     pub struct Resources {}

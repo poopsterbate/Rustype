@@ -226,7 +226,11 @@ impl Font {
             height: tm.tmHeight,
             digit,
             hanzi,
-            spacing: prefs.spacing * ((hanzi + 3) / 5).max(2),
+            spacing: match prefs.spacing {
+                0 => 0,
+                2 => ((hanzi + 3) / 5).max(2),
+                _ => ((hanzi + 5) / 10).max(1),
+            },
             icons: RefCell::default(),
         })
     }

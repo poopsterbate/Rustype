@@ -1,0 +1,77 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export MACOSX_DEPLOYMENT_TARGET=13.0
+version=$(awk -F'"' '/^version = /{print $2;exit}' Cargo.toml)
+mkdir -p dist
+work=$(mktemp -d "$PWD/target-mac.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+ime="$work/payload/Library/Input Methods/Rustype.app"
+settings="$work/payload/Applications/Rustype Settings.app"
+mkdir -p "$work/Rustype.iconset"
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" mac/Rustype.png --out "$work/Rustype.iconset/icon_""$size""x$size.png" >/dev/null
+    sips -z "$((size*2))" "$((size*2))" mac/Rustype.png --out "$work/Rustype.iconset/icon_""$size""x$size@2x.png" >/dev/null
+done
+iconutil -c icns "$work/Rustype.iconset" -o "$work/Rustype.icns"
+clang -fobjc-arc mac/Menu.m -framework Cocoa -o "$work/menu"
+"$work/menu" "$work/Menu.tiff"
+python3 mac/bundles.py "$work" "$version"
+for arch in arm64 x86_64; do
+    cpu="$arch"
+    if [[ "$arch" == "arm64" ]]; then cpu=aarch64; fi
+    target="$cpu-apple-darwin"
+    cargo rustc --release --locked -p rustype --lib --features shared-data --target "$target" --crate-type staticlib --message-format json-render-diagnostics > "$work/build.json"
+    pack=$(python3 - "$work/build.json" <<'PY'
+import sys,json,pathlib
+for line in open(sys.argv[1]):
+    d=json.loads(line)
+    if d["reason"]=="build-script-executed":
+        f=pathlib.Path(d["out_dir"])/"Rustype.dat"
+        if f.is_file():
+            print(f)
+            break
+else:
+    raise SystemExit("Rustype.dat not built")
+PY
+)
+    if [[ "$arch" == arm64 ]]; then cp "$pack" "$ime/Contents/Resources/Rustype.dat"; else cmp "$pack" "$ime/Contents/Resources/Rustype.dat"; fi
+    options=(-arch "$arch" -Os -fobjc-arc -fblocks -framework Cocoa -framework Security -Wl,-dead_strip)
+    clang -c -arch "$arch" -Os -fobjc-arc -fblocks mac/Input.m -o "$work/input.o"
+    clang "$work/input.o" "target/$target/release/librustype.a" -framework InputMethodKit -framework Carbon -framework QuartzCore -liconv -lz -framework SystemConfiguration "${options[@]}" -o "$work/input-$arch"
+    clang mac/Settings.m "${options[@]}" -o "$work/settings-$arch"
+done
+lipo -create "$work/input-arm64" "$work/input-x86_64" -output "$ime/Contents/MacOS/Rustype"
+lipo -create "$work/settings-arm64" "$work/settings-x86_64" -output "$settings/Contents/MacOS/Rustype Settings"
+for bundle in "$ime" "$settings"; do
+    plutil -lint "$bundle/Contents/Info.plist"
+    exe=$(plutil -extract CFBundleExecutable raw "$bundle/Contents/Info.plist")
+    binary="$bundle/Contents/MacOS/$exe"
+    lipo -verify_arch arm64 x86_64 "$binary"
+    strip -x "$binary"
+    codesign --force --sign "${MAC_APP_IDENTITY:--}" "$bundle"
+    codesign --verify --strict "$bundle"
+    "$binary" --test
+done
+pkgbuild --analyze --root "$work/payload" "$work/components.plist"
+python3 - "$work/components.plist" <<'PY'
+import plistlib,sys
+p=sys.argv[1]
+with open(p,"rb") as f: items=plistlib.load(f)
+for item in items:
+    item['BundleIsRelocatable']=False
+    item['BundleOverwriteAction']='upgrade'
+with open(p,'wb') as f: plistlib.dump(items,f)
+PY
+pkgbuild --root "$work/payload" --component-plist "$work/components.plist" --install-location / --identifier io.github.poopsterbate.Rustype.pkg --version "$version" "$work/RustypeCore.pkg"
+flags=()
+if [[ -n "${MAC_INSTALLER_IDENTITY:-}" ]]; then flags=(--sign "$MAC_INSTALLER_IDENTITY"); fi
+if [[ ${#flags[@]} -eq 0 ]]; then
+    productbuild --distribution mac/Distribution.xml --resources "$work/localized" --package-path "$work" dist/Rustype.pkg
+else
+    productbuild --distribution mac/Distribution.xml --resources "$work/localized" --package-path "$work" "${flags[@]}" dist/Rustype.pkg
+fi
+pkgutil --payload-files dist/Rustype.pkg > "$work/files.txt"
+grep 'Rustype.app/Contents/MacOS/Rustype' "$work/files.txt"
+grep 'Rustype Settings.app/Contents/MacOS/Rustype Settings' "$work/files.txt"
+shasum -a 256 dist/Rustype.pkg

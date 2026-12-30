@@ -6,6 +6,8 @@ mod emoji;
 pub mod engine;
 mod english;
 mod history;
+#[cfg(any(target_os = "macos", test))]
+mod mac;
 #[cfg(windows)]
 mod popup;
 mod resources;

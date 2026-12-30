@@ -32,7 +32,7 @@ namespace Rustype {
         protected static readonly FontFamily Icons = new FontFamily("Segoe MDL2 Assets");
         protected static readonly FontFamily Chinese = new FontFamily("Microsoft YaHei UI");
         protected Ui(string name, int width, int height) {
-            Title = name;
+            Title = T(name);
             Width = width; Height = height;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily("Segoe UI");
@@ -69,7 +69,7 @@ namespace Rustype {
             return new Image { Source = Icon, Width = size, Height = size, Stretch = Stretch.Uniform };
         }
         protected TextBlock Text(string s, double size, Brush color, FontWeight weight) {
-            return new TextBlock { Text = s, FontSize = size, Foreground = color, FontWeight = weight,
+            return new TextBlock { Text = T(s), FontSize = size, Foreground = color, FontWeight = weight,
                 VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         }
         protected TextBlock Glyph(string icon, double size, Brush color) {
@@ -112,9 +112,24 @@ namespace Rustype {
                 Template = Round, Cursor = System.Windows.Input.Cursors.Hand, Padding = new Thickness(x,y,x,y),
                 BorderThickness = new Thickness(stroke == null ? 0 : 1), BorderBrush = stroke,
                 HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(b, name);
+            AutomationProperties.SetName(b, T(name));
             b.Click += (s,e) => click();
             return b;
+        }
+        protected static string T(string key) { return Lang.T(key); }
+        protected FrameworkElement Languages(Action redraw) {
+            var bar=Stack(true);
+            for(int i=0;i<Lang.Names.Length;i++) {
+                int index=i;
+                bool active=Lang.Mode==i;
+                var name=Lang.Names[i];
+                var label=Text(name,13,active?Primary:TextInk,active?Bold:Normal);
+                bar.Children.Add(ButtonOf(label,name,()=>{
+                    try {Lang.Choose(index);redraw();}
+                    catch(Exception e){MessageBox.Show(this,Lang.Error(e),Title);}
+                },active?Panel:Brushes.Transparent,9,5,active?Line:Brushes.Transparent));
+            }
+            return Box(bar,Side,8,3,3);
         }
         protected Button Command(string title, Action click, bool primary) {
             return ButtonOf(Text(title,14,primary ? OnPrimary : TextInk,Bold), title, click, primary ? Primary : Panel,

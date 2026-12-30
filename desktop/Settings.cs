@@ -23,7 +23,7 @@ namespace Rustype {
         TextBox source;
         TextBlock message;
         bool quick;
-        public Settings(Preferences p, Release release) : base("Rustype Settings", 796, 635) {
+        public Settings(Preferences p, Release release) : base("Rustype Settings", 796, 695) {
             prefs = p;
             quick = p.FirstRun && release==null;
             if (quick) SizeForSetup();
@@ -34,7 +34,7 @@ namespace Rustype {
             };
             if (release != null) {
                 available = release; page = 2;
-                status = "Version " + release.Version.ToString(3) + " is ready to install.";
+                status = String.Format(T("Version {0} is ready to install."),release.Version.ToString(3));
             }
             Draw();
         }
@@ -45,7 +45,7 @@ namespace Rustype {
         }
         void SizeForSetup() {
             Title = "Rustype · Quick setup";
-            MinWidth=0; MinHeight=0; Width=508; Height=444;
+            MinWidth=0; MinHeight=0; Width=530; Height=496;
             ResizeMode=ResizeMode.CanMinimize;
         }
         FrameworkElement ThemePicker() {
@@ -60,7 +60,7 @@ namespace Rustype {
             quick=false; Title="Rustype Settings";
             var area=SystemParameters.WorkArea;
             ResizeMode=ResizeMode.CanResize;
-            Width=796; Height=635; MinWidth=748; MinHeight=560;
+            Width=796; Height=695; MinWidth=748; MinHeight=560;
             Left=area.Left+(area.Width-Width)/2; Top=area.Top+Math.Max(0,(area.Height-Height)/2);
             Draw();
         }
@@ -71,6 +71,7 @@ namespace Rustype {
                 Space(Command("Done",()=>FinishSetup(false),true),10,0,0,0));
             buttons.HorizontalAlignment=HorizontalAlignment.Right;
             var body=Stack(false,Space(header,0,0,0,23),
+                Row("Language",null,Languages(Draw)),
                 Row("Theme",null,ThemePicker()),
                 Row("Chinese output",null,ScriptPicker()),
                 Space(Text("Try typing nihao and press Space for 你好. You can change these options anytime in Rustype Settings.",13,Muted,Normal),2,6,2,0));
@@ -80,6 +81,7 @@ namespace Rustype {
             Content=Box(layout,Bg,0,24,24);
         }
         void Draw() {
+            Title=T(quick?"Rustype · Quick setup":"Rustype Settings");
             Colors(sample ?? (prefs.Theme == 0 ? IsDark() : prefs.Theme == 2));
             if (quick) {QuickSetup();return;}
             var root = new DockPanel { Background = Bg };
@@ -109,8 +111,8 @@ namespace Rustype {
             if (page == 2) Updates(body);
             if (page != 2) {
                 var reset = ButtonOf(Text("Restore defaults",13,Primary,Bold),"Restore appearance and typing defaults",()=> {
-                    if (MessageBox.Show(this,"Reset appearance and typing preferences? Your learned words and update settings will stay in place.",
-                        "Restore defaults", MessageBoxButton.OKCancel,MessageBoxImage.Question) == MessageBoxResult.OK) {
+                    if (MessageBox.Show(this,T("Reset appearance and typing preferences? Your learned words and update settings will stay in place."),
+                        T("Restore defaults"), MessageBoxButton.OKCancel,MessageBoxImage.Question) == MessageBoxResult.OK) {
                         prefs.Reset(); Save();
                     }
                 },Brushes.Transparent,5,6);
@@ -140,7 +142,7 @@ namespace Rustype {
             for (int i=0;i<options.Length;i++) {
                 bool active = i==selected; int index=i;
                 var btn = ButtonOf(Text(options[i],13,active?Primary:TextInk,active?Bold:Normal),
-                    title+" "+options[i]+(active?", selected":""),()=>{change(index);Save();},active?Panel:Brushes.Transparent,11,5,
+                    T(title)+" "+T(options[i])+(active?" ✓":""),()=>{change(index);Save();},active?Panel:Brushes.Transparent,11,5,
                     active ? Line : Brushes.Transparent);
                 list.Children.Add(btn);
             }
@@ -151,7 +153,7 @@ namespace Rustype {
             knob.Width=14; knob.Height=14; knob.HorizontalAlignment=on?HorizontalAlignment.Right:HorizontalAlignment.Left;
             var track = Box(knob,on ? Primary : Side,11,4,3,on ? Primary : Muted); track.Width=44;
             var b = ButtonOf(Stack(true,Space(Text(on?"On":"Off",13,Muted,Normal),0,0,9,0),track),
-                title + (on ? ", on" : ", off"),toggle,Brushes.Transparent,0,5);
+                T(title)+" "+T(on?"On":"Off"),toggle,Brushes.Transparent,0,5);
             return b;
         }
         FrameworkElement Step(string name,string value,Action less,Action more,bool canLess,bool canMore) {
@@ -162,6 +164,7 @@ namespace Rustype {
             return Stack(true,down,readout,up);
         }
         void Appearance(Panel body) {
+            body.Children.Add(Row("Language",null,Languages(Draw)));
             var preview = Preview(prefs.Theme == 0 ? Dark : prefs.Theme == 2,prefs.Accent,prefs.Scale,prefs.Spacing);
             body.Children.Add(Space(preview,0,0,0,18));
             body.Children.Add(Row("Theme",null,ThemePicker()));
@@ -175,7 +178,7 @@ namespace Rustype {
                 var ring=Box(dot,Panel,18,2,2,active?Primary:Brushes.Transparent);
                 ring.BorderThickness = new Thickness(2);
                 var button=ButtonOf(ring,swatches[i]+(active?", selected":""),()=>{prefs.Accent=accents[index]; Save();},Brushes.Transparent,3,0);
-                button.ToolTip = i==0 ? "Use Windows accent" : swatches[i]; dots.Children.Add(button);
+                button.ToolTip = T(i==0 ? "Use Windows accent" : swatches[i]); dots.Children.Add(button);
             }
             var color = Array.IndexOf(accents,prefs.Accent);
             body.Children.Add(Row("Accent color",color>=0 ? swatches[color] : "Custom",dots));
@@ -205,7 +208,7 @@ namespace Rustype {
                 var chars = Stack(true);
                 for (int j=0;j<word.Length;j++) {
                     var ch=Text(word[j].ToString(),16,fg,Normal); ch.FontFamily=Chinese;
-                    chars.Children.Add(Space(ch,j>0?spacing*3:0,0,0,0));
+                    chars.Children.Add(Space(ch,j>0?spacing*1.5:0,0,0,0));
                 }
                 slot.Children.Add(chars);
                 var option = Box(slot,i==0?highlight:Brushes.Transparent,6,0,7); option.Width=68+spacing*4;
@@ -214,14 +217,14 @@ namespace Rustype {
             var card=Box(Stack(false,Space(heading,6,4,6,9),Space(line,5,0,5,5),list),plate,9,6,6,Line);
             var holder=new Viewbox { Stretch=Stretch.Uniform, Child=card };
             holder.Height=85*scale/100.0;
-            var area=Box(holder,Side,12,14,6,Line);area.Height=132;
+            var area=Box(holder,Side,12,14,6,Line);area.Height=112;
             return area;
         }
         void Typing(Panel body) {
             body.Children.Add(Row("Chinese output","Full Pinyin",ScriptPicker()));
             body.Children.Add(Row("Automatic English","Switch when the letters no longer form Pinyin.",
                 Switch("Automatic English",prefs.English,()=>{prefs.English=!prefs.English;Save();})));
-            var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" sec",
+            var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" "+T("sec"),
                 ()=>{prefs.Idle--; Save();},()=>{prefs.Idle++;Save();},prefs.Idle>0,prefs.Idle<60);
             idle.IsEnabled=prefs.English;
             body.Children.Add(Row("Return to Pinyin after a pause","Keeps your English text. Space ends the word.",idle));
@@ -239,20 +242,20 @@ namespace Rustype {
                 Space(Text("Enter a GitHub owner/repository or an HTTPS folder.",13,Muted,Normal),0,4,0,12));
             source = new TextBox { Text=prefs.Source,FontSize=14,Foreground=TextInk,Background=Side,BorderThickness=new Thickness(0),
                 CaretBrush=TextInk, VerticalContentAlignment=VerticalAlignment.Center, MaxLength=512 };
-            AutomationProperties.SetName(source,"Release source");
+            AutomationProperties.SetName(source,T("Release source"));
             var save=Command("Save",()=>{
                 try {
                     prefs.SetSource(source.Text);
                     available=null;
                     status=prefs.Source.Length==0 ? "No release source configured." : "Release source saved.";
                     Draw();
-                } catch(Exception ex){message.Text=ex.Message;}
+                } catch(Exception ex){message.Text=Lang.Error(ex);}
             },false);
             container.Children.Add(Pair(Space(Box(source,Side,6,9,8,Line),0,0,10,0),save));
             var sourceBox=Box(container,Panel,9,16,14,Line); sourceBox.IsEnabled=!busy;
             body.Children.Add(Space(sourceBox,0,0,0,10));
             var daily=Switch("Daily update check",prefs.Daily,()=>{
-                try { prefs.Schedule(!prefs.Daily); Draw(); } catch(Exception ex){message.Text=ex.Message;}
+                try { prefs.Schedule(!prefs.Daily); Draw(); } catch(Exception ex){message.Text=Lang.Error(ex);}
             });
             daily.IsEnabled=!busy && (prefs.Source.Length>0 || prefs.Daily);
             body.Children.Add(Row("Check daily","Show an update when one is available.",daily));
@@ -274,16 +277,16 @@ namespace Rustype {
                     var next=await Release.Check(prefs.Source);
                     if (next.Version>Release.Installed) {
                         available=next;
-                        status="Version "+next.Version.ToString(3)+" is available.";
+                        status=String.Format(T("Version {0} is available."),next.Version.ToString(3));
                     } else status="You're up to date.";
                 } else {
-                    var progress = new Progress<int>(i=>{ if (busy) message.Text=i<100?"Downloading  "+i+"%":"Verifying and installing…"; });
+                    var progress = new Progress<int>(i=>{ if (busy) message.Text=i<100?T("Downloading")+"  "+i+"%":T("Verifying and installing…"); });
                     await Task.Run(()=>release.Install(progress));
-                    MessageBox.Show(this,"Rustype has been updated. Reopen Settings to see the new version.",Title);
+                    MessageBox.Show(this,T("Rustype has been updated. Reopen Settings to see the new version."),Title);
                     busy=false; Close();return;
                 }
             } catch (Exception ex) {
-                status=ex is TaskCanceledException?"The update check timed out.":ex.Message;
+                status=ex is TaskCanceledException?"The update check timed out.":Lang.Error(ex);
                 available=null;
             } finally { busy=false; }
             Draw();
@@ -295,15 +298,19 @@ namespace Rustype {
         [STAThread] static int Main(string[] args) {
             try {
                 if (args.Length==2 && args[0]=="--preview") {
+                    if(Lang.Resolve("zh-HK")!=3 || Lang.Resolve("zh-TW")!=3 || Lang.Resolve("zh-Hans-SG")!=2 || Lang.Resolve("zh-Hant")!=3 || Lang.Resolve("de-DE")!=1) return 2;
+                    Lang.Mode=1;
                     var ui=new Settings(new Preferences(true),null);
                     for(int i=0;i<4;i++) {
                         ui.page=i%3;ui.sample=i==3;
-                        ui.Draw();ui.Snapshot(Path.Combine(args[1],"settings-"+i+".png"),780,596);
+                        ui.Draw();ui.Snapshot(Path.Combine(args[1],"settings-"+i+".png"),780,656);
                     }
                     ui.quick=true; ui.SizeForSetup();
                     for(int i=0;i<2;i++) {
                         ui.sample=i==1;ui.prefs.Theme=i==0?0:2;ui.prefs.Traditional=i==1;
-                        ui.Draw();ui.Snapshot(Path.Combine(args[1],"quick-"+i+".png"),492,405);
+                        Lang.Mode=i==0?2:3;
+                        ui.Draw();ui.Snapshot(Path.Combine(args[1],"quick-"+i+".png"),514,457);
+                        ui.quick=false;ui.page=i+1;ui.Draw();ui.Snapshot(Path.Combine(args[1],"localized-"+i+".png"),780,656);ui.quick=true;
                     }
                     return 0;
                 }
@@ -318,7 +325,7 @@ namespace Rustype {
                 return app.Run(new Settings(prefs,next));
             } catch (Exception ex) {
                 if (args.Length==2 && args[0]=="--preview") File.WriteAllText(Path.Combine(args[1],"preview-error.txt"),ex.ToString());
-                if (args.Length==0) MessageBox.Show(ex.Message,"Rustype Settings",MessageBoxButton.OK,MessageBoxImage.Error);
+                if (args.Length==0) MessageBox.Show(Lang.Error(ex),T("Rustype Settings"),MessageBoxButton.OK,MessageBoxImage.Error);
                 return 1;
             }
         }

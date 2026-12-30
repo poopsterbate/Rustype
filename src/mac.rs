@@ -1,0 +1,213 @@
+//! A session belongs to one IMK controller. Native code copies the UTF-8
+//! strings before its next call. Learning requires a confirmed insertion.
+use crate::engine::{Action, Commit, Engine};
+use std::ffi::{CString, c_char};
+
+#[derive(Default)]
+pub struct Session {
+    engine: Engine,
+    strings: Vec<CString>,
+    pending: Option<Commit>,
+}
+#[repr(C)]
+#[derive(Default)]
+pub struct Page {
+    reading: *const c_char,
+    hint: *const c_char,
+    items: [*const c_char; 5],
+    count: u32,
+    selected: u32,
+    page: u32,
+    pages: u32,
+    english: u32,
+    unnumbered: u32,
+}
+impl Session {
+    fn string(&mut self, s: &str) -> *const c_char {
+        let owned = CString::new(s).unwrap_or_default();
+        let p = owned.as_ptr();
+        self.strings.push(owned);
+        p
+    }
+    fn action(&mut self, k: u32) -> Option<Action> {
+        use Action::*;
+        let c = char::from_u32(k)?;
+        if let Some(w) = &self.engine.english {
+            return match c {
+                ' ' => Some(Accept),
+                '\t' if w.visible() => Some(Choose(0)),
+                '1' | '2' if w.symbol.is_some() => Some(Choose(k as usize - 49)),
+                '\u{1b}' if w.visible() => Some(Cancel),
+                'a'..='z' | 'A'..='Z' if w.tracking() => Some(Letter(c)),
+                'a'..='z' | 'A'..='Z' => None,
+                '0'..='9' | '\'' | '\u{7f}' | '\u{8}' => {
+                    self.engine.english = Some(Default::default());
+                    None
+                }
+                _ => {
+                    self.engine.reset();
+                    None
+                }
+            };
+        }
+        Some(match c {
+            'a'..='z' | 'A'..='Z' => Letter(c),
+            ',' => Punct('，'),
+            '.' => Punct('。'),
+            '?' => Punct('？'),
+            '!' => Punct('！'),
+            ';' => Punct('；'),
+            ':' => Punct('：'),
+            '(' => Punct('（'),
+            ')' => Punct('）'),
+            '[' => Punct('【'),
+            ']' => Punct('】'),
+            '<' => Punct('《'),
+            '>' => Punct('》'),
+            '\\' => Punct('、'),
+            _ if !self.engine.active() => return None,
+            '1'..='5' => Choose(k as usize - 49),
+            '\t' => Singles,
+            ' ' | '\r' | '\n' | '\u{3}' => Accept,
+            '\u{1b}' => Cancel,
+            '\u{7f}' | '\u{8}' => Back,
+            '\'' => Separator,
+            '-' | '\u{f700}' | '\u{f72c}' => Previous,
+            '=' | '\u{f701}' | '\u{f72d}' => Next,
+            '\u{f702}' => Left,
+            '\u{f703}' => Right,
+            _ => return None,
+        })
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_create() -> *mut Session {
+    let s = Session {
+        engine: Engine::local(),
+        ..Default::default()
+    };
+    if !s.engine.resources.ready() {
+        return std::ptr::null_mut();
+    }
+    Box::into_raw(Box::new(s))
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rt_free(s: *mut Session) {
+    if !s.is_null() {
+        drop(unsafe { Box::from_raw(s) })
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_reset(s: &mut Session) {
+    s.pending = None;
+    s.engine.reset();
+    s.strings.clear();
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_config(s: &mut Session, english: bool, completions: bool, emoji: bool) {
+    s.engine.pinyin_only = !english;
+    s.engine.hide_completions = !completions;
+    s.engine.hide_emoji = !emoji;
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_key(
+    s: &mut Session,
+    k: u32,
+    text: &mut *const c_char,
+    replace: &mut *const c_char,
+) -> bool {
+    s.strings.clear();
+    *text = std::ptr::null();
+    *replace = std::ptr::null();
+    let Some(action) = s.action(k) else {
+        return false;
+    };
+    if action == Action::Cancel
+        || (action == Action::Choose(0)
+            && s.engine
+                .english
+                .as_ref()
+                .is_some_and(|w| w.symbol.is_some()))
+    {
+        rt_reset(s);
+        return true;
+    }
+    if let Some(commit) = s.engine.handle(action) {
+        *text = s.string(&commit.text);
+        if let Some(prefix) = commit.replace.as_deref() {
+            *replace = s.string(prefix);
+        }
+        s.pending = Some(commit);
+    }
+    true
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_finish(s: &mut Session, ok: bool) {
+    if let Some(commit) = s.pending.take() {
+        if ok {
+            s.engine.advance(&commit);
+            s.engine.learn(&commit);
+        } else {
+            s.engine.reset();
+        }
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_view(s: &mut Session, page: &mut Page) {
+    s.strings.clear();
+    *page = Page::default();
+    page.english = s.engine.english.is_some() as u32;
+    if !s.engine.active() && !s.engine.english.as_ref().is_some_and(|w| w.visible()) {
+        return;
+    }
+    let view = s.engine.view();
+    page.reading = s.string(&view.reading);
+    page.hint = s.string(&view.hint);
+    for (slot, item) in page.items.iter_mut().zip(&view.items) {
+        *slot = s.string(item);
+        page.count += 1;
+    }
+    page.selected = view.selected as u32;
+    page.page = view.page as u32;
+    page.pages = view.pages as u32;
+    page.unnumbered = view.english as u32;
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CStr;
+    fn send(s: &mut Session, keys: &str) -> String {
+        let mut result = String::new();
+        for c in keys.chars() {
+            let (mut text, mut replace) = (std::ptr::null(), std::ptr::null());
+            assert!(rt_key(s, c as u32, &mut text, &mut replace));
+            if !text.is_null() {
+                if !replace.is_null() {
+                    let prefix = unsafe { CStr::from_ptr(replace) }.to_str().unwrap();
+                    result = result.strip_suffix(prefix).unwrap().into();
+                }
+                result.push_str(unsafe { CStr::from_ptr(text) }.to_str().unwrap());
+                rt_finish(s, true);
+            }
+        }
+        result
+    }
+    #[test]
+    fn native_bridge() {
+        let mut s = Session::default();
+        let mut page = Page::default();
+        assert_eq!(send(&mut s, "nih"), "");
+        rt_view(&mut s, &mut page);
+        assert_eq!(
+            unsafe { CStr::from_ptr(page.items[0]) }.to_str().unwrap(),
+            "你好"
+        );
+        assert_eq!(
+            send(&mut s, " hello world USA2meiguo2"),
+            "你好hello world 🇺🇸🇺🇸"
+        );
+        assert_eq!(send(&mut s, "shi\u{1b}nihao "), "你好");
+        rt_config(&mut s, false, false, false);
+        assert_eq!(send(&mut s, "hellnih "), "hell你好");
+    }
+}

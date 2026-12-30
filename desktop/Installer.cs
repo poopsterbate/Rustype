@@ -16,11 +16,15 @@ namespace Rustype {
         static readonly string Number = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         bool running;
         int result=1;
-        Installer() : base("Rustype Setup",516,396) {
+        Installer() : base("Rustype Setup",516,448) {
             ResizeMode=ResizeMode.CanMinimize;
+            Welcome();
+        }
+        void Welcome() {
+            Title=T("Rustype Setup");
             bool installed=File.Exists(Path.Combine(Root,@"channel-v1\current.txt"));
             Screen(installed?"Update Rustype":"Install Rustype",
-                "Full Pinyin for Simplified Chinese, with local word learning and optional English suggestions.",
+                "Full Pinyin for Simplified and Traditional Chinese, with local word learning and optional English suggestions.",
                 "Your keyboards and Windows default will stay the same.",
                 installed?"Update":"Install",Start);
         }
@@ -29,6 +33,7 @@ namespace Rustype {
                 Text("Windows   /   "+Number,12,Muted,Normal)),13,0,0,0));
             var content=Stack(false,header,Space(Text(title,25,TextInk,Bold),0,21,0,8),
                 Text(summary,14,Muted,Normal),Space(Box(Text(note,13,TextInk,Normal),Side,8,12,11,Line),0,17,0,0));
+            if(run!=null && result!=0) content.Children.Add(Space(Pair(Text("Language",14,TextInk,Bold),Languages(Welcome)),0,15,0,0));
             var actions=Stack(true);
             actions.HorizontalAlignment=HorizontalAlignment.Right;
             if (run!=null) {
@@ -58,7 +63,7 @@ namespace Rustype {
                         "Press Win + Space and select Rustype 全拼.","Done",Close);
                 }
             } catch(Exception ex) {
-                MessageBox.Show(this,ex.Message,"Rustype Setup",MessageBoxButton.OK,MessageBoxImage.Error);
+                MessageBox.Show(this,Lang.Error(ex),T("Rustype Setup"),MessageBoxButton.OK,MessageBoxImage.Error);
                 Screen("Setup couldn’t finish","Check that your account can install Windows input methods and try again.",
                     "If another installation is running, wait for it to finish.","Retry",Start);
             } finally { running=false; }
@@ -117,7 +122,7 @@ namespace Rustype {
                 app.Run(window);
                 return window.result;
             } catch(Exception ex) {
-                if(args.Length==0)MessageBox.Show(ex.Message,"Rustype Setup",MessageBoxButton.OK,MessageBoxImage.Error);
+                if(args.Length==0)MessageBox.Show(Lang.Error(ex),T("Rustype Setup"),MessageBoxButton.OK,MessageBoxImage.Error);
                 Console.Error.WriteLine(ex.ToString());return 1;
             }
         }

@@ -2,6 +2,7 @@
 /target/
 /dist/
 /artifacts/
+/target-mac.*/
 *.pdb
 *.zip
 *.dpapi

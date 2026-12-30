@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Rustype 全拼</title>
+    <welcome file="Welcome.html"/>
+    <conclusion file="Finish.html"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check><allowed-os-versions><os-version min="13.0"/></allowed-os-versions></volume-check>
+    <choices-outline><line choice="rustype"/></choices-outline>
+    <choice id="rustype" visible="false"><pkg-ref id="io.github.poopsterbate.Rustype.pkg"/></choice>
+    <pkg-ref id="io.github.poopsterbate.Rustype.pkg" onConclusion="none">RustypeCore.pkg</pkg-ref>
+</installer-gui-script>

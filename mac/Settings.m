@@ -1,0 +1,221 @@
+#import "Common.h"
+#import <Security/Security.h>
+#import <CommonCrypto/CommonDigest.h>
+
+static NSString *const source=@"https://github.com/poopsterbate/Rustype/releases/latest/download/";
+static NSData *SignedRelease(NSData *manifest,NSString **version,NSUInteger *length) {
+    if(!manifest || manifest.length>1024)return nil;
+    NSString *s=[[NSString alloc]initWithData:manifest encoding:NSASCIIStringEncoding];
+    NSArray<NSString *> *lines=[s componentsSeparatedByString:@"\n"];
+    if(lines.count!=6 || ![lines[0] isEqual:@"Rustype-Mac-1"] || lines.lastObject.length ||
+       lines[3].length!=64 || lines[4].length!=512 || lines[2].integerValue<1 || lines[2].integerValue>150000000)return nil;
+    NSData *signedText=[[s substringToIndex:s.length-lines[4].length-1] dataUsingEncoding:NSASCIIStringEncoding];
+    NSData *signature=[[NSData alloc]initWithBase64EncodedString:lines[4] options:0];
+    NSData *publicKey=[NSData dataWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"publisher" ofType:@"der"]];
+    if(!publicKey || !signature)return nil;
+    NSDictionary *params=@{(__bridge id)kSecAttrKeyType:(__bridge id)kSecAttrKeyTypeRSA,
+                           (__bridge id)kSecAttrKeyClass:(__bridge id)kSecAttrKeyClassPublic};
+    SecKeyRef key=SecKeyCreateWithData((__bridge CFDataRef)publicKey,(__bridge CFDictionaryRef)params,NULL);
+    if(!key)return nil;
+    BOOL ok=SecKeyVerifySignature(key,kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256,
+                                (__bridge CFDataRef)signedText,(__bridge CFDataRef)signature,NULL);
+    CFRelease(key);
+    if(!ok)return nil;
+    *version=lines[1];*length=lines[2].integerValue;
+    return [lines[3] dataUsingEncoding:NSASCIIStringEncoding];
+}
+static BOOL ValidPackage(NSURL *file,NSData *expected,NSUInteger length){
+    NSData *mapped=[NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:nil];
+    if(!mapped || mapped.length!=length)return NO;
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(mapped.bytes,(CC_LONG)length,digest);
+    NSMutableString *hex=[NSMutableString string];
+    for(int i=0;i<CC_SHA256_DIGEST_LENGTH;i++)[hex appendFormat:@"%02X",digest[i]];
+    return [[hex dataUsingEncoding:NSASCIIStringEncoding] isEqual:expected];
+}
+
+@interface Settings : NSObject <NSApplicationDelegate>
+@end
+@implementation Settings {
+    NSWindow *_window;
+    NSView *_body;
+    NSInteger _tab;
+    BOOL _quick,_busy;
+    NSString *_status;
+    NSData *_expected;
+    NSUInteger _length;
+}
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    _quick=![Prefs() boolForKey:@"Started"];
+    _window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,548,470)
+        styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable
+        backing:NSBackingStoreBuffered defer:NO];
+    _window.releasedWhenClosed=NO;
+    [self draw];[_window center];[_window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+}
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)application{return YES;}
+- (void)notify {
+    [Prefs() synchronize];
+    [NSDistributedNotificationCenter.defaultCenter postNotificationName:RTChange object:nil userInfo:nil deliverImmediately:YES];
+}
+- (void)setOption:(NSControl *)sender {
+    NSString *key=sender.identifier;
+    if([sender isKindOfClass:NSSegmentedControl.class]){
+        NSInteger index=((NSSegmentedControl *)sender).selectedSegment;
+        if([key isEqual:@"Tab"]){_tab=index;[self draw];return;}
+        [Prefs() setInteger:index forKey:key];
+    }else if([sender isKindOfClass:NSButton.class]){
+        [Prefs() setBool:((NSButton *)sender).state==NSControlStateValueOn forKey:key];
+    }else if([sender isKindOfClass:NSColorWell.class]){
+        NSData *data=[NSKeyedArchiver archivedDataWithRootObject:((NSColorWell *)sender).color requiringSecureCoding:YES error:nil];
+        if(data)[Prefs() setObject:data forKey:@"Accent"];
+        [self notify];return;
+    }else [Prefs() setInteger:sender.integerValue forKey:key];
+    [self notify];[self draw];
+}
+- (void)label:(NSString *)value y:(CGFloat)y width:(CGFloat)width size:(CGFloat)size bold:(BOOL)bold {
+    NSTextField *label=[NSTextField wrappingLabelWithString:Tr(value)];
+    label.font=bold?[NSFont boldSystemFontOfSize:size]:[NSFont systemFontOfSize:size];
+    label.textColor=bold || size>=13?NSColor.labelColor:NSColor.secondaryLabelColor;
+    label.frame=NSMakeRect(26,y-(size<13?32:4),width,size<13?52:26);
+    [_body addSubview:label];
+}
+- (void)segments:(NSString *)title key:(NSString *)key values:(NSArray *)values y:(CGFloat)y {
+    if(title)[self label:title y:y width:173 size:13 bold:NO];
+    NSMutableArray *names=[NSMutableArray array];
+    for(NSString *s in values)[names addObject:Tr(s)];
+    NSSegmentedControl *bar=[NSSegmentedControl segmentedControlWithLabels:names trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(setOption:)];
+    bar.identifier=key;
+    bar.selectedSegment=title?[Prefs() integerForKey:key]:_tab;
+    bar.frame=NSMakeRect(title?192:57,y-4,title?330:434,29);
+    bar.segmentDistribution=NSSegmentDistributionFill;
+    [_body addSubview:bar];
+}
+- (void)button:(NSString *)title action:(SEL)action x:(CGFloat)x y:(CGFloat)y width:(CGFloat)width {
+    NSButton *b=[NSButton buttonWithTitle:Tr(title) target:self action:action];
+    b.frame=NSMakeRect(x,y,width,34);
+    if(action==@selector(update:)){b.enabled=!_busy;b.keyEquivalent=@"\r";}
+    [_body addSubview:b];
+}
+- (void)toggle:(NSString *)title key:(NSString *)key y:(CGFloat)y {
+    NSButton *button=[NSButton checkboxWithTitle:Tr(title) target:self action:@selector(setOption:)];
+    button.frame=NSMakeRect(24,y,490,26);button.identifier=key;
+    button.state=[Prefs() boolForKey:key]?NSControlStateValueOn:NSControlStateValueOff;
+    if([key isEqual:@"Completions"])button.enabled=[Prefs() boolForKey:@"AutoEnglish"];
+    [_body addSubview:button];
+}
+- (void)step:(NSString *)title key:(NSString *)key min:(NSInteger)min max:(NSInteger)max increment:(NSInteger)by y:(CGFloat)y {
+    [self label:title y:y width:350 size:13 bold:NO];
+    NSStepper *step=[[NSStepper alloc]initWithFrame:NSMakeRect(498,y-3,22,28)];
+    step.minValue=min;step.maxValue=max;step.increment=by;step.valueWraps=NO;
+    step.integerValue=[Prefs() integerForKey:key];step.identifier=key;
+    step.target=self;step.action=@selector(setOption:);
+    NSString *suffix=min==0?Tr(@"sec"):@"%";
+    NSTextField *value=[NSTextField labelWithString:step.integerValue?[NSString stringWithFormat:@"%ld %@",(long)step.integerValue,suffix]:Tr(@"Off")];
+    value.frame=NSMakeRect(395,y,94,20);value.alignment=NSTextAlignmentRight;
+    [_body addSubview:step];[_body addSubview:value];
+}
+- (void)draw {
+    _window.appearance=Theme();_window.title=Tr(_quick?@"Welcome to Rustype":@"Rustype Settings");
+    _body=[[NSView alloc]initWithFrame:NSMakeRect(0,0,548,470)];_window.contentView=_body;
+    if(_quick) {
+        [self label:@"Welcome to Rustype" y:405 width:492 size:21 bold:YES];
+        [self label:@"Choose your theme and Chinese output. You can change these later in Rustype Settings." y:362 width:492 size:12 bold:NO];
+    }else [self segments:nil key:@"Tab" values:@[@"Appearance",@"Typing",@"Updates"] y:410];
+    if(_quick || _tab==0) {
+        [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文"] y:_quick?310:350];
+        [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:_quick?258:300];
+    }
+    if(_quick || _tab==1)[self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:_quick?206:350];
+    if(_quick) {
+        [self label:@"Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in." y:149 width:490 size:12 bold:NO];
+        [self button:@"Open Keyboard Settings" action:@selector(keyboard:) x:20 y:36 width:212];
+        [self button:@"Done" action:@selector(done:) x:407 y:36 width:116];
+    }else if(_tab==0) {
+        [self label:@"Accent color" y:247 width:212 size:13 bold:NO];
+        NSColorWell *well=[[NSColorWell alloc]initWithFrame:NSMakeRect(455,243,64,30)];
+        well.color=Accent();well.identifier=@"Accent";well.target=self;well.action=@selector(setOption:);[_body addSubview:well];
+        [self button:@"System" action:@selector(resetColor:) x:350 y:242 width:94];
+        [self step:@"Candidate size" key:@"Scale" min:80 max:180 increment:10 y:195];
+        [self segments:@"Character spacing" key:@"Spacing" values:@[@"Compact",@"Regular",@"Wide"] y:144];
+        NSTextField *sample=[NSTextField labelWithString:@""];
+        sample.attributedStringValue=[[NSAttributedString alloc]initWithString:Output(@"你好   中国   世界")
+            attributes:@{NSFontAttributeName:[NSFont systemFontOfSize:16*[Prefs() integerForKey:@"Scale"]/100.0],
+                NSKernAttributeName:@([Prefs() integerForKey:@"Spacing"]*1.5), NSForegroundColorAttributeName:Accent()}];
+        sample.frame=NSMakeRect(25,69,488,45);sample.alignment=NSTextAlignmentCenter;[_body addSubview:sample];
+        [self button:@"Open Keyboard Settings" action:@selector(keyboard:) x:166 y:22 width:216];
+    }else if(_tab==1) {
+        [self toggle:@"Automatic English" key:@"AutoEnglish" y:293];
+        [self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:243];
+        [self toggle:@"English suggestions" key:@"Completions" y:188];
+        [self toggle:@"Emoji suggestions" key:@"Emoji" y:137];
+        [self label:@"Only completed Chinese selections are learned. Your history stays on this PC." y:75 width:490 size:12 bold:NO];
+    }else {
+        [self label:[@"Rustype  " stringByAppendingString:Version()] y:326 width:490 size:21 bold:YES];
+        [self label:@"Updates are verified before the macOS installer opens." y:275 width:490 size:12 bold:NO];
+        [self label:_status?:@"Ready to check for updates." y:211 width:490 size:12 bold:NO];
+        [self button:_expected?@"Install update":@"Check for updates" action:@selector(update:) x:24 y:116 width:210];
+    }
+}
+- (void)resetColor:(id)sender {
+    [Prefs() removeObjectForKey:@"Accent"];[self notify];[self draw];
+}
+- (void)done:(id)sender {
+    [Prefs() setBool:YES forKey:@"Started"];_quick=NO;[self notify];[self draw];
+}
+- (void)keyboard:(id)sender {
+    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.Keyboard-Settings.extension"]];
+}
+- (void)update:(id)sender {
+    if(_busy)return;
+    _busy=YES;
+    BOOL install=(_expected!=nil);
+    _status=install?@"Downloading…":@"Checking for updates…";[self draw];
+    NSURL *url=[NSURL URLWithString:[source stringByAppendingString:install?@"Rustype.pkg":@"RustypeMac.update"]];
+    NSData *expected=_expected;
+    NSUInteger size=_length;
+    NSURLSessionDownloadTask *task=[NSURLSession.sharedSession downloadTaskWithURL:url completionHandler:^(NSURL *file,NSURLResponse *response,NSError *error){
+        BOOL ok=!error && file && [(NSHTTPURLResponse *)response statusCode]==200 && [response.URL.scheme isEqual:@"https"];
+        NSData *hash=nil;NSURL *local=nil;
+        NSString *message=@"Unable to check for updates. Check your connection and try again.";
+        NSUInteger total=0;
+        if(ok && install){
+            if(ValidPackage(file,expected,size)){
+                NSURL *folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+                NSFileManager *fm=NSFileManager.defaultManager;
+                if([fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil]){
+                    NSURL *target=[folder URLByAppendingPathComponent:@"Rustype.pkg"];
+                    if([fm moveItemAtURL:file toURL:target error:nil]){local=target;message=@"Download verified. Follow the installer, then log out and back in to finish the update.";}
+                }
+            }else message=@"The installer does not match its signed release.";
+        }else if(ok){
+            NSString *version=nil;
+            NSData *manifest=[NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:nil];
+            hash=SignedRelease(manifest,&version,&total);
+            if(!hash)message=@"The publisher signature is invalid.";
+            else if([version compare:Version() options:NSNumericSearch]!=NSOrderedDescending){message=@"You're up to date.";hash=nil;}
+            else message=[Tr(@"Version {0} is available.") stringByReplacingOccurrencesOfString:@"{0}" withString:version];
+        }
+        dispatch_async(dispatch_get_main_queue(),^{
+            self->_expected=hash;self->_length=total;self->_busy=NO;self->_status=message;[self draw];
+            if(local)[NSWorkspace.sharedWorkspace openURL:local];
+        });
+    }];
+    [task resume];
+}
+@end
+int main(int argc,const char **argv){
+    @autoreleasepool {
+        if(argc==2 && !strcmp(argv[1],"--test")){
+            if(![NSBundle.mainBundle pathForResource:@"ui" ofType:@"tsv"] || ![NSBundle.mainBundle pathForResource:@"publisher" ofType:@"der"])return 1;
+            puts("Settings bundle resources passed.");return 0;
+        }
+        [NSApplication sharedApplication]; Settings *delegate=[Settings new];
+        NSApp.delegate=delegate;
+        NSMenu *menu=[NSMenu new];NSMenuItem *app=[menu addItemWithTitle:@"Rustype" action:NULL keyEquivalent:@""];
+        app.submenu=[NSMenu new];[app.submenu addItemWithTitle:Tr(@"Close") action:@selector(terminate:) keyEquivalent:@"q"];
+        NSApp.mainMenu=menu;[NSApp run];(void)delegate;
+    }
+    return 0;
+}

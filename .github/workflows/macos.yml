@@ -1,0 +1,40 @@
+name: Build macOS installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mac/**'
+      - 'src/**'
+      - 'locales/**'
+      - 'data/**'
+      - 'Cargo.*'
+      - 'build.rs'
+      - 'desktop/publisher.xml'
+      - '.github/workflows/macos.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Build, inspect and smoke-test both universal apps
+        run: bash mac/build.sh
+      - name: Test the shared engine
+        run: cargo test --release --locked -p rustype --lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rustype-mac
+          path: dist/Rustype.pkg
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
