@@ -98,6 +98,18 @@ static BOOL ValidPackage(NSURL *file,NSData *expected,NSUInteger length){
     if(action==@selector(update:)){b.enabled=!_busy;b.keyEquivalent=@"\r";}
     [_body addSubview:b];
 }
+- (void)colors:(CGFloat)y {
+    [self label:@"Accent color" y:y width:172 size:13 bold:NO];
+    NSColorWell *well=[[NSColorWell alloc]initWithFrame:NSMakeRect(444,y-5,76,30)];
+    well.color=Accent();well.identifier=@"Accent";well.target=self;well.action=@selector(setOption:);
+    well.toolTip=Tr(@"Custom color");[_body addSubview:well];
+    [self button:@"System" action:@selector(resetColor:) x:192 y:y-7 width:116];
+    [self button:@"Blue" action:@selector(blue:) x:312 y:y-7 width:104];
+}
+- (void)blue:(id)sender {
+    [Prefs() setObject:[NSKeyedArchiver archivedDataWithRootObject:[NSColor colorWithSRGBRed:0.08 green:0.46 blue:0.83 alpha:1] requiringSecureCoding:YES error:nil] forKey:@"Accent"];
+    [self notify];[self draw];
+}
 - (void)toggle:(NSString *)title key:(NSString *)key y:(CGFloat)y {
     NSButton *button=[NSButton checkboxWithTitle:Tr(title) target:self action:@selector(setOption:)];
     button.frame=NSMakeRect(24,y,490,26);button.identifier=key;
@@ -129,14 +141,12 @@ static BOOL ValidPackage(NSURL *file,NSData *expected,NSUInteger length){
     }
     if(_quick || _tab==1)[self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:_quick?206:350];
     if(_quick) {
-        [self label:@"Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in." y:149 width:490 size:12 bold:NO];
-        [self button:@"Open Keyboard Settings" action:@selector(keyboard:) x:20 y:36 width:212];
-        [self button:@"Done" action:@selector(done:) x:407 y:36 width:116];
+        [self colors:154];
+        [self label:@"Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in." y:100 width:490 size:12 bold:NO];
+        [self button:@"Open Keyboard Settings" action:@selector(keyboard:) x:20 y:18 width:212];
+        [self button:@"Done" action:@selector(done:) x:407 y:18 width:116];
     }else if(_tab==0) {
-        [self label:@"Accent color" y:247 width:212 size:13 bold:NO];
-        NSColorWell *well=[[NSColorWell alloc]initWithFrame:NSMakeRect(455,243,64,30)];
-        well.color=Accent();well.identifier=@"Accent";well.target=self;well.action=@selector(setOption:);[_body addSubview:well];
-        [self button:@"System" action:@selector(resetColor:) x:350 y:242 width:94];
+        [self colors:247];
         [self step:@"Candidate size" key:@"Scale" min:80 max:180 increment:10 y:195];
         [self segments:@"Character spacing" key:@"Spacing" values:@[@"Compact",@"Regular",@"Wide"] y:144];
         NSTextField *sample=[NSTextField labelWithString:@""];
