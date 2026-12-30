@@ -11,7 +11,7 @@ using System.Globalization;
 namespace Rustype {
     sealed class Preferences {
         internal const string Key = @"Software\Rustype";
-        internal int Theme, Accent, Scale, Spacing, Idle;
+        internal int Theme, Accent, Scale, Spacing, Idle, SwitchKey;
         internal bool English, Completions, Emoji, Daily, Traditional, FirstRun;
         internal string Source;
         public Preferences(bool defaults) {
@@ -30,6 +30,8 @@ namespace Rustype {
                 Scale = Math.Max(80, Math.Min(180, read("Scale",100)));
                 Spacing = Math.Max(0, Math.Min(2, read("Spacing",1)));
                 Idle = Math.Max(0, Math.Min(60, read("IdleSeconds",3)));
+                int key=read("SwitchKey",16);
+                SwitchKey=key>=8 && key<=254 ? key : 16;
                 English = read("AutoEnglish",1) != 0;
                 Completions = read("Completions",1) != 0;
                 Emoji = read("Emoji",1) != 0;
@@ -38,7 +40,7 @@ namespace Rustype {
             }
         }
         internal void Reset() {
-            Theme = 0; Accent = -1; Scale = 100; Spacing = 1; Idle = 3;
+            Theme = 0; Accent = -1; Scale = 100; Spacing = 1; Idle = 3; SwitchKey=16;
             English = Completions = Emoji = true; Traditional = false;
         }
         delegate bool EnumProc(IntPtr hwnd, IntPtr unused);
@@ -49,6 +51,7 @@ namespace Rustype {
             using (var k = Registry.CurrentUser.CreateSubKey(Key)) {
                 k.SetValue("Theme", Theme); k.SetValue("Accent", Accent);
                 k.SetValue("Traditional",Traditional ? 1 : 0);
+                k.SetValue("SwitchKey",SwitchKey);
                 k.SetValue("Scale", Scale); k.SetValue("Spacing", Spacing);
                 k.SetValue("IdleSeconds", Idle); k.SetValue("AutoEnglish", English ? 1 : 0);
                 k.SetValue("Completions", Completions ? 1 : 0); k.SetValue("Emoji", Emoji ? 1 : 0);

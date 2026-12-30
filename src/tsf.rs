@@ -259,8 +259,29 @@ struct TestedKey {
     action: Action,
     caret: Option<Anchor>,
 }
+
+fn standard_key(key: u16) -> u16 {
+    match key {
+        VK_LSHIFT | VK_RSHIFT => VK_SHIFT,
+        VK_LCONTROL | VK_RCONTROL => VK_CONTROL,
+        VK_LMENU | VK_RMENU => VK_MENU,
+        _ => key,
+    }
+}
+fn modified(key: u16) -> bool {
+    [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+        .into_iter()
+        .any(|k| k != key && pressed(k))
+}
+fn modifier(key: u16) -> bool {
+    matches!(key, VK_SHIFT | VK_CONTROL | VK_MENU | VK_LWIN | VK_RWIN)
+}
+
 #[derive(Default)]
 struct Session {
+    manual_english: Cell<bool>,
+    switch_held: Cell<Option<u16>>,
+    switch_alone: Cell<bool>,
     lease: Rc<()>,
     tid: Cell<u32>,
     state: OnceCell<RefCell<Engine>>,
@@ -313,6 +334,8 @@ impl Session {
         self.state.get_or_init(|| RefCell::new(Engine::local()))
     }
     fn reset(&self) {
+        self.switch_held.set(None);
+        self.switch_alone.set(false);
         self.generation.set(self.generation.get().wrapping_add(1));
         self.pending.set(0);
         self.eaten.borrow_mut().clear();
@@ -351,6 +374,9 @@ impl Session {
         false
     }
     fn action(&self, ctx: &ITfContext, key: u16) -> Option<Action> {
+        if self.manual_english.get() {
+            return None;
+        }
         // Some text stores delay window messages while busy.
         self.expire_english();
         if self.current.borrow().as_ref().is_some_and(|cur| cur != ctx) {
@@ -412,6 +438,63 @@ impl Session {
             return None;
         }
         Some(action)
+    }
+    // A modifier down must still reach the editor. Only a clean tap on its
+    // own is a language switch. Do not toggle in speculative TestKey calls.
+    fn switch_event(self: &Rc<Self>, ctx: &ITfContext, op: u32, code: u16) -> Option<bool> {
+        let key = standard_key(code);
+        let up = matches!(op, TEST_UP | UP);
+        if let Some(held) = self.switch_held.get() {
+            if held != key {
+                if key != VK_PROCESSKEY {
+                    self.switch_alone.set(false);
+                }
+                return None;
+            }
+            if !up {
+                return Some(!modifier(key));
+            }
+            if !self.switch_alone.get() && modifier(key) {
+                self.switch_held.set(None);
+                return Some(false);
+            }
+            if op == TEST_UP {
+                return Some(true);
+            }
+            self.switch_held.set(None);
+            if self.switch_alone.replace(false) && !modified(key) && !unsafe { disabled(ctx) } {
+                let Some(test) = self.inspect(ctx, Action::Literal) else {
+                    return Some(false);
+                };
+                if self.engine().borrow().active() {
+                    self.tested.replace(Some(test));
+                    if !self.handle(ctx, Action::Literal) {
+                        return Some(false);
+                    }
+                }
+                self.clear_word();
+                self.manual_english.set(!self.manual_english.get());
+            }
+            return Some(true);
+        }
+        if up
+            || key == VK_PROCESSKEY
+            || key != self.popup().preferences().switch_key
+            || modified(key)
+        {
+            return None;
+        }
+        if !modifier(key) {
+            if unsafe { disabled(ctx) } || self.inspect(ctx, Action::Literal).is_none() {
+                return None;
+            }
+            if op == TEST_DOWN {
+                return Some(true);
+            }
+        }
+        self.switch_held.set(Some(key));
+        self.switch_alone.set(true);
+        Some(!modifier(key))
     }
     fn dismiss_english(&self) {
         self.engine().borrow_mut().english = Some(Word::default());
@@ -578,6 +661,13 @@ unsafe extern "system" fn attach(prepared: Handle, tid: u32, updating: i32) -> H
 unsafe extern "system" fn event(raw: Handle, op: u32, ctx: Handle, key: usize) -> i32 {
     let session = &*raw.cast::<Rc<Session>>();
     let c = ITfContext::from_raw_borrowed(&ctx);
+    if key < 256
+        && matches!(op, TEST_DOWN | DOWN | TEST_UP | UP)
+        && let Some(context) = c
+        && let Some(eat) = session.switch_event(context, op, key as u16)
+    {
+        return eat.into();
+    }
     let handled = match op {
         TEST_DOWN => {
             session.tested.take();
@@ -614,6 +704,7 @@ unsafe extern "system" fn event(raw: Handle, op: u32, ctx: Handle, key: usize) -
             session.expire_english();
             let e = session.engine().borrow();
             !e.active()
+                && session.switch_held.get().is_none()
                 && e.english.is_none()
                 && session.pending.get() == 0
                 && session.tested.borrow().is_none()

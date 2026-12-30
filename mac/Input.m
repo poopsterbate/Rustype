@@ -68,6 +68,8 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     Strip *_strip;
     NSTimer *_timer;
     BOOL _english, _marked, _editing, _live;
+    BOOL _manualEnglish, _alone;
+    unsigned short _switchKey;
     NSTimeInterval _deadline;
     NSRect _anchor;
 }
@@ -89,6 +91,8 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 }
 - (void)preferences:(NSNotification *)notification {
     [Prefs() synchronize];
+    _switchKey=(unsigned short)[Prefs() integerForKey:@"SwitchKey"];
+    _alone=NO;
     rt_config(_session,[Prefs() boolForKey:@"AutoEnglish"],[Prefs() boolForKey:@"Completions"],[Prefs() boolForKey:@"Emoji"]);
     _panel.appearance=Theme();
     if(_panel.visible && _live)[self refresh:self.client];
@@ -106,7 +110,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 }
 - (void)deactivateServer:(id)sender {
     if(_marked && !_editing)[self commitComposition:sender];
-    _live=NO;[self clear];[super deactivateServer:sender];
+    _live=NO;_alone=NO;[self clear];[super deactivateServer:sender];
 }
 - (void)inputControllerWillClose {
     _live=NO;[self clear];[super inputControllerWillClose];
@@ -116,7 +120,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     if(_marked && _live && !IsSecureEventInputEnabled()) [self process:' ' client:self.client];
     [self clear];
 }
-- (NSUInteger)recognizedEvents:(id)sender {return NSEventMaskKeyDown;}
+- (NSUInteger)recognizedEvents:(id)sender {return NSEventMaskKeyDown|NSEventMaskFlagsChanged;}
 - (void)arm {
     [_timer invalidate]; _timer=nil; _deadline=0;
     NSInteger seconds=[Prefs() integerForKey:@"IdleSeconds"];
@@ -237,9 +241,40 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
         [self clear];return NO;
     } @finally { _editing=NO; }
 }
+- (void)switchLanguage:(id)sender {
+    if(_marked)[self process:0xe000 client:sender];
+    [self clear]; _manualEnglish=!_manualEnglish;
+}
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
+    if(IsSecureEventInputEnabled()){_alone=NO; [self clear];return NO; }
+    unsigned short code=SingleKey(event.keyCode);
+    NSEventModifierFlags flags=event.modifierFlags;
+    NSEventModifierFlags shortcuts=flags&(NSEventModifierFlagCommand|NSEventModifierFlagControl|NSEventModifierFlagOption|NSEventModifierFlagShift);
+    if(event.type==NSEventTypeFlagsChanged) {
+        if(code!=_switchKey || (shortcuts & ~ModifierFlag(code))){_alone=NO;return NO;}
+        if(code==57){[self switchLanguage:sender];return YES;}
+        if(flags&ModifierFlag(code)){_alone=YES;return NO;}
+        if(_alone){_alone=NO;[self switchLanguage:sender];return YES;}
+        return NO;
+    }
     if(event.type!=NSEventTypeKeyDown)return NO;
-    if(IsSecureEventInputEnabled()){ [self clear];return NO; }
+    _alone=NO;
+    if(!shortcuts && code==_switchKey && !ModifierFlag(code)){
+        if(!event.isARepeat)[self switchLanguage:sender];
+        return YES;
+    }
+    if(_manualEnglish) {
+        // Caps Lock is a language key here. Let Shift control letter case.
+        if(_switchKey==57 && (flags&NSEventModifierFlagCapsLock) &&
+           !(shortcuts & ~NSEventModifierFlagShift) && event.characters.length==1) {
+            unichar c=[event.characters.lowercaseString characterAtIndex:0];
+            if(c>='a' && c<='z'){
+                NSString *text=shortcuts?event.characters.uppercaseString:event.characters.lowercaseString;
+                [(id<IMKTextInput>)sender insertText:text replacementRange:here()];return YES;
+            }
+        }
+        return NO;
+    }
     [self expired];
     if(event.modifierFlags&(NSEventModifierFlagCommand|NSEventModifierFlagControl|NSEventModifierFlagOption)){
         [self commitComposition:sender]; return NO;

@@ -23,8 +23,11 @@ namespace Rustype {
         TextBox source;
         TextBlock message;
         bool quick;
+        bool picking;
         public Settings(Preferences p, Release release) : base("Rustype Settings", 796, 695) {
             prefs = p;
+            PreviewKeyDown+=CaptureKey;
+            Deactivated+=(s,e)=>{ if(picking) SetPicking(false); };
             quick = p.FirstRun && release==null;
             if (quick) SizeForSetup();
             else {MinWidth = 748; MinHeight = 560;}
@@ -100,7 +103,7 @@ namespace Rustype {
                 var mark = Box(null, on ? Primary : Brushes.Transparent,2,0,0); mark.Width=3; mark.Height=18;
                 var label = Stack(true,mark,Space(Glyph(icons[i],16,on?Primary:Muted),12,0,12,0),
                     Text(pages[i],14,TextInk,on ? Bold : Normal));
-                var btn = ButtonOf(label,pages[i], () => { page=index; Draw(); }, on?Pale:Brushes.Transparent,0,11);
+                var btn = ButtonOf(label,pages[i], () => { page=index; SetPicking(false); }, on?Pale:Brushes.Transparent,0,11);
                 btn.IsEnabled = !busy; btn.HorizontalContentAlignment = HorizontalAlignment.Left;
                 nav.Children.Add(Space(btn,12,0,12,4));
             }
@@ -229,8 +232,45 @@ namespace Rustype {
             var area=Box(holder,Side,12,14,6,Line);area.Height=112;
             return area;
         }
+        void SetPicking(bool capture) {
+            picking=capture;
+            System.Windows.Input.InputMethod.SetIsInputMethodEnabled(this,!capture);
+            Draw();
+            if(capture)System.Windows.Input.Keyboard.Focus(this);
+        }
+        void CaptureKey(object sender,System.Windows.Input.KeyEventArgs e) {
+            if(!picking)return;
+            e.Handled=true;
+            if(e.IsRepeat)return;
+            var k=e.Key;
+            if(k==System.Windows.Input.Key.System)k=e.SystemKey;
+            if(k==System.Windows.Input.Key.ImeProcessed)k=e.ImeProcessedKey;
+            int code=System.Windows.Input.KeyInterop.VirtualKeyFromKey(k);
+            if(code==160 || code==161)code=16;
+            if(code==162 || code==163)code=17;
+            if(code==164 || code==165)code=18;
+            if(code<8 || code>254 || code==229)return;
+            prefs.SwitchKey=code;
+            picking=false; System.Windows.Input.InputMethod.SetIsInputMethodEnabled(this,true);
+            Save();
+        }
+        static string KeyName(int code) {
+            switch(code) {
+                case 16:return "Shift"; case 17:return "Ctrl"; case 18:return "Alt"; case 20:return "Caps Lock";
+                case 32:return "Space"; case 13:return "Enter"; case 27:return "Esc";
+            }
+            var key=System.Windows.Input.KeyInterop.KeyFromVirtualKey(code);
+            return new System.Windows.Input.KeyConverter().ConvertToInvariantString(key) ?? key.ToString();
+        }
         void Typing(Panel body) {
             body.Children.Add(Row("Chinese output","Full Pinyin",ScriptPicker()));
+            var keyButton=Command(picking?"Press a key…":KeyName(prefs.SwitchKey),()=>SetPicking(true),picking);
+            keyButton.ToolTip=T("Change key");
+            var reset=ButtonOf(Text(picking?"Cancel":"Reset",13,Primary,Bold),"Reset",()=>{
+                if(picking){SetPicking(false);return;}
+                prefs.SwitchKey=16; Save();
+            },Brushes.Transparent,7,7);
+            body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
             body.Children.Add(Row("Automatic English","Switch when the letters no longer form Pinyin.",
                 Switch("Automatic English",prefs.English,()=>{prefs.English=!prefs.English;Save();})));
             var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" "+T("sec"),

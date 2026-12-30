@@ -365,6 +365,41 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
         assert_eq!(read(edit).to_ascii_lowercase(), expected);
         assert!(!popup_visible());
         println!("144 consecutive mixed keys passed in {time:?}, without pauses between keys");
+        if std::env::args().any(|arg| arg == "--switch") {
+            let shift = WPARAM(VK_SHIFT as usize);
+            let down = LPARAM(1);
+            let up = LPARAM(0xc0000001u32 as isize);
+            let tap = || -> Result<()> {
+                assert!(!keys.TestKeyDown(shift, down)?.as_bool());
+                for _ in 0..2 {
+                    assert!(keys.TestKeyUp(shift, up)?.as_bool());
+                }
+                assert!(keys.KeyUp(shift, up)?.as_bool());
+                pump();
+                Ok(())
+            };
+            let before = read(edit).to_ascii_lowercase();
+            for k in b"NIH" {
+                press(&keys, *k)?;
+            }
+            tap()?;
+            assert_eq!(read(edit).to_ascii_lowercase(), format!("{before}nih"));
+            assert!(!popup_visible());
+            for k in b"NIHAO " {
+                assert!(!keys.TestKeyDown(WPARAM(*k as usize), down)?.as_bool());
+            }
+            tap()?;
+            assert!(!keys.TestKeyDown(shift, down)?.as_bool());
+            press(&keys, b'N')?;
+            assert!(!keys.TestKeyUp(shift, up)?.as_bool());
+            for k in b"IHAO " {
+                press(&keys, *k)?;
+            }
+            assert_eq!(read(edit).to_ascii_lowercase(), format!("{before}nih你好"));
+            println!(
+                "Shift tap, repeated tests, literal preservation, Shift chord and manual English passed"
+            );
+        }
         if std::env::args().any(|arg| arg == "--idle") {
             let wait = |ms| {
                 let until = std::time::Instant::now() + std::time::Duration::from_millis(ms);

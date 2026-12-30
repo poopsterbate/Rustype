@@ -51,6 +51,7 @@ impl Session {
             };
         }
         Some(match c {
+            '\u{e000}' if self.engine.active() => Literal,
             'a'..='z' | 'A'..='Z' => Letter(c),
             ',' => Punct('，'),
             '.' => Punct('。'),

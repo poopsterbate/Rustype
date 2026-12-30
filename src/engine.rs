@@ -22,6 +22,7 @@ pub enum Action {
     Left,
     Right,
     Singles,
+    Literal,
     Punct(char),
 }
 
@@ -460,6 +461,7 @@ impl Engine {
         }
         let end = self.code.len();
         match action {
+            Literal if end > 0 => return Some(Commit::plain(self.literal().text, false)),
             Letter(c) if c.is_ascii_alphabetic() && end < MAX => {
                 self.code.push(c.to_ascii_lowercase());
                 self.original.push(c);

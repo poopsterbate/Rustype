@@ -34,10 +34,39 @@ static BOOL ValidPackage(NSURL *file,NSData *expected,NSUInteger length){
     return [[hex dataUsingEncoding:NSASCIIStringEncoding] isEqual:expected];
 }
 
+static NSString *KeyName(NSEvent *event) {
+    switch(SingleKey(event.keyCode)){
+        case 56:return @"Shift";case 57:return @"Caps Lock";case 58:return @"Option";
+        case 59:return @"Control";case 55:return @"Command";case 63:return @"Fn";
+        case 36:return @"Return";case 49:return @"Space";case 48:return @"Tab";case 53:return @"Esc";
+        case 51:return @"Delete";case 123:return @"←";case 124:return @"→";case 125:return @"↓";case 126:return @"↑";
+    }
+    if(event.type==NSEventTypeKeyDown && event.charactersIgnoringModifiers.length){
+        unichar c=[event.charactersIgnoringModifiers characterAtIndex:0];
+        if(c>=NSF1FunctionKey && c<=NSF35FunctionKey) return [NSString stringWithFormat:@"F%d",c-NSF1FunctionKey+1];
+        if(c>=32 && c<0xf700) return event.charactersIgnoringModifiers.uppercaseString;
+    }
+    return [NSString stringWithFormat:@"#%d",event.keyCode];
+}
+@interface PickerWindow : NSWindow
+@property(copy) void (^pick)(NSEvent *);
+@end
+@implementation PickerWindow
+- (void)sendEvent:(NSEvent *)event {
+    if(self.pick && (event.type==NSEventTypeKeyDown || event.type==NSEventTypeFlagsChanged)){
+        if(event.type==NSEventTypeKeyDown && event.isARepeat)return;
+        if(event.type==NSEventTypeFlagsChanged && event.keyCode!=57 && !(event.modifierFlags&ModifierFlag(event.keyCode)))return;
+        self.pick(event);return;
+    }
+    [super sendEvent:event];
+}
+- (void)resignKeyWindow {if(self.pick)self.pick(nil);[super resignKeyWindow];}
+@end
+
 @interface Settings : NSObject <NSApplicationDelegate>
 @end
 @implementation Settings {
-    NSWindow *_window;
+    PickerWindow *_window;
     NSView *_body;
     NSInteger _tab;
     BOOL _quick,_busy;
@@ -47,7 +76,7 @@ static BOOL ValidPackage(NSURL *file,NSData *expected,NSUInteger length){
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     _quick=![Prefs() boolForKey:@"Started"];
-    _window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,548,470)
+    _window=[[PickerWindow alloc] initWithContentRect:NSMakeRect(0,0,548,470)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:NO];
     _window.releasedWhenClosed=NO;
@@ -63,7 +92,7 @@ static BOOL ValidPackage(NSURL *file,NSData *expected,NSUInteger length){
     NSString *key=sender.identifier;
     if([sender isKindOfClass:NSSegmentedControl.class]){
         NSInteger index=((NSSegmentedControl *)sender).selectedSegment;
-        if([key isEqual:@"Tab"]){_tab=index;[self draw];return;}
+        if([key isEqual:@"Tab"]){_window.pick=nil;_tab=index;[self draw];return;}
         [Prefs() setInteger:index forKey:key];
     }else if([sender isKindOfClass:NSButton.class]){
         [Prefs() setBool:((NSButton *)sender).state==NSControlStateValueOn forKey:key];
@@ -72,6 +101,26 @@ static BOOL ValidPackage(NSURL *file,NSData *expected,NSUInteger length){
         if(data)[Prefs() setObject:data forKey:@"Accent"];
         [self notify];return;
     }else [Prefs() setInteger:sender.integerValue forKey:key];
+    [self notify];[self draw];
+}
+- (void)chooseKey:(id)sender {
+    __weak Settings *weakSelf=self;
+    _window.pick=^(NSEvent *event){
+        Settings *settings=weakSelf;
+        if(!settings)return;
+        settings->_window.pick=nil;
+        if(event) {
+            [Prefs() setInteger:SingleKey(event.keyCode) forKey:@"SwitchKey"];
+            [Prefs() setObject:KeyName(event) forKey:@"SwitchLabel"];
+            [settings notify];
+        }
+        [settings draw];
+    };
+    [self draw];
+}
+- (void)defaultKey:(id)sender {
+    if(_window.pick){_window.pick(nil);return;}
+    [Prefs() removeObjectForKey:@"SwitchKey"];[Prefs() removeObjectForKey:@"SwitchLabel"];
     [self notify];[self draw];
 }
 - (void)label:(NSString *)value y:(CGFloat)y width:(CGFloat)width size:(CGFloat)size bold:(BOOL)bold {
@@ -156,11 +205,14 @@ static BOOL ValidPackage(NSURL *file,NSData *expected,NSUInteger length){
         sample.frame=NSMakeRect(25,69,488,45);sample.alignment=NSTextAlignmentCenter;[_body addSubview:sample];
         [self button:@"Open Keyboard Settings" action:@selector(keyboard:) x:166 y:22 width:216];
     }else if(_tab==1) {
-        [self toggle:@"Automatic English" key:@"AutoEnglish" y:293];
-        [self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:243];
-        [self toggle:@"English suggestions" key:@"Completions" y:188];
-        [self toggle:@"Emoji suggestions" key:@"Emoji" y:137];
-        [self label:@"Only completed Chinese selections are learned. Your history stays on this PC." y:75 width:490 size:12 bold:NO];
+        [self label:@"Switch Chinese / English" y:296 width:258 size:13 bold:NO];
+        [self button:_window.pick?@"Press a key…":([Prefs() stringForKey:@"SwitchLabel"]?:@"Caps Lock") action:@selector(chooseKey:) x:269 y:289 width:158];
+        [self button:_window.pick?@"Cancel":@"Reset" action:@selector(defaultKey:) x:433 y:289 width:90];
+        [self toggle:@"Automatic English" key:@"AutoEnglish" y:240];
+        [self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:195];
+        [self toggle:@"English suggestions" key:@"Completions" y:144];
+        [self toggle:@"Emoji suggestions" key:@"Emoji" y:99];
+        [self label:@"Only completed Chinese selections are learned. Your history stays on this PC." y:52 width:490 size:12 bold:NO];
     }else {
         [self label:[@"Rustype  " stringByAppendingString:Version()] y:326 width:490 size:21 bold:YES];
         [self label:@"Updates are verified before the macOS installer opens." y:275 width:490 size:12 bold:NO];

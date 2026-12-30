@@ -7,9 +7,23 @@ static NSUserDefaults *Prefs(void) {
     if (!p) {
         p=[[NSUserDefaults alloc] initWithSuiteName:RTDomain];
         [p registerDefaults:@{@"Scale":@100,@"Spacing":@1,@"IdleSeconds":@3,
-          @"AutoEnglish":@YES,@"Completions":@YES,@"Emoji":@YES}];
+          @"AutoEnglish":@YES,@"Completions":@YES,@"Emoji":@YES,@"SwitchKey":@57}];
     }
     return p;
+}
+static unsigned short SingleKey(unsigned short code) {
+    switch(code) {case 60:return 56;case 61:return 58;case 62:return 59;case 54:return 55;default:return code;}
+}
+static NSEventModifierFlags ModifierFlag(unsigned short code) {
+    switch(SingleKey(code)) {
+        case 56:return NSEventModifierFlagShift;
+        case 57:return NSEventModifierFlagCapsLock;
+        case 58:return NSEventModifierFlagOption;
+        case 59:return NSEventModifierFlagControl;
+        case 55:return NSEventModifierFlagCommand;
+        case 63:return NSEventModifierFlagFunction;
+        default:return 0;
+    }
 }
 static NSInteger Language(void) {
     NSInteger choice = [Prefs() integerForKey:@"Language"];
