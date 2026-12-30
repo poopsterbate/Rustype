@@ -22,7 +22,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

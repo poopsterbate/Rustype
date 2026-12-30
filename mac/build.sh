@@ -6,6 +6,11 @@ version=$(awk -F'"' '/^version = /{print $2;exit}' Cargo.toml)
 mkdir -p dist
 work=$(mktemp -d "$PWD/target-mac.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+prebuilt=""
+if [[ "${1:-}" == "--prebuilt" ]]; then
+    prebuilt="$PWD/prebuilt"
+    (cd "$prebuilt" && shasum -a 256 -c SHA256SUMS)
+fi
 ime="$work/payload/Library/Input Methods/Rustype.app"
 settings="$work/payload/Applications/Rustype Settings.app"
 mkdir -p "$work/Rustype.iconset"
@@ -21,8 +26,13 @@ for arch in arm64 x86_64; do
     cpu="$arch"
     if [[ "$arch" == "arm64" ]]; then cpu=aarch64; fi
     target="$cpu-apple-darwin"
-    cargo rustc --release --locked -p rustype --lib --features shared-data --target "$target" --crate-type staticlib --message-format json-render-diagnostics > "$work/build.json"
-    pack=$(python3 - "$work/build.json" <<'PY'
+    if [[ -n "$prebuilt" ]]; then
+        lib="$prebuilt/$arch.a"
+        pack="$prebuilt/Rustype.dat"
+    else
+        lib="target/$target/release/librustype.a"
+        cargo rustc --release --locked -p rustype --lib --features shared-data --target "$target" --crate-type staticlib --message-format json-render-diagnostics > "$work/build.json"
+        pack=$(python3 - "$work/build.json" <<'PY'
 import sys,json,pathlib
 for line in open(sys.argv[1]):
     d=json.loads(line)
@@ -35,10 +45,11 @@ else:
     raise SystemExit("Rustype.dat not built")
 PY
 )
+    fi
     if [[ "$arch" == arm64 ]]; then cp "$pack" "$ime/Contents/Resources/Rustype.dat"; else cmp "$pack" "$ime/Contents/Resources/Rustype.dat"; fi
     options=(-arch "$arch" -Os -fobjc-arc -fblocks -framework Cocoa -framework Security -Wl,-dead_strip)
     clang -c -arch "$arch" -Os -fobjc-arc -fblocks mac/Input.m -o "$work/input.o"
-    clang "$work/input.o" "target/$target/release/librustype.a" -framework InputMethodKit -framework Carbon -framework QuartzCore -liconv -lz -framework SystemConfiguration "${options[@]}" -o "$work/input-$arch"
+    clang "$work/input.o" "$lib" -framework InputMethodKit -framework Carbon -framework QuartzCore -liconv -lz -framework SystemConfiguration "${options[@]}" -o "$work/input-$arch"
     clang mac/Settings.m "${options[@]}" -o "$work/settings-$arch"
 done
 lipo -create "$work/input-arm64" "$work/input-x86_64" -output "$ime/Contents/MacOS/Rustype"
@@ -51,7 +62,7 @@ for bundle in "$ime" "$settings"; do
     strip -x "$binary"
     codesign --force --sign "${MAC_APP_IDENTITY:--}" "$bundle"
     codesign --verify --strict "$bundle"
-    "$binary" --test
+    HOME="$work/test-home" "$binary" --test
 done
 pkgbuild --analyze --root "$work/payload" "$work/components.plist"
 python3 - "$work/components.plist" <<'PY'
@@ -64,14 +75,15 @@ for item in items:
 with open(p,'wb') as f: plistlib.dump(items,f)
 PY
 pkgbuild --root "$work/payload" --component-plist "$work/components.plist" --install-location / --identifier io.github.poopsterbate.Rustype.pkg --version "$version" "$work/RustypeCore.pkg"
-flags=()
-if [[ -n "${MAC_INSTALLER_IDENTITY:-}" ]]; then flags=(--sign "$MAC_INSTALLER_IDENTITY"); fi
-if [[ ${#flags[@]} -eq 0 ]]; then
-    productbuild --distribution mac/Distribution.xml --resources "$work/localized" --package-path "$work" dist/Rustype.pkg
+if [[ -z "${MAC_INSTALLER_IDENTITY:-}" ]]; then
+    productbuild --distribution mac/Distribution.xml --resources "$work/localized" --package-path "$work" "$work/Rustype.pkg"
 else
-    productbuild --distribution mac/Distribution.xml --resources "$work/localized" --package-path "$work" "${flags[@]}" dist/Rustype.pkg
+    productbuild --distribution mac/Distribution.xml --resources "$work/localized" --package-path "$work" --sign "$MAC_INSTALLER_IDENTITY" "$work/Rustype.pkg"
 fi
-pkgutil --payload-files dist/Rustype.pkg > "$work/files.txt"
+pkgutil --expand "$work/Rustype.pkg" "$work/expanded"
+pkgutil --payload-files "$work/RustypeCore.pkg" > "$work/files.txt"
+test -e "$work/expanded/RustypeCore.pkg"
 grep 'Rustype.app/Contents/MacOS/Rustype' "$work/files.txt"
 grep 'Rustype Settings.app/Contents/MacOS/Rustype Settings' "$work/files.txt"
+cp "$work/Rustype.pkg" dist/Rustype.pkg
 shasum -a 256 dist/Rustype.pkg

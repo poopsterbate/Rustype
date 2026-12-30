@@ -1,6 +1,6 @@
 # Publishing Rustype
 
-Release builds include the Windows installer and a signed manifest. GitHub
+Release builds include a separate installer and signed update manifest for each platform. GitHub
 provides the corresponding source archive for the tag. The private signing
 key is never part of the repository, installer or GitHub Actions.
 
@@ -14,11 +14,19 @@ key is never part of the repository, installer or GitHub Actions.
 .\scripts\Test-Release.ps1
 ```
 
-3. Commit the source, push the release commit, and create a GitHub release
-   targeting that exact commit. Attach **dist/RustypeSetup.exe** and
-   **dist/Rustype.update** together. Keep the filenames unchanged. Make it
-   the latest stable release only after both assets are uploaded.
-4. Run `.\scripts\Test-Release.ps1 -Published` to verify the public manifest
+3. Push the release commit. Run **Build macOS installer** on the same
+   revision. Confirm both app bundles passed the smoke tests. Download
+   **Rustype-mac** from that run and place **Rustype.pkg** in **dist**.
+   On the signing machine, use the SHA-256 printed by the build in the run log
+   for `.\scripts\Sign-Mac.ps1 -ExpectedSHA256 <digest>`. This produces
+   **RustypeMac.update**. The manifest signature authenticates an update
+   inside Rustype. Distributing a notarized installer also requires Apple
+   Developer ID signing and notarization before calculating this digest.
+4. Create a GitHub release targeting the verified commit. Attach
+   **dist/RustypeSetup.exe**, **dist/Rustype.update**, **dist/Rustype.pkg**
+   and **dist/RustypeMac.update**. Keep the filenames unchanged. Make it
+   the latest stable release only after all assets are uploaded.
+5. Run `.\scripts\Test-Release.ps1 -Published` to verify the public manifest
    against the local installer. Add `-Install` to download, verify and run
    the public installer on the test PC. The offline test without switches
    checks the signature and rejects modified packages and unsafe redirects.
@@ -29,6 +37,21 @@ A mirror can serve both files from one HTTPS folder. The manifest signs the
 protocol identifier, version, byte count and SHA-256 digest with RSA-3072 and
 SHA-256. Changing the source does not change the embedded public key.
 A signature does not replace checking the source of the initial installer.
+
+## Mac builder preview
+
+If the native package still needs verification, publish the Windows pair and
+the separate **Rustype-Mac-Builder.zip** developer preview. Keep the Mac
+manifest and direct package link off that release until the native build
+passes. The preview includes both compiled Rust libraries, input data and
+native source. Opening **Install Rustype.command** builds the remaining
+components on a Mac with Apple Command Line Tools. It only launches Installer
+after verifying the data, smoke tests and package contents.
+
+To prepare this archive from the same checkout, use the two Cargo commands
+from `mac/build.sh` with JSON output in `artifacts/mac-aarch64.json` and
+`artifacts/mac-x86_64.json`, respectively. Set Rust's `--remap-path-prefix`
+for the home and source directories. Run `python3 scripts/MacBuilder.py`.
 
 ## Independent builds
 
