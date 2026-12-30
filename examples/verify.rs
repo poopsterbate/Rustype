@@ -21,6 +21,8 @@ use windows_sys::{
 const CLSID: GUID = GUID::from_u128(0x128f0dd7_bec5_4ac0_8916_7e66d4ada36c);
 const PROFILE: GUID = GUID::from_u128(0xf40b4a10_7f29_4844_b6d3_865692494d9e);
 
+#[path = "support/keys.rs"]
+mod key_tests;
 #[path = "support/reload.rs"]
 mod reload;
 
@@ -399,6 +401,9 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             println!(
                 "Shift tap, repeated tests, literal preservation, Shift chord and manual English passed"
             );
+            if background {
+                key_tests::custom(&keys, edit)?;
+            }
         }
         if std::env::args().any(|arg| arg == "--idle") {
             let wait = |ms| {

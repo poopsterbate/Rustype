@@ -1,0 +1,23 @@
+name: Shared engine
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'data/**'
+      - 'build.rs'
+      - 'Cargo.*'
+      - '.github/workflows/engine.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the shared dictionary, ranking, English, emoji and Mac bridge
+        run: cargo test --locked --release -p rustype --lib
