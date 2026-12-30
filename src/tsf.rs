@@ -480,6 +480,7 @@ impl Session {
             let mut engine = self.engine().borrow_mut();
             if !engine.active() && engine.english.is_none() {
                 engine.pinyin_only = !prefs.auto_english;
+                engine.traditional = prefs.traditional;
                 engine.hide_completions = !prefs.completions;
                 engine.hide_emoji = !prefs.emoji;
                 self.timeout.set(Duration::from_secs(prefs.seconds.into()));
@@ -555,7 +556,11 @@ unsafe extern "system" fn prepare() -> Handle {
     fn require_send<T: Send>() {}
     require_send::<Engine>();
     let _ = crate::dictionary::possible("nihao", 0);
-    Box::into_raw(Box::new(Engine::local())).cast()
+    let engine = Engine::local();
+    if !engine.resources.ready() {
+        return null_mut();
+    }
+    Box::into_raw(Box::new(engine)).cast()
 }
 unsafe extern "system" fn discard(raw: Handle) {
     drop(Box::from_raw(raw.cast::<Engine>()));

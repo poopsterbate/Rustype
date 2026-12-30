@@ -122,6 +122,7 @@ impl Fixture {
             fs::create_dir(root.join(d)).unwrap();
         }
         fs::copy(dist.join(&name), &loader).unwrap();
+        fs::copy(dist.join("Rustype.dat"), root.join(A).join("Rustype.dat")).unwrap();
         fs::copy(
             dist.join(format!("RustypeEngine-{ARCH}.dll")),
             engine(root, A),

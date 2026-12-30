@@ -11,7 +11,7 @@ static ICONS: Table = Table {
     data: include_str!("../data/emoji-icons.tsv"),
     index: include_bytes!(concat!(env!("OUT_DIR"), "/emoji-icons.bin")),
 };
-static PNGS: &[u8] = include_bytes!("../data/emoji.pngs");
+use crate::resources::Resources;
 
 impl Table {
     fn len(&self) -> usize {
@@ -54,13 +54,15 @@ pub fn possible(prefix: &str) -> bool {
     let i = KEYS.lower_bound(prefix);
     i < KEYS.len() && KEYS.row(i).0.starts_with(prefix)
 }
-pub fn image(text: &str) -> Option<&'static [u8]> {
+pub fn image<'a>(resources: &'a Resources, text: &str) -> Option<&'a [u8]> {
     if text.is_ascii() {
         return None;
     }
     let (start, len) = ICONS.get(text)?.split_once(':')?;
     let start = start.parse::<usize>().ok()?;
-    PNGS.get(start..start + len.parse::<usize>().ok()?)
+    resources
+        .icons()
+        .get(start..start + len.parse::<usize>().ok()?)
 }
 // Resample the bundled 72px artwork into premultiplied BGRA at the
 // system font height. The popup keeps the most recent results per DPI.
@@ -111,7 +113,12 @@ fn full_index_has_artwork() {
         let (name, symbol) = KEYS.row(i);
         reachable.insert(symbol);
         assert_eq!(lookup(name), Some(symbol));
-        assert!(image(symbol).unwrap().starts_with(b"\x89PNG"), "{name}");
+        assert!(
+            image(&Resources::default(), symbol)
+                .unwrap()
+                .starts_with(b"\x89PNG"),
+            "{name}"
+        );
     }
     assert_eq!(reachable.len(), ICONS.len());
 }
@@ -119,7 +126,7 @@ fn full_index_has_artwork() {
 fn color_and_transparency() {
     for s in ["🇺🇸", "🇨🇳", "🍎", "❤️", "👋", "🐱", "👨‍👩‍👧‍👦"]
     {
-        let icon = downsample(image(s).unwrap(), 24).unwrap();
+        let icon = downsample(image(&Resources::default(), s).unwrap(), 24).unwrap();
         assert!(icon.iter().any(|p| p >> 24 < 255), "{s}");
         assert!(
             icon.iter()
@@ -136,6 +143,9 @@ fn color_and_transparency() {
 fn all_emoji_decode() {
     for i in 0..ICONS.len() {
         let (s, _) = ICONS.row(i);
-        assert!(downsample(image(s).unwrap(), 20).is_some(), "{s}");
+        assert!(
+            downsample(image(&Resources::default(), s).unwrap(), 20).is_some(),
+            "{s}"
+        );
     }
 }

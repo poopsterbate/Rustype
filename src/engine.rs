@@ -2,6 +2,7 @@ use crate::{
     dictionary::{self, Choice},
     english::Word,
     history::History,
+    resources::Resources,
 };
 use std::collections::HashSet;
 
@@ -26,6 +27,7 @@ pub enum Action {
 
 #[derive(Default)]
 pub struct Engine {
+    pub(crate) resources: Resources,
     code: String,
     original: String,
     required: u64,
@@ -34,6 +36,7 @@ pub struct Engine {
     pub cursor: usize,
     pub english: Option<Word>,
     pub(crate) pinyin_only: bool,
+    pub traditional: bool,
     pub(crate) hide_completions: bool,
     pub(crate) hide_emoji: bool,
     history: Option<History>,
@@ -78,7 +81,7 @@ fn mask(n: usize) -> u64 {
 // Find an exact cover of the spelling. Edges are whole dictionary words.
 // Each boundary written by the user is mandatory. The cost favors common
 // words over accidental chains of characters with very short syllables.
-fn paths(code: &str, required: u64) -> Vec<Option<(f64, Choice)>> {
+fn paths(resources: &Resources, code: &str, required: u64) -> Vec<Option<(f64, Choice)>> {
     let n = code.len();
     let mut best = vec![None; n + 1];
     best[n] = Some((
@@ -95,7 +98,8 @@ fn paths(code: &str, required: u64) -> Vec<Option<(f64, Choice)>> {
                 continue;
             };
             let need = ((required & mask(j)) >> i) & !1;
-            let Some((text, ends, w)) = dictionary::matches(&code[i..j], need).next() else {
+            let Some((text, ends, w)) = dictionary::matches(resources, &code[i..j], need).next()
+            else {
                 continue;
             };
             let single = ends.count_ones() == 1;
@@ -117,7 +121,12 @@ fn paths(code: &str, required: u64) -> Vec<Option<(f64, Choice)>> {
 
 // Extend only the last syllable. Earlier letters and explicit apostrophes
 // must match exactly. This never substitutes, drops or swaps sounds.
-fn predictions(code: &str, required: u64, history: Option<&History>) -> Vec<Choice> {
+fn predictions(
+    resources: &Resources,
+    code: &str,
+    required: u64,
+    history: Option<&History>,
+) -> Vec<Choice> {
     let n = code.len();
     if required & (1 << n) != 0 || n == MAX {
         return Vec::new();
@@ -138,7 +147,7 @@ fn predictions(code: &str, required: u64, history: Option<&History>) -> Vec<Choi
                 continue;
             }
             let end = 1u64 << key.len();
-            for (text, ends, freq) in dictionary::matches(&key, required | boundary)
+            for (text, ends, freq) in dictionary::matches(resources, &key, required | boundary)
                 .filter(|(_, ends, _)| ends & !mask(start) == end)
                 .take(PAGE)
             {
@@ -167,12 +176,17 @@ fn predictions(code: &str, required: u64, history: Option<&History>) -> Vec<Choi
     result
 }
 
-fn lookup(code: &str, required: u64, history: Option<&History>) -> Vec<Choice> {
+fn lookup(
+    resources: &Resources,
+    code: &str,
+    required: u64,
+    history: Option<&History>,
+) -> Vec<Choice> {
     let mut list = Vec::new();
     if code.is_empty() {
         return list;
     }
-    let best = paths(code, required);
+    let best = paths(resources, code, required);
     let mut seen = HashSet::new();
     // Show normal syllable boundaries first. For example, chuang|jie
     // must come before a possible but unlikely chuang|ji|e split.
@@ -189,7 +203,7 @@ fn lookup(code: &str, required: u64, history: Option<&History>) -> Vec<Choice> {
         }
         let key = &code[..len];
         let need = required & mask(len);
-        let mut raw = dictionary::matches(key, need).peekable();
+        let mut raw = dictionary::matches(resources, key, need).peekable();
         let exact = len == code.len();
         if !exact && raw.peek().is_none() && history.is_none() {
             continue;
@@ -204,7 +218,7 @@ fn lookup(code: &str, required: u64, history: Option<&History>) -> Vec<Choice> {
             }
         }
         if exact && raw.peek().is_none() && list.is_empty() {
-            for word in predictions(code, required, history) {
+            for word in predictions(resources, code, required, history) {
                 if seen.insert(word.text.clone()) {
                     list.push(word)
                 }
@@ -234,6 +248,39 @@ fn lookup(code: &str, required: u64, history: Option<&History>) -> Vec<Choice> {
 }
 
 impl Engine {
+    // Only convert displayed candidates and committed text. Ranking,
+    // Pinyin boundaries, emoji aliases and learning stay in dictionary form.
+    fn output(&self, text: String) -> String {
+        #[cfg(windows)]
+        if self.traditional && !text.is_ascii() && text.chars().any(|ch| matches!(ch, '㐀'..='鿿'))
+        {
+            use windows_sys::{
+                Win32::Globalization::{LCMAP_TRADITIONAL_CHINESE, LCMapStringEx},
+                core::w,
+            };
+            let input: Vec<_> = text.encode_utf16().collect();
+            let mut out = vec![0u16; input.len() * 2];
+            let count = unsafe {
+                LCMapStringEx(
+                    w!("zh-CN"),
+                    LCMAP_TRADITIONAL_CHINESE,
+                    input.as_ptr(),
+                    input.len() as i32,
+                    out.as_mut_ptr(),
+                    out.len() as i32,
+                    std::ptr::null(),
+                    std::ptr::null_mut(),
+                    0,
+                )
+            };
+            if count > 0
+                && let Ok(mapped) = String::from_utf16(&out[..count as usize])
+            {
+                return mapped;
+            }
+        }
+        text
+    }
     pub fn local() -> Self {
         Self {
             history: History::local(),
@@ -263,12 +310,13 @@ impl Engine {
                 text.push('\'')
             }
         }
-        Commit::plain(text, true)
+        Commit::plain(self.output(text), true)
     }
     fn refresh(&mut self) {
         let start = self.consumed();
         self.cursor = 0;
         self.choices = lookup(
+            &self.resources,
             &self.code[start..],
             (self.required >> start) & !1,
             self.history.as_ref(),
@@ -377,14 +425,14 @@ impl Engine {
         }
         let page = self.cursor / PAGE;
         View {
-            reading,
+            reading: self.output(reading),
             hint,
             items: self
                 .choices
                 .iter()
                 .skip(page * PAGE)
                 .take(PAGE)
-                .map(|c| c.text.clone())
+                .map(|c| self.output(c.text.clone()))
                 .collect(),
             selected: self.cursor % PAGE,
             page,
@@ -438,7 +486,7 @@ impl Engine {
                 if let Some(i) = self.choices.iter().position(|c| {
                     !c.text.is_ascii()
                         && c.ends.count_ones() == 1
-                        && crate::emoji::image(&c.text).is_none()
+                        && crate::emoji::image(&self.resources, &c.text).is_none()
                 }) {
                     self.cursor = i;
                 }
@@ -467,7 +515,7 @@ impl Engine {
                     self.cursor
                 };
                 let c = self.choices.get(idx)?.clone();
-                if c.text.is_ascii() || crate::emoji::image(&c.text).is_some() {
+                if c.text.is_ascii() || crate::emoji::image(&self.resources, &c.text).is_some() {
                     let mut word = c.text;
                     if let Punct(ch) = action {
                         word.push(ch);
@@ -494,7 +542,7 @@ impl Engine {
                         text.push(ch)
                     }
                     return Some(Commit {
-                        text,
+                        text: self.output(text),
                         replace: None,
                         code,
                         parts,
@@ -575,6 +623,27 @@ mod tests {
             e.handle(Action::Next);
         }
         e.handle(Action::Choose(i % PAGE))
+    }
+    #[test]
+    #[cfg(windows)]
+    fn output_script_preserves_history() {
+        let mut e = fresh();
+        e.traditional = true;
+        type_in(&mut e, "zhongguo");
+        assert_eq!(e.view().items[0], "中國");
+        assert_eq!(e.view().items[1], "🇨🇳");
+        let commit = e.handle(Action::Accept).unwrap();
+        assert_eq!(commit.text, "中國");
+        e.inserted(commit);
+        type_in(&mut e, "chuangjie");
+        assert!(choose(&mut e, "创").is_none());
+        assert!(e.view().reading.starts_with('創'));
+        let commit = choose(&mut e, "界").unwrap();
+        assert_eq!(commit.text, "創界");
+        e.inserted(commit);
+        e.traditional = false;
+        type_in(&mut e, "chuangjie");
+        assert_eq!(e.view().items[0], "创界");
     }
     #[test]
     fn typing_preferences_are_independent() {

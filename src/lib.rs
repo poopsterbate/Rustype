@@ -8,6 +8,7 @@ mod english;
 mod history;
 #[cfg(windows)]
 mod popup;
+mod resources;
 #[cfg(windows)]
 mod settings;
 #[cfg(windows)]

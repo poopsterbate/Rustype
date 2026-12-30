@@ -4,6 +4,7 @@ use windows_sys::{Win32::System::Registry::*, core::w};
 #[derive(Clone, Copy, Debug)]
 pub struct Preferences {
     pub theme: u32,
+    pub traditional: bool,
     pub accent: Option<u32>,
     pub scale: i32,
     pub spacing: i32,
@@ -33,6 +34,7 @@ impl Preferences {
         let color = get(w!("Accent"), u32::MAX);
         Self {
             theme: get(w!("Theme"), 0),
+            traditional: get(w!("Traditional"), 0) == 1,
             accent: (color <= 0xffffff).then_some(color),
             scale: get(w!("Scale"), 100).clamp(80, 180) as i32,
             spacing: get(w!("Spacing"), 1).min(2) as i32,

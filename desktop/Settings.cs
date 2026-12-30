@@ -22,19 +22,68 @@ namespace Rustype {
         Button check;
         TextBox source;
         TextBlock message;
+        bool quick;
         public Settings(Preferences p, Release release) : base("Rustype Settings", 796, 635) {
             prefs = p;
-            MinWidth = 748; MinHeight = 560;
+            quick = p.FirstRun && release==null;
+            if (quick) SizeForSetup();
+            else {MinWidth = 748; MinHeight = 560;}
+            SourceInitialized += (sender,e) => {
+                var source = System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+                source.AddHook(ThemeChanged);
+            };
             if (release != null) {
                 available = release; page = 2;
                 status = "Version " + release.Version.ToString(3) + " is ready to install.";
             }
             Draw();
         }
+        IntPtr ThemeChanged(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled) {
+            if ((msg==0x1a || msg==0x31a) && prefs.Theme==0 && IsDark()!=Dark)
+                Dispatcher.BeginInvoke(new Action(()=>{ if(prefs.Theme==0 && IsDark()!=Dark) Draw(); }));
+            return IntPtr.Zero;
+        }
+        void SizeForSetup() {
+            Title = "Rustype · Quick setup";
+            MinWidth=0; MinHeight=0; Width=508; Height=444;
+            ResizeMode=ResizeMode.CanMinimize;
+        }
+        FrameworkElement ThemePicker() {
+            return Choices("Theme",new[]{"System","Light","Dark"},prefs.Theme,i=>prefs.Theme=i);
+        }
+        FrameworkElement ScriptPicker() {
+            return Choices("Chinese output",new[]{"简体  Simplified","繁體  Traditional"},prefs.Traditional?1:0,i=>prefs.Traditional=i==1);
+        }
+        void FinishSetup(bool more) {
+            prefs.Save();
+            if(!more){ Close();return; }
+            quick=false; Title="Rustype Settings";
+            var area=SystemParameters.WorkArea;
+            ResizeMode=ResizeMode.CanResize;
+            Width=796; Height=635; MinWidth=748; MinHeight=560;
+            Left=area.Left+(area.Width-Width)/2; Top=area.Top+Math.Max(0,(area.Height-Height)/2);
+            Draw();
+        }
+        void QuickSetup() {
+            var header = Stack(true,Logo(44),Space(Stack(false,Text("Welcome to Rustype",22,TextInk,Bold),
+                Text("Press Win + Space and choose Rustype 全拼.",13,Muted,Normal)),14,0,0,0));
+            var buttons=Stack(true,Command("More settings",()=>FinishSetup(true),false),
+                Space(Command("Done",()=>FinishSetup(false),true),10,0,0,0));
+            buttons.HorizontalAlignment=HorizontalAlignment.Right;
+            var body=Stack(false,Space(header,0,0,0,23),
+                Row("Theme",null,ThemePicker()),
+                Row("Chinese output",null,ScriptPicker()),
+                Space(Text("Try typing nihao and press Space for 你好. You can change these options anytime in Rustype Settings.",13,Muted,Normal),2,6,2,0));
+            var layout=new DockPanel();
+            DockPanel.SetDock(buttons,Dock.Bottom);
+            layout.Children.Add(buttons); layout.Children.Add(body);
+            Content=Box(layout,Bg,0,24,24);
+        }
         void Draw() {
             Colors(sample ?? (prefs.Theme == 0 ? IsDark() : prefs.Theme == 2));
+            if (quick) {QuickSetup();return;}
             var root = new DockPanel { Background = Bg };
-            var left = new DockPanel { Width = 192, Background = Side, LastChildFill = true };
+            var left = new DockPanel { Width = 174, Background = Side, LastChildFill = true };
             var brand = Space(Stack(true, Logo(38), Space(Stack(false,Text("Rustype",18,TextInk,Bold),
                 Text("全拼",12,Muted,Normal)),12,0,0,0)),20,26,8,31);
             DockPanel.SetDock(brand,Dock.Top); left.Children.Add(brand);
@@ -115,7 +164,7 @@ namespace Rustype {
         void Appearance(Panel body) {
             var preview = Preview(prefs.Theme == 0 ? Dark : prefs.Theme == 2,prefs.Accent,prefs.Scale,prefs.Spacing);
             body.Children.Add(Space(preview,0,0,0,18));
-            body.Children.Add(Row("Theme",null,Choices("Theme",new[]{"System","Light","Dark"},prefs.Theme,i=>prefs.Theme=i)));
+            body.Children.Add(Row("Theme",null,ThemePicker()));
             var dots = new StackPanel { Orientation = Orientation.Horizontal };
             for (int i=0;i<accents.Length;i++) {
                 int index=i; bool active = prefs.Accent==accents[i];
@@ -148,7 +197,7 @@ namespace Rustype {
             var line=Box(null,Ink(dark?"424242":"E3E3E3"),0,0,0);line.Height=1;
             var list = new StackPanel { Orientation = Orientation.Horizontal };
             int i=0;
-            foreach (string word in new[]{"你好","拟好","你","好","尼"}) {
+            foreach (string word in new[]{"你好",prefs.Traditional?"擬好":"拟好","你","好","尼"}) {
                 var slot=Stack(true);
                 var bar=Box(null,i==0?accentInk:Brushes.Transparent,2,0,0); bar.Width=3;bar.Height=20;
                 slot.Children.Add(bar);
@@ -169,6 +218,7 @@ namespace Rustype {
             return area;
         }
         void Typing(Panel body) {
+            body.Children.Add(Row("Chinese output","Full Pinyin",ScriptPicker()));
             body.Children.Add(Row("Automatic English","Switch when the letters no longer form Pinyin.",
                 Switch("Automatic English",prefs.English,()=>{prefs.English=!prefs.English;Save();})));
             var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" sec",
@@ -180,8 +230,7 @@ namespace Rustype {
             body.Children.Add(Row("English suggestions","Press Tab to complete an English word.",complete));
             body.Children.Add(Row("Emoji suggestions","Show matching emoji alongside words.",
                 Switch("Emoji suggestions",prefs.Emoji,()=>{prefs.Emoji=!prefs.Emoji;Save();})));
-            body.Children.Add(Space(Box(Stack(false,Text("Simplified Chinese  ·  Full Pinyin",14,TextInk,Bold),
-                Space(Text("Only completed Chinese selections are learned. Your history stays on this PC.",13,Muted,Normal),0,6,0,0)),Side,9,16,14),0,6,0,0));
+            body.Children.Add(Space(Box(Text("Only completed Chinese selections are learned. Your history stays on this PC.",13,Muted,Normal),Side,9,16,12),0,5,0,0));
         }
         void Updates(Panel body) {
             var details=Stack(false,Text("Rustype  "+Release.Current,18,TextInk,Bold),Space(Text("Windows  ·  Stable",13,Muted,Normal),0,4,0,0));
@@ -250,6 +299,11 @@ namespace Rustype {
                     for(int i=0;i<4;i++) {
                         ui.page=i%3;ui.sample=i==3;
                         ui.Draw();ui.Snapshot(Path.Combine(args[1],"settings-"+i+".png"),780,596);
+                    }
+                    ui.quick=true; ui.SizeForSetup();
+                    for(int i=0;i<2;i++) {
+                        ui.sample=i==1;ui.prefs.Theme=i==0?0:2;ui.prefs.Traditional=i==1;
+                        ui.Draw();ui.Snapshot(Path.Combine(args[1],"quick-"+i+".png"),492,405);
                     }
                     return 0;
                 }

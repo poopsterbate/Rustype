@@ -38,7 +38,7 @@ namespace Rustype { static class Build { internal const string Feed = "$Source";
     $archive=[IO.Compression.ZipFile]::Open($zip,'Create')
     try {
         foreach ($name in @('Rustype-x64.dll','Rustype-x86.dll','RustypeEngine-x64.dll','RustypeEngine-x86.dll',
-            'RustypeSettings.exe','Rustype.ico','Setup.ps1','LICENSE','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')) {
+            'Rustype.dat','RustypeSettings.exe','Rustype.ico','Setup.ps1','LICENSE','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')) {
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,"$PWD\dist\$name",$name,'Optimal') | Out-Null
         }
     }finally{$archive.Dispose()}

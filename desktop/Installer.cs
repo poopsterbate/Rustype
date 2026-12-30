@@ -46,13 +46,17 @@ namespace Rustype {
             try {
                 await Task.Run((Action)Install);
                 result=0;
-                Screen("Rustype is ready","Press Win + Space and choose Rustype 全拼 to start typing.",
-                    "Find Rustype Settings in the Start menu.","Open settings",()=>{
-                        // Open via the shell so Settings runs as the desktop account.
-                        Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),
-                            "\""+Path.Combine(Root,"RustypeSettings.exe")+"\""){UseShellExecute=false});
-                        Close();
-                    });
+                // Launch in the desktop account so the theme belongs to the
+                // person installing Rustype even if a different admin approved it.
+                running=false;
+                try {
+                    Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),
+                        "\""+Path.Combine(Root,"RustypeSettings.exe")+"\""){UseShellExecute=false});
+                    Close();
+                } catch(Win32Exception) {
+                    Screen("Rustype is ready","Open Rustype Settings from Start to choose your theme and Chinese output.",
+                        "Press Win + Space and select Rustype 全拼.","Done",Close);
+                }
             } catch(Exception ex) {
                 MessageBox.Show(this,ex.Message,"Rustype Setup",MessageBoxButton.OK,MessageBoxImage.Error);
                 Screen("Setup couldn’t finish","Check that your account can install Windows input methods and try again.",

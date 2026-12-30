@@ -13,6 +13,7 @@ if(!(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsI
 $root=Join-Path $env:ProgramFiles 'Rustype'
 $loaderFiles=@('Rustype-x86.dll','Rustype-x64.dll','Rustype.ico')
 $engineFiles=@('RustypeEngine-x86.dll','RustypeEngine-x64.dll','LICENSE','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')
+$engineFiles+='Rustype.dat'
 $channel=Join-Path $root 'channel-v1'
 $marker=Join-Path $channel 'current.txt'
 $program=Join-Path $root 'RustypeSettings.exe'
@@ -130,17 +131,31 @@ function Remove-RustypeOldEngine {
         if($folder.Name -notmatch '^v[0-9A-F]{16}$' -or $folder.Name -in $keep -or
             ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)){continue}
         $files=@(Get-ChildItem -LiteralPath $folder.FullName -Force)
-        if($files.Count -ne $engineFiles.Count -or ($files|Where-Object {
-            $_.PSIsContainer -or $_.Name -notin $engineFiles -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        $names=$engineFiles
+        $prefix='RustypeEngine'
+        if([IO.File]::Exists((Join-Path $folder.FullName 'Rustype-x64.dll'))){
+            # Pre-loader releases used the same paired version hashes but
+            # placed both COM servers directly in the version directory.
+            $prefix='Rustype'
+            $names=$loaderFiles
+            if($files.Count -gt $loaderFiles.Count){
+                $names += @($engineFiles | Where-Object {$_ -notlike 'Rustype*'})
+            }
+        } elseif(![IO.File]::Exists((Join-Path $folder.FullName 'Rustype.dat'))){
+            $names=@($engineFiles | Where-Object {$_ -ne 'Rustype.dat'})
+        }
+        if($files.Count -ne $names.Count -or ($files|Where-Object {
+            $_.PSIsContainer -or $_.Name -notin $names -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
         })){continue}
-        $a=Join-Path $folder.FullName 'RustypeEngine-x64.dll'
-        $b=Join-Path $folder.FullName 'RustypeEngine-x86.dll'
+        $a=Join-Path $folder.FullName "$prefix-x64.dll"
+        $b=Join-Path $folder.FullName "$prefix-x86.dll"
+        if($a -eq $previous.x64 -or $b -eq $previous.x86){continue}
         if(('v'+(Get-FileHash -LiteralPath $a).Hash.Substring(0,8)+(Get-FileHash -LiteralPath $b).Hash.Substring(0,8)) -ne $folder.Name){continue}
         try {
             foreach($dll in $a,$b){$probe=[IO.File]::Open($dll,'Open','ReadWrite','None');$probe.Dispose()}
         } catch {continue}
         foreach($file in $files){Remove-Item -LiteralPath $file.FullName -Force}
-        Remove-Item -LiteralPath $folder.FullName
+        if(!(Get-ChildItem -LiteralPath $folder.FullName -Force)){Remove-Item -LiteralPath $folder.FullName}
     }
 }
 Test-RustypePath $root

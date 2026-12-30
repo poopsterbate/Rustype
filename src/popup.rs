@@ -144,6 +144,7 @@ struct Frame {
     icon: Option<(usize, Rc<Surface>)>,
 }
 struct Font {
+    resources: crate::resources::Resources,
     face: HFONT,
     dpi: u32,
     height: i32,
@@ -219,6 +220,7 @@ impl Font {
         let hanzi = measure(dc, "你").max(1);
         SelectObject(dc, before);
         Rc::new(Self {
+            resources: Default::default(),
             face: font,
             dpi,
             height: tm.tmHeight,
@@ -265,7 +267,7 @@ impl Font {
             label(dc, word, r, DT_CENTER, color);
         }
     }
-    unsafe fn icon(&self, dc: HDC, png: &'static [u8]) -> Option<Rc<Surface>> {
+    unsafe fn icon(&self, dc: HDC, png: &[u8]) -> Option<Rc<Surface>> {
         let id = png.as_ptr() as usize;
         let mut cache = self.icons.borrow_mut();
         if let Some((_, image)) = cache.iter().find(|(key, _)| *key == id) {
@@ -320,7 +322,7 @@ impl Frame {
         let mut overflow = 0;
         let mut icon = None;
         for (i, (min, word)) in widths.iter_mut().zip(&view.items).enumerate() {
-            let width = if let Some(png) = crate::emoji::image(word)
+            let width = if let Some(png) = crate::emoji::image(&font.resources, word)
                 && let Some(bitmap) = font.icon(dc, png)
             {
                 icon = Some((i, bitmap));

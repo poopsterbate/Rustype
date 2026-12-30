@@ -12,18 +12,20 @@ namespace Rustype {
     sealed class Preferences {
         internal const string Key = @"Software\Rustype";
         internal int Theme, Accent, Scale, Spacing, Idle;
-        internal bool English, Completions, Emoji, Daily;
+        internal bool English, Completions, Emoji, Daily, Traditional, FirstRun;
         internal string Source;
         public Preferences(bool defaults) {
             Reset();
             using (var k = Registry.CurrentUser.OpenSubKey(Key)) {
                 Source = Build.Feed;
+                FirstRun = !defaults && (k==null || k.GetValue("Theme")==null);
                 if (defaults || k == null) return;
                 Func<string,int,int> read = (name, fallback) => {
                     object value = k.GetValue(name);
                     return value is int ? (int)value : fallback;
                 };
                 Theme = Math.Max(0, Math.Min(2, read("Theme",0)));
+                Traditional = read("Traditional",0)==1;
                 Accent = read("Accent",-1);
                 Scale = Math.Max(80, Math.Min(180, read("Scale",100)));
                 Spacing = Math.Max(0, Math.Min(2, read("Spacing",1)));
@@ -37,7 +39,7 @@ namespace Rustype {
         }
         internal void Reset() {
             Theme = 0; Accent = -1; Scale = 100; Spacing = 1; Idle = 3;
-            English = Completions = Emoji = true;
+            English = Completions = Emoji = true; Traditional = false;
         }
         delegate bool EnumProc(IntPtr hwnd, IntPtr unused);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc handler, IntPtr unused);
@@ -46,6 +48,7 @@ namespace Rustype {
         internal void Save() {
             using (var k = Registry.CurrentUser.CreateSubKey(Key)) {
                 k.SetValue("Theme", Theme); k.SetValue("Accent", Accent);
+                k.SetValue("Traditional",Traditional ? 1 : 0);
                 k.SetValue("Scale", Scale); k.SetValue("Spacing", Spacing);
                 k.SetValue("IdleSeconds", Idle); k.SetValue("AutoEnglish", English ? 1 : 0);
                 k.SetValue("Completions", Completions ? 1 : 0); k.SetValue("Emoji", Emoji ? 1 : 0);

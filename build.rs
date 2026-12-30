@@ -96,14 +96,37 @@ fn main() {
             buf.extend(code.as_bytes());
             previous = code;
         }
-        buf.extend(weight.0.to_le_bytes());
-        buf.extend(ends.to_le_bytes());
+        // Most frequencies fit in one byte. The last boundary follows
+        // from the spelling length, so only encode internal boundaries.
+        let mut w = weight.0;
+        while w >= 128 {
+            buf.push((w as u8) | 128);
+            w >>= 7;
+        }
+        buf.push(w as u8);
+        let bits = (ends & !(1 << code.len())) >> 1;
+        buf.extend(&bits.to_le_bytes()[..(code.len() - 1).div_ceil(8)]);
         buf.push(u8::try_from(text.len()).unwrap());
         buf.extend(text.as_bytes());
     }
     idx.extend((buf.len() as u32).to_le_bytes());
-    fs::write(out.join("index.bin"), idx).unwrap();
-    fs::write(out.join("words.bin"), buf).unwrap();
+    println!("cargo:rerun-if-changed=data/emoji.pngs");
+    // One file for both architectures. The fingerprint identifies the
+    // matching engine build, not a substitute for signed release checks.
+    use std::hash::{DefaultHasher, Hasher};
+    let mut pack = vec![0u8; 8];
+    let words = pack.len() + idx.len();
+    let icons = words + buf.len();
+    pack.extend(idx);
+    pack.extend(buf);
+    pack.extend(fs::read("data/emoji.pngs").unwrap());
+    let mut hash = DefaultHasher::new();
+    hash.write(&pack[8..]);
+    let id = hash.finish();
+    pack[..8].copy_from_slice(&id.to_le_bytes());
+    fs::write(out.join("layout.rs"), format!(
+        "const WORDS: usize = {words}; const ICONS: usize = {icons}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
+    fs::write(out.join("Rustype.dat"), pack).unwrap();
     // Only a few hundred distinct endings need to be checked for a prefix.
     fs::write(
         out.join("syllables.txt"),

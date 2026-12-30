@@ -25,12 +25,20 @@ try {
             $flags=@('--target','i686-pc-windows-msvc')
             $bin='target\i686-pc-windows-msvc\release'
         }
-        if($Loader){
-            cargo build --locked --release --workspace @flags
-        } else {
-            cargo build --locked --release -p rustype @flags
-        }
+        $packages=if($Loader){@('--workspace')}else{@('-p','rustype')}
+        $pack=$null
+        cargo build --locked --release --features rustype/shared-data --message-format json-render-diagnostics @packages @flags |
+            ForEach-Object {
+                if($_ -match '"reason":"build-script-executed"'){
+                    $out=($_ | ConvertFrom-Json).out_dir
+                    $data=Join-Path $out 'Rustype.dat'
+                    if([IO.File]::Exists($data)){$pack=$data}
+                }
+            }
         if($LASTEXITCODE){throw "Build failed for $arch"}
+        if(!$pack){throw "Missing dictionary for $arch"}
+        if($arch -eq 'x64'){Copy-Item -LiteralPath $pack -Destination dist\Rustype.dat}
+        elseif((Get-FileHash -LiteralPath $pack).Hash -ne (Get-FileHash -LiteralPath 'dist\Rustype.dat').Hash){throw 'Data differs across architectures'}
     }
     foreach($arch in 'x64','x86'){
         $bin=if($arch -eq 'x86'){'target\i686-pc-windows-msvc\release'}else{'target\release'}

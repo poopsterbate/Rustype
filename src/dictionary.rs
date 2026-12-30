@@ -1,5 +1,4 @@
-static INDEX: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/index.bin"));
-static WORDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/words.bin"));
+use crate::resources::Resources;
 static SYLLABLES: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(|| {
     include_str!(concat!(env!("OUT_DIR"), "/syllables.txt"))
         .lines()
@@ -58,22 +57,28 @@ impl Choice {
     }
 }
 
-fn offset(i: usize) -> usize {
-    u32::from_le_bytes(INDEX[i * 4..i * 4 + 4].try_into().unwrap()) as usize
-}
-
-fn group(i: usize) -> (&'static [u8], &'static [u8]) {
-    let bytes = &WORDS[offset(i)..offset(i + 1)];
-    bytes[1..].split_at(bytes[0] as usize)
+fn group<'a>(index: &[u8], words: &'a [u8], i: usize) -> Option<(&'a [u8], &'a [u8])> {
+    let offset =
+        |i: usize| u32::from_le_bytes(index[i * 4..i * 4 + 4].try_into().unwrap()) as usize;
+    let bytes = words.get(offset(i)..offset(i + 1))?;
+    let (&length, data) = bytes.split_first()?;
+    data.split_at_checked(length as usize)
 }
 
 // All slices here are from the immutable, build-time generated resource.
-pub fn matches(code: &str, required: u64) -> impl Iterator<Item = (&'static str, u64, u32)> {
-    let (mut lo, mut hi) = (0, INDEX.len() / 4 - 1);
+pub fn matches<'a>(
+    resources: &'a Resources,
+    code: &str,
+    required: u64,
+) -> impl Iterator<Item = (&'a str, u64, u32)> + use<'a> {
+    let (index, words) = resources.dictionary();
+    let (mut lo, mut hi) = (0, (index.len() / 4).saturating_sub(1));
     let mut found: &[u8] = &[];
     while lo < hi {
         let mid = (lo + hi) / 2;
-        let (k, data) = group(mid);
+        let Some((k, data)) = group(index, words, mid) else {
+            break;
+        };
         match k.cmp(code.as_bytes()) {
             std::cmp::Ordering::Less => lo = mid + 1,
             std::cmp::Ordering::Greater => hi = mid,
@@ -83,14 +88,27 @@ pub fn matches(code: &str, required: u64) -> impl Iterator<Item = (&'static str,
             }
         }
     }
+    let end = 1u64 << code.len();
+    let bytes = code.len().saturating_sub(1).div_ceil(8);
     std::iter::from_fn(move || {
         while !found.is_empty() {
-            let freq = u32::from_le_bytes(found[..4].try_into().unwrap());
-            let ends = u64::from_le_bytes(found[4..12].try_into().unwrap());
-            let (t, rest) = found[13..].split_at(found[12] as usize);
+            let mut freq = 0u32;
+            for shift in (0..32).step_by(7) {
+                let (&b, tail) = found.split_first()?;
+                found = tail;
+                freq |= ((b & 127) as u32) << shift;
+                if b < 128 {
+                    break;
+                }
+            }
+            let mut mask = [0u8; 8];
+            mask[..bytes].copy_from_slice(found.get(..bytes)?);
+            let ends = (u64::from_le_bytes(mask) << 1) | end;
+            let length = *found.get(bytes)? as usize;
+            let (t, rest) = found[bytes + 1..].split_at_checked(length)?;
             found = rest;
-            if ends & required == required {
-                return Some((std::str::from_utf8(t).unwrap(), ends, freq));
+            if ends & required == required && ends < end.saturating_mul(2) {
+                return Some((std::str::from_utf8(t).ok()?, ends, freq));
             }
         }
         None
