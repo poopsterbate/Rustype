@@ -8,7 +8,7 @@ use std::{
     hash::{BuildHasher, RandomState},
 };
 
-const BYTES: usize = 35 * 1024;
+const BYTES: usize = 32 * 1024;
 const BUCKETS: usize = 512;
 const COUNT: usize = 512;
 
@@ -98,15 +98,20 @@ impl Recent {
         let mut data = &self.data[e.start as usize + 4..e.hint as usize];
         let mut used = 0;
         while !data.is_empty() {
-            let width = data[0] as usize;
-            let end = 3 + width + data[1] as usize;
+            // Header: boundary mask width, text bytes, prediction bytes.
+            // The high bits mark BMP text and a shared prediction prefix.
+            let width = usize::from(data[0] & 127);
+            let packed = data[0] & 128 != 0;
             let suffix = data[2] & 128 != 0;
-            let next = end + (data[2] & 127) as usize;
-            let text = std::str::from_utf8(&data[3 + width..end]).unwrap();
+            let pred = usize::from(data[2] & 127);
+            let header = 3;
+            let end = header + width + data[1] as usize;
+            let next = end + pred;
+            let text = &data[header + width..end];
             let prediction =
                 (suffix || next != end).then(|| std::str::from_utf8(&data[end..next]).unwrap());
             let mut bits = [0; 8];
-            bits[..width].copy_from_slice(&data[3..3 + width]);
+            bits[..width].copy_from_slice(&data[header..header + width]);
             let ends = u64::from_le_bytes(bits);
             if used == choices.len() {
                 choices.push(Choice {
@@ -116,7 +121,16 @@ impl Recent {
                 });
             }
             let c = &mut choices[used];
-            text.clone_into(&mut c.text);
+            if packed {
+                c.text.clear();
+                c.text.reserve(text.len() / 2 * 3);
+                for b in text.as_chunks::<2>().0 {
+                    c.text
+                        .push(char::from_u32(u16::from_le_bytes(*b) as u32).unwrap());
+                }
+            } else {
+                std::str::from_utf8(text).unwrap().clone_into(&mut c.text);
+            }
             c.ends = ends;
             if let Some(pred) = prediction {
                 let value = c.prediction.get_or_insert_default();
@@ -137,7 +151,8 @@ impl Recent {
     }
     pub fn remember(&mut self, key: u64, code: &str, choices: &[Choice], hint: &str) {
         let mut len = hint.len() + 4;
-        for c in choices.iter().take(PAGE) {
+        let mut sizes = [0; PAGE];
+        for (size, c) in sizes.iter_mut().zip(choices) {
             if c.ends == 0
                 || c.text.is_ascii()
                 || c.text.len() > 255
@@ -145,13 +160,18 @@ impl Recent {
             {
                 return;
             }
-            len += 3
-                + c.len() / 8
-                + 1
-                + c.text.len()
-                + c.prediction
-                    .as_deref()
-                    .map_or(0, |s| s.strip_prefix(code).unwrap_or(s).len());
+            let pred = c
+                .prediction
+                .as_deref()
+                .map_or(0, |s| s.strip_prefix(code).unwrap_or(s).len());
+            // Store three-byte BMP scalars as u16. Preserve emoji,
+            // supplementary ideographs and mixed text as ordinary UTF-8.
+            *size = if c.text.chars().all(|ch| ch.len_utf8() == 3) {
+                c.text.len() / 3 * 2
+            } else {
+                c.text.len()
+            };
+            len += 3 + c.len() / 8 + 1 + *size + pred;
         }
         if len > BYTES || choices.is_empty() {
             return;
@@ -185,19 +205,30 @@ impl Recent {
         self.serial = self.serial.wrapping_add(1);
         *head = self.serial;
         let mut at = start + 4;
-        for c in choices.iter().take(PAGE) {
+        for (size, c) in sizes.into_iter().zip(choices) {
             let full = c.prediction.as_deref().unwrap_or("");
             let (pred, flag) = full.strip_prefix(code).map_or((full, 0), |s| (s, 128));
             let width = c.len() / 8 + 1;
-            self.data[at..at + 3].copy_from_slice(&[
-                width as u8,
-                c.text.len() as u8,
-                pred.len() as u8 | flag,
-            ]);
-            self.data[at + 3..at + 3 + width].copy_from_slice(&c.ends.to_le_bytes()[..width]);
-            at += 3 + width;
-            self.data[at..at + c.text.len()].copy_from_slice(c.text.as_bytes());
-            at += c.text.len();
+            let packed = size != c.text.len();
+            self.data[at] = width as u8 | ((packed as u8) << 7);
+            self.data[at + 1] = size as u8;
+            self.data[at + 2] = pred.len() as u8 | flag;
+            at += 3;
+            self.data[at..at + width].copy_from_slice(&c.ends.to_le_bytes()[..width]);
+            at += width;
+            if packed {
+                for (dest, ch) in self.data[at..at + size]
+                    .as_chunks_mut::<2>()
+                    .0
+                    .iter_mut()
+                    .zip(c.text.chars())
+                {
+                    dest.copy_from_slice(&(ch as u16).to_le_bytes());
+                }
+            } else {
+                self.data[at..at + size].copy_from_slice(c.text.as_bytes());
+            }
+            at += size;
             self.data[at..at + pred.len()].copy_from_slice(pred.as_bytes());
             at += pred.len();
         }
@@ -252,6 +283,26 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn page_round_trips_mixed_scripts_and_supplementary_characters() {
+        let mut cache = Recent::default();
+        let mut out = Vec::new();
+        for (i, text) in ["你好", "𠮷", "🇨🇳", "拼音A", "测试𠮷"]
+            .into_iter()
+            .enumerate()
+        {
+            let item = Choice {
+                text: text.to_owned(),
+                prediction: Some("nihaowoshizhongguoren".to_owned()),
+                ends: 36,
+            };
+            cache.remember(i as u64 + 1, "ni", &[item], "nǐ");
+            assert!(cache.restore(i as u64 + 1, "ni", &mut out));
+            assert_eq!(out[0].text, text);
+            assert_eq!(out[0].prediction.as_deref(), Some("nihaowoshizhongguoren"));
         }
     }
 

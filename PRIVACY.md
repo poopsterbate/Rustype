@@ -7,7 +7,7 @@ Applies to the official Rustype Windows and macOS builds from 1.4.0. Updated 202
 ## What stays on your device
 
 - Suggestions, spelling, emoji, Pinyin and translations run locally. The engine skips fields the host identifies as protected. Applications control how they mark fields. Text you commit goes to the application you are using.
-- From 1.4.2, each active typing engine can reuse up to 44 KiB of recent Chinese suggestion pages in memory, including learned candidates and pronunciation hints. The lookup key is a randomized fingerprint. This cache is never written to disk and resets on the next eligible lookup after a minute of inactivity or when the engine closes. Local change notifications carry no words or keystrokes.
+- From 1.4.2, each active typing engine can reuse up to 41 KiB of recent Chinese suggestion pages in memory, including learned candidates and pronunciation hints. The lookup key is a randomized fingerprint. This cache is never written to disk and resets on the next eligible lookup after a minute of inactivity or when the engine closes. Local change notifications carry no words or keystrokes.
 - To rank candidates, Rustype stores confirmed Chinese selections, their Pinyin, syllable boundaries, usage counts, pinned or lowered rankings and relative order. It does not keep a transcript of everything you type. A learned word can still contain a name or other sensitive information.
 - Windows keeps the database in `%LOCALAPPDATA%\Rustype\choices.sqlite3` and preferences under `HKEY_CURRENT_USER\Software\Rustype`. macOS uses `~/Library/Application Support/Rustype/choices.sqlite3` and the preferences domain `io.github.poopsterbate.Rustype`. System keyboard choices and accessibility settings belong to your OS.
 - Uninstalling keeps your personal dictionary and preferences for reuse. To erase the learned data, quit Rustype and any apps using it or sign out first. Remove only the Rustype database and its `-wal` and `-shm` sidecars from your account. Remove any personal exports separately.
@@ -27,7 +27,7 @@ Disable automatic checks under **Settings → Updates**. A manual check still us
 
 **Rustype 不会向我们发送按键、输入内容、选词、翻译或个人词库。** 拼音、候选词、纠错、表情和查词均在本机完成。无需账号，没有广告、使用统计或崩溃报告上传。Rustype 会跳过应用标记为受保护的输入框。输入框的标记由应用决定，上屏的文字交给当前应用处理。
 
-从 1.4.2 起，每个正在使用的输入引擎可在内存中暂存最多 44 KiB 的中文候选页，可能包含已学词语和读音提示。引擎通过随机化的指纹查找候选页。此缓存不会写入磁盘，停止查询一分钟后再次查询时清空，关闭引擎时释放。本机的词库变更通知不含词语或按键内容。
+从 1.4.2 起，每个正在使用的输入引擎可在内存中暂存最多 41 KiB 的中文候选页，可能包含已学词语和读音提示。引擎通过随机化的指纹查找候选页。此缓存不会写入磁盘，停止查询一分钟后再次查询时清空，关闭引擎时释放。本机的词库变更通知不含词语或按键内容。
 
 为了调整排序，Rustype 会保存已确认的中文选词、拼音、音节分界、使用次数、置顶或降权信息和先后顺序。不会记录完整的输入过程，但学到的词可能包含姓名等私人信息。数据库路径和偏好设置位置见上文。卸载会保留个人词库和设置。如要清除选词记录，请先退出使用 Rustype 的应用及输入法，或注销账户，再删除个人目录中的 `choices.sqlite3` 及其同名 `-wal`、`-shm` 文件。另行删除你保存的备份。
 
