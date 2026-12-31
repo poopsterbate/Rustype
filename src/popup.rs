@@ -7,6 +7,7 @@ use std::{
     mem::size_of,
     ptr::{null, null_mut},
     rc::Rc,
+    time::{Duration, Instant},
 };
 use windows_sys::{
     Win32::{
@@ -59,6 +60,8 @@ fn mix(a: u32, b: u32, p: u32) -> u32 {
 
 #[derive(Clone, Copy)]
 struct Palette {
+    badge: u32,
+    badge_text: u32,
     bg: u32,
     fg: u32,
     sub: u32,
@@ -103,6 +106,8 @@ impl Palette {
                 sub: fg,
                 line: fg,
                 active: GetSysColor(COLOR_HIGHLIGHT),
+                badge: GetSysColor(COLOR_HIGHLIGHT),
+                badge_text: GetSysColor(COLOR_HIGHLIGHTTEXT),
                 on_active: GetSysColor(COLOR_HIGHLIGHTTEXT),
                 hover: bg,
                 accent: fg,
@@ -115,12 +120,16 @@ impl Palette {
         } else {
             (rgb(0xfafafa), rgb(0x191919))
         };
+        let badge = rgb(custom.unwrap_or(color));
+        let light = (badge & 255) * 299 + ((badge >> 8) & 255) * 587 + (badge >> 16) * 114 > 156000;
         let accent = mix(
-            rgb(custom.unwrap_or(color)),
+            badge,
             if dark { 0xffffff } else { 0 },
             if dark { 48 } else { 23 },
         );
         Self {
+            badge,
+            badge_text: if light { 0x101010 } else { 0xffffff },
             bg,
             fg,
             sub: mix(bg, fg, 69),
@@ -279,7 +288,8 @@ impl Font {
         }
         let size = self.height;
         let pixels = crate::emoji::downsample(png, size as usize)?;
-        let image = Rc::new(Surface::new(dc, size, size)?);
+        // Cached icons never change size. Allocate exactly their pixels.
+        let image = Rc::new(Surface::exact(dc, size, size)?);
         for (y, row) in pixels.chunks_exact(size as usize).enumerate() {
             std::ptr::copy_nonoverlapping(
                 row.as_ptr(),
@@ -308,13 +318,14 @@ impl Frame {
         let gap = (u + 1) / 2;
         let mid = font.height + 3 * u;
         if view.items.is_empty() {
-            let w = (measure(dc, &view.reading) + 8 * u).min(max_width);
+            let half = measure(dc, "EN").max(font.hanzi) + 4 * u;
+            let w = (2 * half + 2 * u).min(max_width);
             SelectObject(dc, before);
             return Self {
                 view,
                 font,
                 w,
-                h: mid + 2 * u,
+                h: mid + u,
                 unit: u,
                 mid,
                 buttons: Vec::new(),
@@ -402,14 +413,26 @@ impl Frame {
         SetBkMode(dc, TRANSPARENT as i32);
         fill(dc, rect(0, 0, w, h), p.bg, 0);
         if v.items.is_empty() {
-            fill(dc, rect(u, u, w - u, h - u), p.active, u + 1);
-            label(
-                dc,
-                &v.reading,
-                rect(u, u, w - u, h - u),
-                DT_CENTER,
-                p.on_active,
-            );
+            // A single compact mode indicator, at exactly the pre-edit anchor.
+            // Keep both labels stationary when switching back and forth.
+            let inset = (u * 3 / 4).max(2);
+            fill(dc, rect(0, 0, w, h), p.line, 0);
+            fill(dc, rect(1, 1, w, h), p.bg, 2 * u);
+            for (i, text) in ["中", "EN"].iter().enumerate() {
+                let active = (i == 1) == v.english;
+                let x = if i == 0 { inset } else { w / 2 };
+                let r = rect(x, inset, x + w / 2 - inset, h - inset);
+                if active {
+                    fill(dc, r, p.badge, u + 1);
+                }
+                label(
+                    dc,
+                    text,
+                    r,
+                    DT_CENTER,
+                    if active { p.badge_text } else { p.sub },
+                );
+            }
             SelectObject(dc, oldpen);
             SelectObject(dc, prev);
             return;
@@ -557,8 +580,9 @@ struct Surface {
 }
 impl Surface {
     unsafe fn new(target: HDC, w: i32, h: i32) -> Option<Self> {
-        let width = (w + 127) & !127;
-        let height = (h + 31) & !31;
+        Self::exact(target, (w + 63) & !63, (h + 7) & !7)
+    }
+    unsafe fn exact(target: HDC, width: i32, height: i32) -> Option<Self> {
         let dc = CreateCompatibleDC(target);
         if dc.is_null() {
             return None;
@@ -637,7 +661,8 @@ impl Drop for Surface {
 
 struct Data {
     target: Cell<HWND>,
-    notice: Cell<bool>,
+    notice: Cell<Option<(Instant, bool)>>,
+    opacity: Cell<u8>,
     prefs: Cell<Preferences>,
     timeout: Box<dyn Fn()>,
     frame: RefCell<Option<Frame>>,
@@ -700,7 +725,7 @@ impl Data {
             let blend = BLENDFUNCTION {
                 BlendOp: AC_SRC_OVER as u8,
                 BlendFlags: 0,
-                SourceConstantAlpha: 255,
+                SourceConstantAlpha: self.opacity.get(),
                 AlphaFormat: AC_SRC_ALPHA as u8,
             };
             // Present size, position and all pixels as one operation. Never
@@ -762,7 +787,8 @@ impl Popup {
         unsafe {
             let data = Rc::new(Data {
                 target: Cell::new(null_mut()),
-                notice: Cell::new(false),
+                notice: Cell::new(None),
+                opacity: Cell::new(255),
                 prefs: Cell::new(Preferences::load()),
                 timeout: Box::new(timeout),
                 frame: RefCell::new(None),
@@ -828,7 +854,8 @@ impl Popup {
         self.data.target.set(target);
     }
     fn cancel_notice(&self) {
-        if self.data.notice.replace(false) && !self.wnd.is_null() {
+        if self.data.notice.take().is_some() && !self.wnd.is_null() {
+            self.data.opacity.set(255);
             unsafe {
                 KillTimer(self.wnd, NOTICE_TIMER);
             }
@@ -839,26 +866,23 @@ impl Popup {
             return;
         }
         self.cancel_notice();
-        self.present_view(
-            View {
-                reading: if english {
-                    "EN  English"
-                } else {
-                    "中  中文"
-                }
-                .into(),
-                hint: String::new(),
-                items: Vec::new(),
-                selected: 0,
-                page: 0,
-                pages: 1,
-                english: false,
-            },
-            anchor,
-        );
-        self.data.notice.set(true);
+        self.present_view(mode_view(english), anchor);
         unsafe {
-            SetTimer(self.wnd, NOTICE_TIMER, 800, None);
+            let mut motion = 0i32;
+            SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                (&mut motion as *mut i32).cast(),
+                0,
+            );
+            let fade = motion != 0 && self.data.layered.get();
+            self.data.notice.set(Some((
+                Instant::now() + Duration::from_millis(if fade { 740 } else { 650 }),
+                fade,
+            )));
+            if SetTimer(self.wnd, NOTICE_TIMER, 650, None) == 0 {
+                self.hide();
+            }
         }
     }
     pub fn timer(&self, millis: u32) {
@@ -970,9 +994,22 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
     match msg {
         WM_TIMER if wp == NOTICE_TIMER => {
             KillTimer(hwnd, NOTICE_TIMER);
-            if data.notice.replace(false) {
-                data.bounds.set(None);
-                data.repaint(hwnd);
+            if let Some((end, fade)) = data.notice.get() {
+                let remaining = end.saturating_duration_since(Instant::now()).as_millis();
+                if remaining == 0 || !fade {
+                    data.notice.set(None);
+                    data.opacity.set(255);
+                    data.bounds.set(None);
+                    data.repaint(hwnd);
+                } else if remaining > 90 {
+                    SetTimer(hwnd, NOTICE_TIMER, (remaining - 90) as u32, None);
+                } else {
+                    // Reuse the same pixels for the short exit. Word changes
+                    // cancel this timer and always render at full opacity.
+                    data.opacity.set((remaining * 255 / 90) as u8);
+                    data.present(hwnd);
+                    SetTimer(hwnd, NOTICE_TIMER, 16, None);
+                }
             }
             0
         }
@@ -981,6 +1018,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             (data.timeout)();
             0
         }
+        WM_NCHITTEST if data.notice.get().is_some() => HTTRANSPARENT as isize,
         WM_MOUSEACTIVATE => MA_NOACTIVATE as isize,
         WM_ERASEBKGND => 1,
         REPAINT => {
@@ -1068,6 +1106,18 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             0
         }
         _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
+fn mode_view(english: bool) -> View {
+    View {
+        reading: String::new(),
+        hint: String::new(),
+        items: Vec::new(),
+        selected: 0,
+        page: 0,
+        pages: 1,
+        english,
     }
 }
 

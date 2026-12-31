@@ -113,6 +113,24 @@ unsafe fn popup_visible() -> bool {
     );
     result
 }
+unsafe fn memory_sample(stage: &str) {
+    use windows_sys::Win32::System::{ProcessStatus::*, Threading::GetCurrentProcess};
+    let mut m = PROCESS_MEMORY_COUNTERS_EX::default();
+    m.cb = std::mem::size_of_val(&m) as u32;
+    assert_ne!(
+        K32GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            (&mut m as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),
+            m.cb
+        ),
+        0
+    );
+    println!(
+        "memory {stage}: private={} KiB, resident={} KiB",
+        m.PrivateUsage / 1024,
+        m.WorkingSetSize / 1024
+    );
+}
 unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
     use windows::core::Interface;
     let manual = std::env::args().any(|arg| arg == "--manual");
@@ -213,6 +231,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
     let mut old = TF_INPUTPROCESSORPROFILE::default();
     if background {
         println!("Private client id {app_id}");
+        memory_sample("before");
         // The test client owns its own sink dispatch. With NOACTIVATETIP,
         // TSF will reject registration as its foreground keystroke handler.
         if let Err(err) = service.Activate(&tm, app_id) {
@@ -221,6 +240,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             }
             println!("No foreground registration. Testing direct COM events.");
         }
+        memory_sample("activated");
     } else {
         pm.GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut old)?;
         println!("Starting profile {:x} {:?}", old.langid, old.clsid);
@@ -500,6 +520,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             println!("English idle timer, extension, stalled message loop and Pinyin pause passed");
         }
         if let Some(fixture) = staged {
+            memory_sample("mixed");
             fixture.exercise(&keys, edit)?;
         } else if std::env::args().any(|a| a == "--await-update") {
             reload::installed(&keys, edit)?;

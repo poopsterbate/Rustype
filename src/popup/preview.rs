@@ -154,8 +154,56 @@ fn steady_layout_and_alpha() {
 }
 
 #[test]
+fn typing_interrupts_an_expiring_notice() {
+    unsafe {
+        let popup = Popup::new(|_| {}, || {});
+        assert!(!popup.wnd.is_null());
+        popup.data.notice.set(Some((Instant::now(), true)));
+        popup.data.opacity.set(80);
+        let mut engine = Engine::default();
+        engine.handle(Action::Letter('n'));
+        popup.show(engine.view(), rect(50, 50, 51, 72));
+        assert!(popup.data.notice.get().is_none());
+        assert_eq!(popup.data.opacity.get(), 255);
+        // A timer already in the queue must never hide the new composition.
+        window_proc(popup.wnd, WM_TIMER, NOTICE_TIMER, 0);
+        assert!(popup.data.bounds.get().is_some());
+        assert!(
+            !popup
+                .data
+                .frame
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .buttons
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn notice_size_and_cache() {
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        for dpi in [96, 120, 144, 192] {
+            let font = Font::new(dc, dpi, Preferences::default());
+            let a = Frame::layout(dc, mode_view(false), font.clone(), 1920, 0);
+            let b = Frame::layout(dc, mode_view(true), font.clone(), 1920, 0);
+            assert_eq!((a.w, a.h), (b.w, b.h));
+            assert!(a.buttons.is_empty() && b.buttons.is_empty());
+            let icon = Surface::exact(dc, font.height, font.height).unwrap();
+            assert_eq!((icon.width, icon.height), (font.height, font.height));
+        }
+        DeleteDC(dc);
+    }
+}
+
+#[test]
 fn themes_and_scaling() {
     unsafe {
+        render(mode_view(false), 96, false, "mode-zh");
+        render(mode_view(false), 144, false, "mode-zh");
+        render(mode_view(true), 144, true, "mode-en");
         let mut e = Engine::default();
         for c in "shi".chars() {
             e.handle(Action::Letter(c));
