@@ -9,6 +9,22 @@ use std::{
 };
 pub const MAX: usize = 32;
 const LIMIT: usize = 2 * 1024 * 1024;
+#[cfg(target_os = "linux")]
+pub fn data_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| {
+            let home = PathBuf::from(std::env::var_os("HOME")?);
+            home.is_absolute().then(|| home.join(".local/share"))
+        })
+        .map(|base| base.join("rustype"))
+}
+#[cfg(target_os = "linux")]
+pub fn folder() -> Option<PathBuf> {
+    Some(data_dir()?.join("languages"))
+}
+#[cfg(not(target_os = "linux"))]
 pub fn folder() -> Option<PathBuf> {
     #[cfg(windows)]
     let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);

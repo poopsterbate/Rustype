@@ -206,7 +206,7 @@ fn export(path: &Path, text: String) -> Result<()> {
     }
     Ok(())
 }
-fn transfer(path: &Path, mode: u32, settings: &mut Settings) -> Result<()> {
+pub(crate) fn transfer(path: &Path, mode: u32, settings: &mut Settings) -> Result<()> {
     let is_words = mode < 2;
     let ext = if is_words { "rtwords" } else { "rtprefs" };
     if !path.is_absolute()

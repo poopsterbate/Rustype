@@ -406,10 +406,12 @@ fn main() {
     let context = pack.len();
     pack.extend(fs::read("data/context.bin").unwrap());
     let icons = pack.len();
-    // AppKit renders color emoji natively. Omit Windows-only artwork
-    // from the universal package, keeping exactly the same candidate keys.
-    let native_emoji = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
-        && env::var_os("CARGO_FEATURE_SHARED_DATA").is_some();
+    // AppKit and IBus render emoji natively. Keep the candidate keys.
+    let native_emoji = match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => env::var_os("CARGO_FEATURE_SHARED_DATA").is_some(),
+        Ok("linux") => env::var_os("CARGO_FEATURE_IBUS").is_some(),
+        _ => false,
+    };
     if !native_emoji {
         pack.extend(fs::read("data/emoji.pngs").unwrap());
     }

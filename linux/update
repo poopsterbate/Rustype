@@ -1,0 +1,37 @@
+#!/bin/bash
+# System timer only. No user profile, application state or custom source.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+base=https://github.com/poopsterbate/Rustype/releases/latest/download
+work=$(mktemp -d /var/tmp/rustype.XXXXXXXXXX)
+trap 'rm -f -- "$work"/{meta,header,sig,Rustype-Linux.deb}; rmdir -- "$work"' EXIT
+cd "$work"
+download() {
+    curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --max-time 150 --max-filesize "$2" --output "$3" "$base/$1"
+    test "$(stat -c %s "$3")" -le "$2"
+}
+download RustypeLinux.update 1024 meta
+mapfile -t fields < meta
+[[ ${#fields[@]} == 5 && ${fields[0]} == Rustype-Linux-amd64-1 ]]
+[[ ${fields[1]} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && ${fields[2]} =~ ^[1-9][0-9]{0,8}$ ]]
+[[ ${fields[3]} =~ ^[0-9A-F]{64}$ && ${fields[4]} =~ ^[A-Za-z0-9+/]{512}$ ]]
+head -n 4 meta > header
+printf %s "${fields[4]}" | base64 -d > sig
+openssl dgst -sha256 -verify /usr/lib/rustype/publisher.pem -signature sig header
+version=${fields[1]}
+installed=$(dpkg-query -W -f='${Version}' rustype-ibus)
+if ! dpkg --compare-versions "$version" gt "$installed"; then exit 0; fi
+(( fields[2] <= 150000000 ))
+pkg=Rustype-Linux.deb
+download "$pkg" "${fields[2]}" "$pkg"
+test "$(stat -c %s "$pkg")" = "${fields[2]}"
+printf '%s  %s\n' "${fields[3]}" "$pkg" | sha256sum --check --status
+test "$(dpkg-deb -f "$pkg" Package)" = rustype-ibus
+test "$(dpkg-deb -f "$pkg" Architecture)" = amd64
+test "$(dpkg-deb -f "$pkg" Version)" = "$version"
+# Do not reinstall after removal or replace a newer manual installation.
+test "$(dpkg-query -W -f='${Status} ${Version}' rustype-ibus)" = "install ok installed $installed"
+umask 022
+dpkg --skip-same-version --refuse-downgrade --install "$work/$pkg"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for Rustype keyboard updates
+
+[Timer]
+OnActiveSec=15min
+OnUnitInactiveSec=15min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

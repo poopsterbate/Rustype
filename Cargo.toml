@@ -50,5 +50,11 @@ windows-sys = { version = "0.61", features = [
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus"] }
 
+[[bin]]
+name = "rustype-ibus"
+path = "linux/main.rs"
+required-features = ["ibus"]
+
 [features]
+ibus = []
 shared-data = ["dep:memmap2"]

@@ -7,6 +7,9 @@ mod emoji;
 pub mod engine;
 mod english;
 mod history;
+#[cfg(all(feature = "ibus", any(target_os = "linux", test)))]
+#[path = "../linux/mod.rs"]
+pub mod linux;
 #[cfg(any(target_os = "macos", test))]
 mod mac;
 #[cfg(windows)]

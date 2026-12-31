@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component>
+  <name>org.freedesktop.IBus.Rustype</name>
+  <description>Rustype Pinyin</description>
+  <exec>/usr/bin/rustype-ibus --ibus</exec>
+  <version>@VERSION@</version>
+  <author>V-技术</author>
+  <license>GPL-3.0-only</license>
+  <homepage>https://github.com/poopsterbate/Rustype</homepage>
+  <engines>
+    <engine>
+      <name>rustype</name>
+      <longname>Rustype</longname>
+      <description>Full Pinyin · 简繁中文拼音</description>
+      <language>zh</language>
+      <license>GPL-3.0-only</license>
+      <author>V-技术</author>
+      <icon>/usr/share/icons/hicolor/128x128/apps/rustype.png</icon>
+      <layout>us</layout>
+      <symbol>中</symbol>
+      <rank>0</rank>
+    </engine>
+  </engines>
+</component>

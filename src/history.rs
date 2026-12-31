@@ -30,11 +30,23 @@ impl History {
         #[cfg(target_os = "macos")]
         let dir = std::path::PathBuf::from(std::env::var_os("HOME")?)
             .join("Library/Application Support/Rustype");
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        let dir = crate::packs::languages::data_dir()?;
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         let dir = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Rustype");
         if !dir.is_absolute() {
             return None;
         }
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&dir)
+                .ok()?;
+        }
+        #[cfg(not(target_os = "linux"))]
         std::fs::create_dir_all(&dir).ok()?;
         Self::open(&dir.join("choices.sqlite3")).ok()
     }

@@ -178,7 +178,9 @@ fn render(size: usize, menu: bool) -> Vec<u8> {
 
 fn main() {
     let dir = PathBuf::from(env::args_os().nth(1).expect("destination directory"));
-    if cfg!(target_os = "macos") {
+    if cfg!(target_os = "linux") {
+        fs::write(dir.join("rustype.png"), render(128, false)).unwrap();
+    } else if cfg!(target_os = "macos") {
         fs::write(dir.join("Rustype.png"), render(1024, false)).unwrap();
         fs::write(dir.join("Menu.png"), render(36, true)).unwrap();
     } else {

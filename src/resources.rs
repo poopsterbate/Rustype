@@ -112,11 +112,23 @@ impl Resources {
     }
     #[cfg(any(windows, test))]
     pub fn icons(&self) -> &[u8] {
-        #[cfg(all(test, target_os = "macos", feature = "shared-data"))]
+        #[cfg(all(
+            test,
+            any(
+                all(target_os = "macos", feature = "shared-data"),
+                all(target_os = "linux", feature = "ibus")
+            )
+        ))]
         {
             include_bytes!("../data/emoji.pngs")
         }
-        #[cfg(not(all(test, target_os = "macos", feature = "shared-data")))]
+        #[cfg(not(all(
+            test,
+            any(
+                all(target_os = "macos", feature = "shared-data"),
+                all(target_os = "linux", feature = "ibus")
+            )
+        )))]
         {
             self.bytes().get(ICONS..REFERENCES).unwrap_or(&[])
         }

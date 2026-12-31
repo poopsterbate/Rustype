@@ -1,0 +1,14 @@
+[Unit]
+Description=Install a verified Rustype IBus update
+After=network-online.target
+ConditionPathExists=/usr/lib/rustype/publisher.pem
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/rustype/update
+TimeoutStartSec=6min
+Nice=15
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectHome=true
+Environment=DEBIAN_FRONTEND=noninteractive

@@ -839,7 +839,7 @@ impl Engine {
     fn known_word(&self) -> bool {
         crate::english::known(&self.code) || self.packs.iter().any(|p| p.known(&self.code))
     }
-    fn suggest_word(&self, text: &str, completions: bool, emoji: bool) -> Word {
+    pub(crate) fn suggest_word(&self, text: &str, completions: bool, emoji: bool) -> Word {
         let mut base = Word::suggest(text, completions, emoji);
         if base.symbol.is_some()
             || base.exact
