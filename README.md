@@ -31,6 +31,22 @@ The installer and Settings follow the system language. You can choose **English*
 **简体中文** or **繁體中文** in **Appearance → Language**. This is independent of
 the characters you type. Simplified Chinese is the default output.
 
+### Fresh install defaults
+
+Windows and Mac start with the same typing preferences. Updates keep your settings.
+
+| Setting | Default |
+| --- | --- |
+| Language, theme and accent | Follow the system |
+| Chinese output | Simplified |
+| Candidate size and spacing | 100% of the system size, regular spacing |
+| Automatic English | One word, with a three-second idle timeout |
+| English suggestions and emoji | On, with no suggestion delay |
+| Offline translations | On pause, after 700 ms |
+| Language notice | On, above the cursor when space allows |
+| Automatic updates | On, checked every 15 minutes while awake |
+| Switch key | Shift on Windows, Caps Lock on Mac |
+
 ### Switch between Chinese and English
 
 Tap **Shift** on Windows or **Caps Lock** on Mac. Tap again to go back.
@@ -117,6 +133,20 @@ certificate. Updates have a separate signature checked by Rustype Settings.
 4. If Rustype is inactive, click **Open Keyboard Settings**. In **Keyboard →
    Text Input → Edit → +**, add **Rustype 全拼** under **Chinese, Simplified**
    and select it in the input menu. If missing, sign out and back in once.
+
+Mac Settings uses the same sidebar as Windows. Select **Appearance** to
+preview candidate size, spacing and accent color. Click **RGB** to use
+the Mac color picker. **Restore defaults** resets appearance and typing
+without clearing learned words or changing your update preference.
+
+<details>
+<summary>See Mac Settings in light and dark mode</summary>
+
+| Light · 简体中文 | Dark · English |
+| --- | --- |
+| ![Mac Settings in light mode](docs/mac-light.png) | ![Mac Settings in dark mode](docs/mac-dark.png) |
+
+</details>
 
 The Mac input method uses InputMethodKit and AppKit. Compatible engine and
 dictionary updates take effect when you finish the current word. Reopen
@@ -262,6 +292,22 @@ and learned words are kept.
 
 安装程序和设置界面默认跟随系统语言。可以在「外观 → 界面语言」中选择 **English、简体中文或繁體中文**。界面语言和输入的简繁体可以分别设置，默认输出简体中文。
 
+### 首次安装的默认设置
+
+Windows 和 Mac 的输入选项默认一致，升级时保留已有设置。
+
+| 设置 | 默认值 |
+| --- | --- |
+| 界面语言、主题和主题色 | 跟随系统 |
+| 中文输出 | 简体 |
+| 候选字大小和字距 | 系统字号的 100%，标准字距 |
+| 自动切换英文 | 仅当前单词，停顿 3 秒后回到拼音 |
+| 英文建议和表情推荐 | 开启，建议立即显示 |
+| 离线翻译 | 停顿 700 毫秒后显示 |
+| 输入模式提示 | 开启，优先显示在光标上方 |
+| 自动更新 | 开启，电脑唤醒时每 15 分钟检查一次 |
+| 切换按键 | Windows 用 Shift，Mac 用 Caps Lock |
+
 ### 中英文切换
 
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。自动英文只持续一个单词，按空格、输入标点、接受建议或停顿三秒后就会回到拼音。
@@ -299,6 +345,17 @@ Windows 和 Mac 上，如果检测到其他已启用的简体中文拼音输入�
 2. **若提示「未打开 Rustype.pkg」，且 Apple 无法验证安装包**，点 **完成** 保留文件。此安装包尚无 Apple 开发者 ID 签名，也未经 Apple 公证。确认下载来源可信后，打开 **系统设置 → 隐私与安全性**，向下滚动到 **安全性**，在 `Rustype.pkg` 旁点击 **仍要打开**，再点 **打开**。如果找不到按钮，请先尝试重新打开安装包。如果系统明确提示文件已损坏或包含恶意软件，请停止安装。[Apple 官方说明](https://support.apple.com/zh-cn/102445)
 3. 完成安装。若未显示快速设置，请打开 **应用程序 → Rustype 设置**。首次设置会尝试切换到 Rustype。在试打框输入 `nihao`，按空格即可试打「你好」。可保留全部其他输入法。
 4. 若未切换，请点击「打开键盘设置」，前往「键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 **Rustype 全拼**，再从输入法菜单中选择。若未显示，请注销后重新登录一次。
+
+Mac 版设置与 Windows 版采用相同的侧栏布局。点击「外观」可实时预览候选字大小、字距和主题色。点击 **RGB** 可打开 Mac 系统调色板。「恢复默认设置」可重置外观和输入选项，保留选词记录和更新设置。
+
+<details>
+<summary>查看 Mac 版设置的浅色和深色界面</summary>
+
+| 浅色 · 简体中文 | 深色 · English |
+| --- | --- |
+| ![Mac 版浅色外观设置](docs/mac-light.png) | ![Mac 版深色外观设置](docs/mac-dark.png) |
+
+</details>
 
 Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后台加载，当前词输入完毕后自动切换。重新打开设置即可使用新版界面。
 
