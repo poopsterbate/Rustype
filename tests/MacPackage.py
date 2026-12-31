@@ -59,6 +59,9 @@ while True:
     path = data[pos:pos+length-1].decode("utf-8")
     if path == "TRAILER!!!":
         break
+    assert path not in entries, f"Duplicated installer entry {path}"
+    assert not any(p == ".DS_Store" or p.startswith("._") or p.lower() in ("tests","artifacts","__macosx")
+                   for p in path.split("/")), f"Unrelated file in installer {path}"
     pos += length
     entries[path] = (mode, data[pos:pos+size])
     pos += size
@@ -68,6 +71,7 @@ for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype 
     meta = plistlib.loads(entries[bundle+"Info.plist"][1])
     assert meta["CFBundleExecutable"] == exe and meta["CFBundleShortVersionString"] == version
     assert entries[bundle+"Resources/ui.tsv"][1] == (root/"locales/ui.tsv").read_bytes()
+    entries[bundle+"Resources/ui.tsv"][1].decode("utf-8")
     assert entries[bundle+"_CodeSignature/CodeResources"][1]
     mode,binary = entries[bundle+"MacOS/"+exe]
     assert mode & 0o111 and binary[:8] == bytes.fromhex("cafebabe00000002")

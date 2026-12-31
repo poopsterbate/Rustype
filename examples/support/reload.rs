@@ -92,13 +92,15 @@ pub(super) unsafe fn installed(keys: &Keys, edit: HWND) -> Result<()> {
     assert!(loaded(&new));
     let delay = before.elapsed();
     let mut times = vec![];
-    for k in b"CHUANGJIE HELLO WORLD NIHAO MEIGUO2" {
+    // The phrase was taught to the previous build, before it knew how
+    // to index initials. Try the shortcut before reusing the full code.
+    for k in b"CJ CHUANGJIE HELLO WORLD NIHAO MEIGUO2SJB SHENJINBING " {
         times.push(press(keys, *k)?);
     }
     let boundary = "你好";
     assert_eq!(
         read(edit).to_ascii_lowercase(),
-        format!("{base}{boundary}创界hello world 你好🇺🇸")
+        format!("{base}{boundary}创界创界hello world 你好🇺🇸神经病神经病")
     );
     println!(
         "UPDATED {ARCH} PID {} {old} -> {new} after {delay:?} idle, max timer dispatch {max_dispatch:?}, first key {:?}, exact mixed text and history passed",

@@ -12,6 +12,7 @@ key is never part of the repository, installer or GitHub Actions.
 ```powershell
 .\scripts\Build.ps1 -Sign
 .\scripts\Test-Release.ps1
+.\tests\WindowsPackage.ps1
 .\scripts\Test-Shortcut.ps1 -Preview -Measure
 ```
 
