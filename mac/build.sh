@@ -19,7 +19,7 @@ iconutil -c icns "$work/Rustype.iconset" -o "$work/Rustype.icns"
 python3 mac/bundles.py "$work" "$version"
 mkdir -p "$ime/Contents/Frameworks"
 engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"
-ui=$(shasum -a 256 mac/Input.m mac/Live.h mac/Common.h mac/Rustype.h locales/ui.tsv | shasum -a 256 | cut -c 1-24)
+ui=$(shasum -a 256 mac/Input.m mac/Live.h mac/Common.h mac/Rustype.h locales/ui.tsv plugins/languages.tsv | shasum -a 256 | cut -c 1-24)
 typing="$ime/Contents/Frameworks/RustypeTyping-$ui.dylib"
 plutil -insert RustypeTypingVersion -string "$ui" "$ime/Contents/Info.plist"
 link_typing() {
@@ -30,7 +30,7 @@ link_typing() {
 link_engine() {
     clang -arch "$arch" -Os -dynamiclib mac/Exports.c "$lib" -DRT_VERSION="\"$1\"" \
         -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1,-exported_symbol,_rt_translation,-exported_symbol,_rt_translate_words,-exported_symbol,_rt_meanings,-exported_symbol,_rt_transfer -install_name "@rpath/RustypeEngine-$1.dylib" \
-        -liconv -lz -lsqlite3 -framework SystemConfiguration -framework Security -o "$2"
+        -liconv -lz -lsqlite3 -framework CoreFoundation -framework SystemConfiguration -framework Security -o "$2"
 }
 for arch in arm64 x86_64; do
     cpu="$arch"
@@ -75,6 +75,7 @@ strip -x "$engine"
 codesign --force --sign "${MAC_APP_IDENTITY:--}" "$engine"
 codesign --verify --strict "$engine"
 otool -L "$engine" | grep libsqlite3
+HOME="$work/test-home" python3 tests/Transfer.py "$engine" "$work"
 lipo -create "$work/typing-arm64" "$work/typing-x86_64" -output "$typing"
 lipo "$typing" -verify_arch arm64 x86_64
 strip -x "$typing"

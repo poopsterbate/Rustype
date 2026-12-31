@@ -39,8 +39,9 @@ static NSEventModifierFlags ModifierFlag(unsigned short code) {
 }
 static NSInteger Language(void) {
     NSInteger choice = [Prefs() integerForKey:@"Language"];
-    if (choice>=1 && choice<=3) return choice;
+    if (choice>=1 && choice<=4) return choice;
     NSString *preferred=NSLocale.preferredLanguages.firstObject.lowercaseString;
+    if ([preferred isEqual:@"tr"] || [preferred hasPrefix:@"tr-"])return 4;
     if ([preferred hasPrefix:@"yue"]) return 3;
     if (![preferred hasPrefix:@"zh"]) return 1;
     if ([preferred containsString:@"hans"]) return 2;
@@ -57,31 +58,42 @@ static NSString *Tr(NSString *key) {
         NSMutableDictionary *dict=[NSMutableDictionary dictionary];
         for(NSString *row in [table componentsSeparatedByString:@"\n"]){
             NSArray *cols=[row componentsSeparatedByString:@"\t"];
-            if(cols.count==3) dict[cols[0]]=cols;
+            if(cols.count==4) dict[cols[0]]=cols;
         }
         strings=[dict copy];
     }
     return [strings[key] objectAtIndex:lang-1] ?: key;
 }
-static NSDictionary<NSNumber *,NSString *> *Packs(void) {
+static NSDictionary<NSString *,NSString *> *Packs(void) {
     static NSDictionary *packs;
     if(!packs) {
-        NSMutableDictionary *list=[@{@0:@"English"} mutableCopy];
+        NSMutableDictionary *list=[NSMutableDictionary dictionary];
         NSString *path=[NSBundle.mainBundle pathForResource:@"languages" ofType:@"tsv"];
         NSString *table=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
         for(NSString *row in [table componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
             NSArray<NSString *> *pair=[row componentsSeparatedByString:@"\t"];
             if(pair.count!=2 || pair[0].length!=2)continue;
-            list[@([pair[0] characterAtIndex:0]*256+[pair[0] characterAtIndex:1])]=pair[1];
+            list[[@"Pack." stringByAppendingString:pair[0]]]=pair[1];
         }
         packs=[list copy];
     }
     return packs;
 }
-static NSString *PackName(void) {
-    return Packs()[@([Prefs() integerForKey:@"Pack"])] ?: @"English";
+static NSArray<NSString *> *PackKeys(void) {
+    return [Packs().allKeys sortedArrayUsingSelector:@selector(compare:)];
 }
-static BOOL HasPack(void) {return ![PackName() isEqual:@"English"];}
+static BOOL HasPack(void) {
+    for(NSString *key in Packs())if([Prefs() boolForKey:key])return YES;
+    return NO;
+}
+static NSString *PackName(void) {
+    NSString *extra=nil;
+    for(NSString *key in Packs())if([Prefs() boolForKey:key]){
+        if(extra)return @"ABC";
+        extra=Packs()[key];
+    }
+    return extra?[@"English + " stringByAppendingString:extra]:@"English";
+}
 static NSAppearance *Theme(void) {
     NSInteger style=[Prefs() integerForKey:@"Theme"];
     if(style==0)return nil;

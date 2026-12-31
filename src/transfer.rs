@@ -14,7 +14,7 @@ use std::{
 const LIMIT: usize = 16 * 1024 * 1024;
 const WORDS: &str = "Rustype words 1";
 const PREFS: &str = "Rustype preferences 1";
-const FIELDS: [(&str, i32, i32); 15] = [
+const FIELDS: [(&str, i32, i32); 14] = [
     ("Theme", 0, 2),
     ("Accent", -1, 0xffffff),
     ("Scale", 80, 180),
@@ -28,10 +28,10 @@ const FIELDS: [(&str, i32, i32); 15] = [
     ("SuggestionDelayMs", 0, 1000),
     ("HoverMs", 0, 2000),
     ("TranslateOnPause", 0, 1),
-    ("Language", 0, 3),
-    ("Pack", 0, 65535),
+    ("Language", 0, 4),
 ];
-type Settings = [i32; FIELDS.len()];
+const SIZE: usize = FIELDS.len() + crate::packs::PACKS.len();
+type Settings = [i32; SIZE];
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn settings_out(values: &Settings) -> Result<String> {
@@ -42,6 +42,12 @@ fn settings_out(values: &Settings) -> Result<String> {
         }
         writeln!(output, "{key}\t{value}")?;
     }
+    for (pack, n) in crate::packs::PACKS.iter().zip(&values[FIELDS.len()..]) {
+        if !matches!(n, 0 | 1) {
+            return Err("bad language switch".into());
+        }
+        writeln!(output, "{}\t{n}", pack.key)?;
+    }
     Ok(output)
 }
 fn settings_in(text: &str) -> Result<Settings> {
@@ -49,7 +55,7 @@ fn settings_in(text: &str) -> Result<Settings> {
     if lines.next() != Some(PREFS) {
         return Err("wrong format".into());
     }
-    let mut values = [0; FIELDS.len()];
+    let mut values = [0; SIZE];
     for (i, (key, min, max)) in FIELDS.iter().enumerate() {
         let (k, value) = lines
             .next()
@@ -61,8 +67,16 @@ fn settings_in(text: &str) -> Result<Settings> {
         }
         values[i] = n;
     }
-    if lines.next().is_some() {
-        return Err("extra fields".into());
+    for line in lines {
+        let (key, raw) = line.split_once('\t').ok_or("missing language switch")?;
+        let id = key.strip_prefix("Pack.").ok_or("unknown field")?;
+        if id.len() != 2 || !id.bytes().all(|b| b.is_ascii_lowercase()) || !matches!(raw, "0" | "1")
+        {
+            return Err("unknown field".into());
+        }
+        if let Some(i) = crate::packs::PACKS.iter().position(|p| p.key == key) {
+            values[FIELDS.len() + i] = i32::from(raw == "1");
+        }
     }
     Ok(values)
 }
@@ -198,7 +212,7 @@ fn transfer(path: &Path, mode: u32, settings: &mut Settings) -> Result<()> {
     }
     let mut text = String::new();
     if mode % 2 == 1 {
-        let limit = if is_words { LIMIT } else { 2048 };
+        let limit = if is_words { LIMIT } else { 16384 };
         let f = File::open(path)?;
         if !f.metadata()?.is_file() || f.take((limit + 1) as u64).read_to_string(&mut text)? > limit
         {
@@ -231,7 +245,7 @@ pub unsafe extern "C" fn rt_transfer(
     values: *mut i32,
     count: usize,
 ) -> i32 {
-    if path.is_null() || values.is_null() || count != FIELDS.len() {
+    if path.is_null() || values.is_null() || count != SIZE {
         return 0;
     }
     std::panic::catch_unwind(|| {
@@ -277,7 +291,8 @@ mod tests {
     }
     #[test]
     fn only_portable_fields_are_accepted() {
-        let values = [2, -1, 110, 1, 0, 1, 1, 0, 1, 3, 0, 700, 1, 2, 0];
+        let mut values = [0; SIZE];
+        values[..14].copy_from_slice(&[2, -1, 110, 1, 0, 1, 1, 0, 1, 3, 0, 700, 1, 4]);
         let text = settings_out(&values).unwrap();
         assert_eq!(settings_in(&text).unwrap(), values);
         for bad in [

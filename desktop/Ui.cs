@@ -274,7 +274,7 @@ namespace Rustype {
                 bar.Children.Add(ButtonOf(label,name,()=>{
                     try {Lang.Choose(index);redraw();}
                     catch(Exception e){Prompt("Settings couldn’t be saved",Lang.Error(e));}
-                },active?Panel:Brushes.Transparent,9,5,active?Line:Brushes.Transparent));
+                },active?Panel:Brushes.Transparent,6,5,active?Line:Brushes.Transparent));
             }
             return Box(bar,Side,8,3,3);
         }

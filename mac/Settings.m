@@ -126,8 +126,9 @@ static NSString *KeyName(NSEvent *event) {
     ask.informativeText=Tr(@"Reset appearance and typing preferences? Your learned words and update settings will stay in place.");
     [ask addButtonWithTitle:Tr(@"Cancel")];[ask addButtonWithTitle:Tr(@"Reset")];
     if(ask.runModal!=NSAlertSecondButtonReturn)return;
+    for(NSString *key in Packs())[Prefs() removeObjectForKey:key];
     for(NSString *key in @[@"Theme",@"Accent",@"Scale",@"Spacing",@"Traditional",@"SwitchLabel",@"SwitchKey",@"IdleSeconds",
-        @"Pack",@"SwitchPopup",@"AutoEnglish",@"Completions",RTDelayKey,@"HoverMs",@"TranslateOnPause",@"Emoji"])
+        @"SwitchPopup",@"AutoEnglish",@"Completions",RTDelayKey,@"HoverMs",@"TranslateOnPause",@"Emoji"])
         [Prefs() removeObjectForKey:key];
     [self notify];[self draw];
 }
@@ -154,11 +155,12 @@ static NSString *KeyName(NSEvent *event) {
 - (CGFloat)rowHeight {return !_quick && _tab==0 ? 68 : _quick && _setupStep==0?68:58;}
 - (void)segments:(NSString *)title key:(NSString *)key values:(NSArray *)values y:(CGFloat)y {
     CGFloat height=self.rowHeight;
-    CGFloat width=0,sizes[4]={};
+    CGFloat width=0,sizes[5]={};
+    NSAssert(values.count<=5,@"Unexpected number of segments");
     NSInteger selected=[Prefs() integerForKey:key];
     if([key isEqual:@"Translations"])selected=!TranslationDelayMs()?0:TranslateOnPause()?2:1;
     for(NSUInteger i=0;i<values.count;i++) {
-        sizes[i]=MAX(53,ceil([Tr(values[i]) sizeWithAttributes:@{NSFontAttributeName:RTFace(13,YES)}].width)+21);
+        sizes[i]=MAX(53,ceil([Tr(values[i]) sizeWithAttributes:@{NSFontAttributeName:RTFace(13,YES)}].width)+(values.count==5?13:21));
         width+=sizes[i];
     }
     CGFloat x=NSWidth(_body.bounds)-22-width,top=y+(height-34)/2;
@@ -243,7 +245,7 @@ static NSString *KeyName(NSEvent *event) {
     }
 }
 - (void)appearancePage {
-    [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文"] y:79];
+    [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文",@"Türkçe"] y:79];
     [self sample:155];
     [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:285];
     [self colors:361];
@@ -251,18 +253,6 @@ static NSString *KeyName(NSEvent *event) {
     [self segments:@"Character spacing" key:@"Spacing" values:@[@"Compact",@"Regular",@"Wide"] y:513];
     RTLabel(_body,@"Changes apply to your next word.",NSMakeRect(0,605,350,24),12,NO,RTDetail());
     MakeButton(_body,self,@"Restore defaults",@selector(restoreDefaults:),NSMakeRect(407,596,139,33),RTLink);
-}
-- (void)selectPack:(NSMenuItem *)item {
-    [Prefs() setInteger:item.tag forKey:@"Pack"];[self notify];[self draw];
-}
-- (void)pickPack:(NSButton *)button {
-    NSMenu *menu=[NSMenu new];
-    for(NSNumber *key in [Packs().allKeys sortedArrayUsingSelector:@selector(compare:)]) {
-        NSMenuItem *item=[menu addItemWithTitle:Tr(Packs()[key]) action:@selector(selectPack:) keyEquivalent:@""];
-        item.target=self; item.tag=key.integerValue;
-        item.state=[PackName() isEqual:Packs()[key]]?NSControlStateValueOn:NSControlStateValueOff;
-    }
-    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,NSHeight(button.bounds)) inView:button];
 }
 - (void)typing:(CGFloat)y {
     CGFloat w=NSWidth(_body.bounds);
@@ -323,7 +313,7 @@ static NSString *KeyName(NSEvent *event) {
         _scroll.drawsBackground=NO;_scroll.scrollerStyle=NSScrollerStyleOverlay;
         _scroll.borderType=NSNoBorder;
         [_root addSubview:_scroll];
-        CGFloat height=_tab==1?(TranslationDelayMs()?806:742):656;
+        CGFloat height=_tab==1?(TranslationDelayMs()?742:678)+64*Packs().count:656;
         RTCanvas *doc=[[RTCanvas alloc]initWithFrame:NSMakeRect(0,0,592,height)];
         doc.fill=RTPaper();_scroll.documentView=doc;
         _body=RTBox(doc,NSMakeRect(30,0,546,height),RTPaper(),0,nil);
@@ -331,9 +321,12 @@ static NSString *KeyName(NSEvent *event) {
         if(_tab==0)[self appearancePage];
         else if(_tab==1) {
             [self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:79];
-            RTCard(_body,143,58,@"Second language",@"Suggestions and offline meanings.",325);
-            MakeButton(_body,self,[Tr(PackName()) stringByAppendingString:@"  ▾"],@selector(pickPack:),NSMakeRect(343,154,185,36),RTPlain);
-            [self typing:207];[self translations:655];
+            CGFloat y=143;
+            for(NSString *key in PackKeys()){
+                [self toggle:Packs()[key] key:key hint:@"Use alongside Chinese and English." y:y];
+                y+=64;
+            }
+            [self typing:y];[self translations:y+448];
         }else if(_tab==2)[self updates];
         else if(_tab==3)[self about];
         else [self backup];
@@ -395,7 +388,7 @@ static NSString *KeyName(NSEvent *event) {
     NSTextField *progress=RTLabel(_body,[NSString stringWithFormat:@"%ld / %ld",(long)_setupStep+1,(long)steps],NSMakeRect(433,39,53,20),13,YES,ActionInk());
     progress.alignment=NSTextAlignmentCenter;
     if(!_setupStep){
-        [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文"] y:95];
+        [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文",@"Türkçe"] y:95];
         [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:171];
         [self colors:247];
         [self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:323];
@@ -486,8 +479,8 @@ static NSString *KeyName(NSEvent *event) {
         [confirm addButtonWithTitle:Tr(@"Cancel")];[confirm addButtonWithTitle:Tr(@"Import")];
         if(confirm.runModal!=NSAlertSecondButtonReturn)return;
     }
-    NSArray *keys=@[@"Theme",@"Accent",@"Scale",@"Spacing",@"Traditional",@"AutoEnglish",@"Completions",@"Emoji",
-        @"SwitchPopup",@"IdleSeconds",RTDelayKey,@"HoverMs",@"TranslateOnPause",@"Language",@"Pack"];
+    NSArray *keys=[@[@"Theme",@"Accent",@"Scale",@"Spacing",@"Traditional",@"AutoEnglish",@"Completions",@"Emoji",
+        @"SwitchPopup",@"IdleSeconds",RTDelayKey,@"HoverMs",@"TranslateOnPause",@"Language"] arrayByAddingObjectsFromArray:PackKeys()];
     NSMutableData *values=[NSMutableData dataWithLength:keys.count*sizeof(int32_t)];
     int32_t *p=values.mutableBytes;
     for(NSUInteger i=0;i<keys.count;i++)if(i!=1)p[i]=(int32_t)[Prefs() integerForKey:keys[i]];
@@ -587,11 +580,11 @@ static NSString *KeyName(NSEvent *event) {
     NSString *folder=NSProcessInfo.processInfo.environment[@"RUSTYPE_PREVIEWS"];
     if(!folder.length)return YES;
     for(NSNumber *theme in @[@1,@2]) {
-        for(int page=0;page<9;page++){
-            NSInteger lang=(page==0 && theme.intValue==1)?2:(page==1 || page==5?3:1);
+        for(int page=0;page<11;page++){
+            NSInteger lang=page>=9?4:(page==0 && theme.intValue==1)?2:(page==1 || page==5?3:1);
             [Prefs() removeVolatileDomainForName:NSArgumentDomain];
-            [Prefs() setVolatileDomain:@{@"Theme":theme,@"Language":@(lang),@"SwitchPopup":@YES,@"Scale":@100,@"TranslateOnPause":@YES,@"HoverMs":@700} forName:NSArgumentDomain];
-            _quick=page>=4 && page<8;_tab=page==8?4:page%4;_setupStep=page%4;_selected=YES;
+            [Prefs() setVolatileDomain:@{@"Theme":theme,@"Language":@(lang),@"Pack.tr":@(page==9),@"SwitchPopup":@YES,@"Scale":@100,@"TranslateOnPause":@YES,@"HoverMs":@700} forName:NSArgumentDomain];
+            _quick=page>=4 && page<8;_tab=page==8?4:page==10?0:page%4;_setupStep=page%4;_selected=YES;
             _otherKeyboards=@{@"example":@"Pinyin – Simplified"};
             [self draw];[_window.contentView layoutSubtreeIfNeeded];
             NSBitmapImageRep *rep=[_root bitmapImageRepForCachingDisplayInRect:_root.bounds];
@@ -621,7 +614,7 @@ static NSString *KeyName(NSEvent *event) {
     // Test the real controls with process-local defaults. Do not write to
     // the builder's preferences or send a system-wide change notification.
     _tab=1;
-    for(NSNumber *language in @[@1,@2,@3]){
+    for(NSNumber *language in @[@1,@2,@3,@4]){
         for(NSNumber *ms in @[@0,@300,@650,@1000]){
             [Prefs() removeVolatileDomainForName:NSArgumentDomain];
             [Prefs() setVolatileDomain:@{RTDelayKey:ms,@"Language":language,@"IdleSeconds":@3} forName:NSArgumentDomain];
@@ -680,7 +673,7 @@ static NSString *KeyName(NSEvent *event) {
         }
     }
     [Prefs() removeVolatileDomainForName:NSArgumentDomain];
-    puts("English suggestion delay controls passed in all three languages, including immediate and maximum.");
+    puts("English suggestion delay controls passed in all four languages, including immediate and maximum.");
     _tab=2;_busy=YES;_expected=[NSData data];_length=100;[self draw];
     return _progress && !_progress.indeterminate;
 }

@@ -114,7 +114,7 @@ static class Preview {
         ScrollCheck(args[0]);
         var take=typeof(Ui).GetMethod("Snapshot",Private);
         var release=Release.Verify("https://example.org/",File.ReadAllBytes("dist/Rustype.update"));
-        foreach(int lang in new[]{1,2,3}){
+        foreach(int lang in new[]{1,2,3,4}){
             Lang.Mode=lang;
             CheckHandoff(lang,args[0]);
             var instance=(Window)Activator.CreateInstance(typeof(Installer),true);
@@ -148,6 +148,9 @@ static class Preview {
             }
             w.Close();
             var about=new Settings(prefs,null);
+            Set(about,"page",1);
+            Call(about,"Draw");
+            take.Invoke(about,new object[]{Path.Combine(args[0],"typing-"+lang+".png"),780,656});
             Set(about,"page",3);
             Call(about,"Draw");
             take.Invoke(about,new object[]{Path.Combine(args[0],"about-"+lang+".png"),780,656});

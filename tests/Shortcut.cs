@@ -43,6 +43,22 @@ static class ShortcutTest {
                FiveShift.UpdatedFlags(original,false)!=(original|4u))
                 throw new Exception("Unexpected Sticky Keys change");
         }
+        string root=System.IO.Path.GetFullPath("artifacts/transfer-"+Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        Environment.SetEnvironmentVariable("LOCALAPPDATA",root);
+        string library=System.IO.Path.GetFullPath("dist/RustypeEngine-x64.dll");
+        string words=root+"/词库.rtwords",settingsPath=root+"/Ayarlar.rtprefs";
+        int[] values={2,0x123456,110,1,0,1,1,0,1,3,0,700,1,4};
+        Array.Resize(ref values,14+Lang.PackKeys.Count); values[14]=1;
+        string sample="Rustype words 1\nnihao\t你好\t36\t3\t2\t1\n";
+        System.IO.File.WriteAllText(words,sample);
+        if(!Transfer.Invoke(library,words,1,values) || !Transfer.Invoke(library,words,1,values) ||
+           !Transfer.Invoke(library,words,0,values) || System.IO.File.ReadAllText(words)!=sample ||
+           !Transfer.Invoke(library,settingsPath,2,values))throw new Exception("Native backup failed");
+        values[2]=0;
+        if(!Transfer.Invoke(library,settingsPath,3,values) || values[2]!=110 || values[14]!=1)
+            throw new Exception("Native restore failed");
+        Console.WriteLine("Native word merge, reimport, Unicode path and preferences passed.");
         bool? shortcut=FiveShift.Disabled();
         var hkcu=new IntPtr(unchecked((int)0x80000001));
         string path=@"Software\Rustype-Test-"+Guid.NewGuid().ToString("N");
@@ -51,7 +67,7 @@ static class ShortcutTest {
                 if(RegOverridePredefKey(hkcu,scratch.Handle.DangerousGetHandle())!=0)
                     throw new Exception("Unable to isolate test preferences");
                 try {
-                    foreach(int language in new[]{1,2,3}) {
+                    foreach(int language in new[]{1,2,3,4}) {
                         Lang.Mode=language;
                         var first=new Preferences(true){FirstRun=true};
                         if(!first.Automatic)throw new Exception("Automatic updates should default on");
@@ -84,6 +100,14 @@ static class ShortcutTest {
                         settings.Close();
                         var w=new Settings(new Preferences(true),null);
                         var source=HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle());
+                        Click(w,"Typing");
+                        Click(w,"Türkçe "+Lang.T("Off"));
+                        if(new Preferences(false).Packs[Lang.PackKeys.IndexOf("Pack.tr")]!=1 || Find(w,Lang.T("Word suggestions")+" "+Lang.T("On"))==null)
+                            throw new Exception("Turkish was not selected");
+                        Click(w,"Türkçe "+Lang.T("On"));
+                        if(Array.IndexOf(new Preferences(false).Packs,1)>=0)throw new Exception("English was not restored");
+                        Click(w,"Backup");
+                        if(Find(w,"Import")==null || Find(w,"Export")==null)throw new Exception("Backup controls missing");
                         Click(w,"Typing");
                         const string mode = "Show extra 中 / 英 button";
                         Click(w,Lang.T(mode)+" "+Lang.T("Off"));
@@ -136,7 +160,7 @@ static class ShortcutTest {
                         w.Close();
                         if(FiveShift.Disabled()!=shortcut)throw new Exception("Reset modified a Windows setting");
                     }
-                    Console.WriteLine("All three languages passed navigation, English suggestion delay, key capture, save, cancel and reset.");
+                    Console.WriteLine("All four languages passed navigation, English suggestion delay, key capture, save, cancel and reset.");
                 } finally {
                     if(RegOverridePredefKey(hkcu,IntPtr.Zero)!=0) throw new Exception("Cannot restore registry");
                 }

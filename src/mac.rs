@@ -39,7 +39,7 @@ impl Session {
             return Some(Choose((k - 0xe001) as usize));
         }
         let c = char::from_u32(k)?;
-        let foreign = self.engine.pack.is_some_and(|p| p.accepts(c));
+        let foreign = self.engine.packs.iter().any(|p| p.accepts(c));
         if let Some(w) = &self.engine.english {
             return match c {
                 ' ' => Some(Accept),
@@ -148,8 +148,11 @@ pub extern "C" fn rt_reset(s: &mut Session) {
     s.strings.clear();
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn rt_pack(s: &mut Session, id: u32) {
-    s.engine.pack = crate::packs::find(id);
+pub extern "C" fn rt_packs(s: &mut Session, enabled: extern "C" fn(*const c_char) -> bool) {
+    s.engine.packs = crate::packs::Active::read(|key| {
+        let name = CString::new(key).unwrap();
+        enabled(name.as_ptr())
+    });
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn rt_config(
@@ -283,7 +286,7 @@ mod tests {
     #[test]
     fn switchable_turkish_pack() {
         let mut s = Session::default();
-        rt_pack(&mut s, u16::from_be_bytes(*b"tr") as u32);
+        s.engine.packs = crate::packs::Active::read(|key| key == "Pack.tr");
         rt_config(&mut s, true, true, true, false);
         assert_eq!(send(&mut s, "nihao"), "");
         assert!(s.engine.translation(0).unwrap().contains("merhaba"));
@@ -291,10 +294,14 @@ mod tests {
         assert_eq!(send(&mut s, "merhaba "), "merhaba ");
         rt_config(&mut s, true, true, true, true);
         assert_eq!(send(&mut s, "tesekkurler\t"), "teşekkürler");
+        assert_eq!(send(&mut s, "numbar\t"), "number");
+        assert_eq!(send(&mut s, "icon"), "icon");
+        assert!(!s.engine.english.as_ref().unwrap().visible());
+        rt_reset(&mut s);
         assert_eq!(send(&mut s, "Dünya"), "Dünya");
         assert!(s.engine.translation(0).unwrap().contains("世界"));
         rt_reset(&mut s);
-        rt_pack(&mut s, 0);
+        s.engine.packs = Default::default();
         rt_config(&mut s, true, true, true, false);
         assert_eq!(send(&mut s, "nihao"), "");
         assert!(!s.engine.translation(0).unwrap().contains("merhaba"));

@@ -13,12 +13,17 @@ extern bool rt_key(Session *,uint32_t,const char **,const char **);
 extern void rt_finish(Session *,bool);
 extern void rt_view(Session *,Page *);
 
-extern void rt_pack(Session *,uint32_t);
-
-// Extend configuration without changing the live V1 server ABI.
+extern void rt_packs(Session *,bool (*)(const char *));
+static bool enabled(const char *name) {
+    CFStringRef key=CFStringCreateWithCString(NULL,name,kCFStringEncodingUTF8);
+    if(!key)return false;
+    bool on=CFPreferencesGetAppIntegerValue(key,CFSTR("io.github.poopsterbate.Rustype"),NULL)==1;
+    CFRelease(key);
+    return on;
+}
+// Called when a session is configured, outside the per-keystroke path.
 static void configure(Session *s,bool automatic,bool words,bool emoji,bool manual) {
-    CFIndex pack=CFPreferencesGetAppIntegerValue(CFSTR("Pack"),CFSTR("io.github.poopsterbate.Rustype"),NULL);
-    rt_pack(s,(uint32_t)pack);
+    rt_packs(s,enabled);
     rt_config(s,automatic,words,emoji,manual);
 }
 

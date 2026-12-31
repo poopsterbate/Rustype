@@ -672,7 +672,7 @@ impl Session {
                 engine.pinyin_only = !self.manual_english.get() && !prefs.auto_english;
                 engine.manual_english = self.manual_english.get();
                 engine.traditional = prefs.traditional;
-                engine.pack = crate::packs::find(prefs.pack);
+                engine.packs = prefs.packs;
                 engine.hide_completions = !prefs.completions;
                 engine.hide_emoji = !prefs.emoji;
                 engine.translate_words = prefs.pause_ms() > 0;

@@ -40,7 +40,7 @@ pub struct Engine {
     unresolved: Option<View>,
     pub(crate) pinyin_only: bool,
     pub(crate) manual_english: bool,
-    pub(crate) pack: Option<&'static crate::packs::Pack>,
+    pub(crate) packs: crate::packs::Active,
     pub traditional: bool,
     pub(crate) hide_completions: bool,
     pub(crate) hide_emoji: bool,
@@ -452,7 +452,6 @@ impl Engine {
             && !self.hide_completions
             && start == 0
             && self.required == 0
-            && self.pack.is_none()
             && (3..=6).contains(&self.code.len())
             && self.choices.len() >= 3
             && !dictionary::possible(&self.code, 1 << self.code.len())
@@ -517,7 +516,7 @@ impl Engine {
             && w.prefix.len() >= 2
             && w.prefix
                 .chars()
-                .all(|c| c.is_ascii_alphabetic() || self.pack.is_some_and(|p| p.accepts(c))))
+                .all(|c| c.is_ascii_alphabetic() || self.packs.iter().any(|p| p.accepts(c))))
         .then_some(w.prefix.as_str())
     }
     // Look up a meaning only after a pause or hover.
@@ -540,27 +539,34 @@ impl Engine {
         } else {
             &choice?.text
         };
-        if let Some(pack) = self.pack
-            && let Some(results) = pack.translations(word, |s| self.output(s))
-        {
-            return Some(results);
-        }
         let mut results = Vec::new();
+        for pack in self.packs.iter() {
+            if let Some(extra) = pack.translations(word, |s| self.output(s)) {
+                for line in extra {
+                    if !results.contains(&line) {
+                        results.push(line);
+                    }
+                }
+            }
+        }
         if word.is_ascii() {
             self.resources
                 .visit(&word.to_ascii_lowercase(), "", |reading, zh| {
-                    results.push(format!("{}   ·   {reading}", self.output(zh.to_owned())));
+                    let value = format!("{}   ·   {reading}", self.output(zh.to_owned()));
+                    if !results.contains(&value) {
+                        results.push(value);
+                    }
                     true
-                })?;
-        } else {
-            let key = self.spelling(choice?)?;
+                });
+        } else if let Some(key) = choice.and_then(|c| self.spelling(c)) {
             self.resources.visit(word, key, |reading, meaning| {
                 if meaning != "-" {
                     results.push(format!("{reading}   ·   {}", meaning.replace("; ", " / ")));
                 }
                 true
-            })?;
+            });
         }
+        results.truncate(5);
         (!results.is_empty()).then_some(results)
     }
 
@@ -647,17 +653,63 @@ impl Engine {
 
     // No mutation for a final choice until the target confirms insertion.
     fn known_word(&self) -> bool {
-        self.pack.map_or_else(
-            || crate::english::known(&self.code),
-            |p| p.known(&self.code),
-        )
+        crate::english::known(&self.code) || self.packs.iter().any(|p| p.known(&self.code))
     }
     fn suggest_word(&self, text: &str, completions: bool, emoji: bool) -> Word {
-        if let Some(p) = self.pack {
-            p.suggest(text, completions, emoji)
-        } else {
-            Word::suggest(text, completions, emoji)
+        let mut base = Word::suggest(text, completions, emoji);
+        if base.symbol.is_some()
+            || text.len() > 80
+            || text.is_empty()
+            || !text.chars().all(char::is_alphabetic)
+        {
+            return base;
         }
+        // A complete English word must not cause a new popup in a second language.
+        if text.is_ascii()
+            && completions
+            && base.items.is_empty()
+            && text.len() >= 2
+            && self.packs.iter().next().is_some()
+            && crate::english::listed(&text.to_ascii_lowercase())
+        {
+            return base;
+        }
+        for p in self.packs.iter() {
+            if !text.chars().all(|c| p.accepts(c)) {
+                continue;
+            }
+            let extra = p.suggest(text, completions, false);
+            if p.exact(text) {
+                return extra;
+            }
+            if !base.tracking() {
+                base.prefix = text.to_owned()
+            }
+            if extra.items.is_empty() {
+                continue;
+            }
+            let mut merged = Vec::new();
+            let mut other = extra.items.into_iter();
+            let mut english = base.items.into_iter();
+            let preferred = english
+                .as_slice()
+                .first()
+                .is_some_and(|s| s.starts_with(text));
+            if preferred {
+                merged.extend(english.next());
+            }
+            merged.extend(other.next());
+            for candidate in english.chain(other) {
+                if merged.len() == 3 {
+                    break;
+                }
+                if !merged.contains(&candidate) {
+                    merged.push(candidate)
+                }
+            }
+            base.items = merged;
+        }
+        base
     }
     pub fn handle(&mut self, action: Action) -> Option<Commit> {
         use Action::*;
@@ -862,10 +914,9 @@ impl Engine {
             if self.pinyin_only
                 || self.hide_completions
                 || (!self.code.contains(['a', 'e', 'i', 'o', 'u'])
-                    && (self.pack.is_some()
-                        || crate::english::common(&self.code, &self.original)
-                            .next()
-                            .is_none()))
+                    && crate::english::common(&self.code, &self.original)
+                        .next()
+                        .is_none())
             {
                 for word in dictionary::abbreviated(&self.resources, key) {
                     if !self.choices.iter().any(|c| c.text == word.text) {

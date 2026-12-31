@@ -421,26 +421,14 @@ namespace Rustype {
             var key=System.Windows.Input.KeyInterop.KeyFromVirtualKey(code);
             return new System.Windows.Input.KeyConverter().ConvertToInvariantString(key) ?? key.ToString();
         }
-        bool HasPack { get {return Lang.PackIds.IndexOf(prefs.Pack)>0;} }
-        FrameworkElement PackPicker() {
-            int current=Math.Max(0,Lang.PackIds.IndexOf(prefs.Pack));
-            if(Lang.PackIds.Count<=3)
-                return Choices("Second language",Lang.PackNames.ToArray(),current,i=>prefs.Pack=Lang.PackIds[i]);
-            var picker=Command(Lang.PackNames[current]+"  ▾",()=>{},false);
-            picker.Click+=(s,e)=>{
-                var menu=new ContextMenu{PlacementTarget=picker};
-                for(int i=0;i<Lang.PackNames.Count;i++){
-                    int index=i;
-                    var item=new MenuItem{Header=T(Lang.PackNames[i]),IsChecked=current==i};
-                    item.Click+=(sender,args)=>{prefs.Pack=Lang.PackIds[index];Save();};
-                    menu.Items.Add(item);
-                }
-                menu.IsOpen=true;
-            };
-            return picker;
-        }
+        bool HasPack { get {return Array.IndexOf(prefs.Packs,1)>=0;} }
         void Typing(Panel body) {
-            if(!quick)body.Children.Add(Row("Second language","Suggestions and offline meanings.",PackPicker()));
+            if(!quick)for(int i=0;i<prefs.Packs.Length;i++) {
+                int index=i;
+                var name=Lang.PackNames[i];
+                var toggle=Switch(name,prefs.Packs[i]==1,()=>{prefs.Packs[index]=1-prefs.Packs[index];Save();});
+                body.Children.Add(Row(name,"Use alongside Chinese and English.",toggle));
+            }
             if(!quick)body.Children.Add(Row("Chinese output","Full Pinyin",ScriptPicker()));
             var keyButton=Command(picking?"Press a key…":KeyName(prefs.SwitchKey),()=>SetPicking(true),picking);
             keyButton.ToolTip=T("Change key");
@@ -568,7 +556,9 @@ namespace Rustype {
         async void RunTransfer(string path,int operation) {
             var p=prefs;
             int[] values={p.Theme,p.Accent,p.Scale,p.Spacing,p.Traditional?1:0,p.English?1:0,p.Completions?1:0,p.Emoji?1:0,
-                p.SwitchPopup?1:0,p.Idle,p.SuggestionDelayMs,p.HoverMs,p.TranslateOnPause?1:0,Lang.Mode,p.Pack};
+                p.SwitchPopup?1:0,p.Idle,p.SuggestionDelayMs,p.HoverMs,p.TranslateOnPause?1:0,Lang.Mode};
+            Array.Resize(ref values,14+p.Packs.Length);
+            p.Packs.CopyTo(values,14);
             IsEnabled=false;
             try {
                 bool ok=await Task.Run(()=>Transfer.Run(path,operation,values));
@@ -577,8 +567,9 @@ namespace Rustype {
                     var next=new Preferences(false) {
                         Theme=values[0],Accent=values[1],Scale=values[2],Spacing=values[3],Traditional=values[4]!=0,
                         English=values[5]!=0,Completions=values[6]!=0,Emoji=values[7]!=0,SwitchPopup=values[8]!=0,
-                        Idle=values[9],SuggestionDelayMs=values[10],HoverMs=values[11],TranslateOnPause=values[12]!=0,Pack=values[14]
+                        Idle=values[9],SuggestionDelayMs=values[10],HoverMs=values[11],TranslateOnPause=values[12]!=0
                     };
+                    Array.Copy(values,14,next.Packs,0,next.Packs.Length);
                     next.Save(); Lang.Choose(values[13]); prefs=next; Draw();
                 }
                 Prompt("Backup",operation%2==1?"Import complete.":"Export complete.");
@@ -739,7 +730,7 @@ namespace Rustype {
         [STAThread] static int Main(string[] args) {
             try {
                 if (args.Length==2 && args[0]=="--preview") {
-                    if(Lang.Resolve("zh-HK")!=3 || Lang.Resolve("zh-TW")!=3 || Lang.Resolve("zh-Hans-SG")!=2 || Lang.Resolve("zh-Hant")!=3 || Lang.Resolve("de-DE")!=1) return 2;
+                    if(Lang.Resolve("zh-HK")!=3 || Lang.Resolve("zh-TW")!=3 || Lang.Resolve("zh-Hans-SG")!=2 || Lang.Resolve("zh-Hant")!=3 || Lang.Resolve("de-DE")!=1 || Lang.Resolve("tr-TR")!=4) return 2;
                     Lang.Mode=1;
                     var ui=new Settings(new Preferences(true),null);
                     for(int i=0;i<4;i++) {

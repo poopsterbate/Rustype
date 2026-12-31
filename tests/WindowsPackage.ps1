@@ -13,7 +13,7 @@ try {
     $keys=@{}
     foreach($line in $lines) {
         $row=$line.Split([char]9)
-        if($row.Length -ne 3 -or $row -contains '' -or $keys.ContainsKey($row[0])){throw "Invalid translation $line"}
+        if($row.Length -ne 4 -or $row -contains '' -or $keys.ContainsKey($row[0])){throw "Invalid translation $line"}
         $keys[$row[0]]=$true
     }
     Add-Type -TypeDefinition @'

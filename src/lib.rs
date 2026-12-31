@@ -6,17 +6,17 @@ mod emoji;
 pub mod engine;
 mod english;
 mod history;
-mod packs;
-mod transfer;
 #[cfg(any(target_os = "macos", test))]
 mod mac;
 #[cfg(windows)]
 mod mode_button;
+mod packs;
 #[cfg(windows)]
 mod popup;
 mod resources;
 #[cfg(windows)]
 mod settings;
 mod spelling;
+mod transfer;
 #[cfg(windows)]
 mod tsf;

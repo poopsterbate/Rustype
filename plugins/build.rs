@@ -10,8 +10,14 @@ pub fn compile(out: &Path) {
     println!("cargo:rerun-if-changed=plugins");
     let mut generated = String::from("&[\n");
     let mut seen = HashSet::new();
+    let mut previous = String::new();
     for lang in fs::read_to_string("plugins/languages.tsv").unwrap().lines() {
         let (id, name) = lang.split_once('\t').unwrap();
+        assert!(
+            id > previous.as_str(),
+            "Keep the language registry sorted by code"
+        );
+        previous = id.to_owned();
         assert!(
             id.len() == 2
                 && id != "en"
@@ -103,7 +109,7 @@ pub fn compile(out: &Path) {
         }
         offsets.push(words.len());
         let code = u16::from_be_bytes(id.as_bytes().try_into().unwrap());
-        writeln!(generated,"Pack{{id:{code},name:{name:?},letters:&{letters:?},words:{words:?},offsets:&{offsets:?},glossary:{glossary:?}}},").unwrap();
+        writeln!(generated,"Pack{{key:\"Pack.{id}\",id:{code},name:{name:?},letters:&{letters:?},words:{words:?},offsets:&{offsets:?},glossary:{glossary:?}}},").unwrap();
     }
     generated.push(']');
     fs::write(out.join("packs.rs"), generated).unwrap();

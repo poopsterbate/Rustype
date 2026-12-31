@@ -1060,8 +1060,21 @@ impl Popup {
         }
         self.cancel_notice();
         let mut view = mode_view(english);
-        if english && let Some(pack) = crate::packs::find(self.preferences().pack) {
-            view.reading = pack.name.to_owned();
+        if english {
+            let extra = self
+                .preferences()
+                .packs
+                .iter()
+                .map(|p| p.name)
+                .take(2)
+                .collect::<Vec<_>>();
+            if let Some(name) = extra.first() {
+                view.reading = if extra.len() == 1 {
+                    format!("English + {name}")
+                } else {
+                    "ABC".into()
+                };
+            }
         }
         self.present_view(view, anchor, 0, Placement::Language, None);
         unsafe {

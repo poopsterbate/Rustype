@@ -41,7 +41,7 @@ assert set(dist.find("options").get("hostArchitectures").split(",")) == {"arm64"
 info = ET.fromstring(files["RustypeCore.pkg/PackageInfo"])
 assert info.get("install-location") == "/" and info.get("version") == version
 assert info.get("identifier") == "io.github.poopsterbate.Rustype.pkg"
-for lang in ("en","zh-Hans","zh-Hant"):
+for lang in ("en","zh-Hans","zh-Hant","tr"):
     for page in ("Welcome","Finish"):
         assert files[f"Resources/{lang}.lproj/{page}.html"].decode("utf-8")
 

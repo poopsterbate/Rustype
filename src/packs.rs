@@ -2,6 +2,8 @@
 use crate::english::{Word, one_edit};
 
 pub(crate) struct Pack {
+    pub key: &'static str,
+    #[cfg_attr(not(test), allow(dead_code))]
     id: u16,
     #[cfg_attr(not(windows), allow(dead_code))]
     pub name: &'static str,
@@ -10,7 +12,26 @@ pub(crate) struct Pack {
     words: &'static str,
     glossary: &'static str,
 }
-static PACKS: &[Pack] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
+pub(crate) const PACKS: &[Pack] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Active([bool; PACKS.len()]);
+impl Default for Active {
+    fn default() -> Self {
+        Self([false; PACKS.len()])
+    }
+}
+impl Active {
+    pub fn read(enabled: impl Fn(&str) -> bool) -> Self {
+        Self(std::array::from_fn(|i| enabled(PACKS[i].key)))
+    }
+    pub fn iter(&self) -> impl Iterator<Item = &'static Pack> + '_ {
+        PACKS
+            .iter()
+            .zip(self.0)
+            .filter_map(|(pack, on)| on.then_some(pack))
+    }
+}
+#[cfg(test)]
 pub(crate) fn find(id: u32) -> Option<&'static Pack> {
     PACKS.iter().find(|p| u32::from(p.id) == id)
 }
@@ -48,6 +69,16 @@ impl Pack {
             ""
         };
         data.lines().filter_map(|s| s.split_once('\t'))
+    }
+    pub fn exact(&self, text: &str) -> bool {
+        let key = self.fold(text);
+        self.bucket(&key).any(|(k, word)| {
+            k == key
+                && word
+                    .chars()
+                    .map(|c| self.lower(c))
+                    .eq(text.chars().map(|c| self.lower(c)))
+        })
     }
     pub fn known(&self, key: &str) -> bool {
         key.len() >= 4 && self.bucket(key).any(|(k, _)| k == key)

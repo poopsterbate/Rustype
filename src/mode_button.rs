@@ -265,8 +265,10 @@ impl ITfLangBarItem_Impl for Button_Impl {
     fn GetTooltipString(&self) -> Result<BSTR> {
         let i = locale();
         let mode = if self.state.english.get() {
-            if let Some(pack) = crate::packs::find(preference(w!("Pack"), 0)) {
-                return Ok(BSTR::from(format!("Rustype · {}", pack.name).as_str()));
+            if let Some(pack) = crate::settings::Preferences::load().packs.iter().next() {
+                return Ok(BSTR::from(
+                    format!("Rustype · English + {}", pack.name).as_str(),
+                ));
             }
             ["English", "英文", "英文"]
         } else {
@@ -328,7 +330,12 @@ impl ITfLangBarItemButton_Impl for Button_Impl {
     }
     fn GetText(&self) -> Result<BSTR> {
         Ok(BSTR::from(if self.state.english.get() {
-            if crate::packs::find(preference(w!("Pack"), 0)).is_some() {
+            if crate::settings::Preferences::load()
+                .packs
+                .iter()
+                .next()
+                .is_some()
+            {
                 "A"
             } else {
                 "英"
@@ -409,7 +416,12 @@ fn pixels(english: bool, color: u32, size: usize) -> Vec<u32> {
                 dc,
                 if !english {
                     w!("中")
-                } else if crate::packs::find(preference(w!("Pack"), 0)).is_some() {
+                } else if crate::settings::Preferences::load()
+                    .packs
+                    .iter()
+                    .next()
+                    .is_some()
+                {
                     w!("A")
                 } else {
                     w!("英")
