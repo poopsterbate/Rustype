@@ -21,11 +21,11 @@ Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings with
 
 **Mac 提示「未打开」？** 点 **完成** 保留安装包，按 [Mac 安装说明](#macos-安装) 操作。
 
-### 17.8 µs per key · 3.2 MiB private memory · 23 MB Windows installer
+### 10.1 µs per key · 3.1 MiB private memory · 23 MB Windows installer
 
-**Rustype 1.4.2 preview** returned candidates in **0.6 µs** per key on repeated inputs, 40% less time than the previous leader in our Windows test. It placed all 40 examples first. On 735 longer passages it led the four tested offline engines in median speed, private memory and first-choice accuracy. [Measurements and test code](#benchmarks--性能实测)
+**Rustype 1.4.2** led the four offline engines in our Windows passage test for median speed, private memory and first-choice accuracy. The next fastest engine took **about 57× as long** per key on that test. On repeated inputs, Rustype took **0.4 µs** per key and got **40/40** first choices right. [Measurements and test code](#benchmarks--性能实测)
 
-**Rustype 1.4.2 测试版**在 Windows 重复输入测试中，每键中位耗时 **0.6 微秒**，比原先最快的引擎缩短 40%，40 个例子全部首选命中。另测 735 段较长文本，Rustype 在四款离线引擎中响应最快、私有内存占用最低、首选命中率最高。[查看数据与复测方法](#benchmarks--性能实测)
+在 Windows 的 735 段全拼测试中，**Rustype 1.4.2** 在四款离线引擎中响应最快、私有内存占用最低、首选命中率最高。第二快的引擎每键中位耗时约为 Rustype 的 **57 倍**。重复输入时，Rustype 每键中位耗时 **0.4 微秒**，**40 个例子全部首选命中**。[查看数据与复测方法](#benchmarks--性能实测)
 
 ![Rustype suggesting 你好 for nihao](docs/nihao.png)
 
@@ -528,13 +528,13 @@ We reran Rustype and C, the previous leader, on the same PC. Each run scored the
 
 | Engine / 引擎 | Median / 中位耗时 | P95 | First / 首选 | Top 5 / 前五 |
 | --- | ---: | ---: | ---: | ---: |
-| **Rustype 1.4.2** | **0.6 µs** | **0.7 µs** | **40/40** | **40/40** |
+| **Rustype 1.4.2** | **0.4 µs** | **0.6 µs** | **40/40** | **40/40** |
 | C | 1.0 µs | 1.2 µs | 26/40 | 30/40 |
-| Rustype 1.4.1 | 27.7 µs | 69.4 µs | 40/40 | 40/40 |
+| Rustype 1.4.1 | 27.4 µs | 69.4 µs | 40/40 | 40/40 |
 
-The repeat test favors caching and excludes learning writes. A separate test accepted and learned every word. Median lookup time fell from **23.0 to 19.6 µs** per key. Saving a choice took **14.1 µs**, up from 13.6 µs.
+The repeat test favors caching and excludes learning writes. A separate test accepted and learned every word. Median lookup time fell from **22.7 to 15.3 µs** per key. Saving a choice took **14.2 µs**, up from 13.6 µs.
 
-重复测试受缓存影响，不写入个人词库。另测每次选词都上屏并学习的场景，每键中位耗时从 **23.0 微秒降至 19.6 微秒**，保存选词的耗时从 13.6 微秒增至 **14.1 微秒**。
+重复测试受缓存影响，不写入个人词库。另测每次选词都上屏并学习的场景，每键中位耗时从 **22.7 微秒降至 15.3 微秒**，保存选词的耗时从 13.6 微秒增至 **14.2 微秒**。
 
 **735 passages / 735 段全拼**
 
@@ -542,14 +542,15 @@ Each engine processed 16,717 keystrokes per run. A match requires the entire pas
 
 | Engine / 引擎 | Median / 中位耗时 | P95 | First / 首选 | Top 5 / 前五 | Private / 私有内存 | Resident / 驻留内存 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Rustype 1.4.2** | **17.8 µs** | **66.0 µs** | **68.0%** | **81.1%** | **3.2 MiB** | **25.7 MiB** |
+| **Rustype 1.4.2** | **10.1 µs** | **62.7 µs** | **68.6%** | **85.3%** | **3.1 MiB** | **26.2 MiB** |
+| Rustype 1.4.1 | 39.8 µs | 93.9 µs | 68.0% | 81.1% | 3.2 MiB | 25.7 MiB |
 | A | 982.9 µs | 2637.7 µs | 56.9% | 66.7% | 27.0 MiB | 179.9 MiB |
 | B | 594.9 µs | 1892.9 µs | 66.3% | 66.7% | 36.5 MiB | 195.6 MiB |
 | C | 580.5 µs | 3556.0 µs | 41.8% | 51.7% | 10.6 MiB | 26.8 MiB |
 
-Rustype returned the exact passage first **500/735** times. The closest competitor scored **487**. On 5,938 additional passages, Rustype led **64.5% to 62.0%**. Its first five suggestions stayed identical to 1.4.1 across both sets.
+Rustype returned the exact passage first **504/735** times. The closest competitor scored **487**. Compared with 1.4.1, the wider search found four more correct first choices and 31 more matches in the first five. On 5,938 additional passages, Rustype led **64.9% to 62.0%**.
 
-Rustype 整段首选命中 **500/735**，第二名为 **487**。另测 5,938 段文本，首选命中率为 **64.5%**，第二名为 **62.0%**。两组测试中每段的前五个候选及排序均与 1.4.1 一致。
+Rustype 整段首选命中 **504/735**，第二名为 **487**。与 1.4.1 相比，新版搜索更多组词方案，首选多命中 4 段，前五多命中 31 段。另测 5,938 段文本，首选命中率为 **64.9%**，第二名为 **62.0%**。
 
 Windows engine times exclude drawing, background reranking and Mac performance. We used five alternating trials for both Rustype versions and the repeat comparison with C. The A, B and C passage figures come from the original three trials. Private and resident memory overlap. / 数据仅反映 Windows 离线引擎，不含界面绘制、后台重排及 Mac 性能。两个 Rustype 版本的对比和与 C 的重复输入复测均取五轮交替运行的中位数。A、B、C 的长文数据沿用原始三轮测试。私有内存与驻留内存有重叠，不可相加。
 

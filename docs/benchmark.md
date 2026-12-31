@@ -18,12 +18,14 @@ The [UD Chinese GSDSimp test split](https://github.com/UniversalDependencies/UD_
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Rustype 1.4.0 | 421 | 524 | 64.2 | 134.2 | 3.65 | 37.91 |
 | Rustype 1.4.1 (vs 1.4.0) | 500 | 596 | 40.2 | 93.8 | 3.17 | 25.60 |
-| Rustype 1.4.1 (vs 1.4.2) | 500 | 596 | 40.0 | 93.9 | 3.16 | 26.20 |
-| Rustype 1.4.2 | 500 | 596 | 17.8 | 66.0 | 3.17 | 25.68 |
+| Rustype 1.4.1 (vs 1.4.2) | 500 | 596 | 39.8 | 93.9 | 3.16 | 25.73 |
+| Rustype 1.4.2 | 504 | 627 | 10.1 | 62.7 | 3.07 | 26.16 |
 
-The first five candidates in 1.4.2 matched 1.4.1 in order for all 735 passages and all 5,938 additional passages. Median private usage increased by 8 KiB. One of the five 1.4.2 runs reached 4.07 MiB private, the other four stayed below 3.18 MiB. The Windows installer grew by 17.5 KiB, from 22,644,224 to 22,662,144 bytes. The first-page cache can allocate 36 KiB of data and 8 KiB of index entries per active engine. SQLite uses a smaller per-connection allocation pool.
+On these 735 passages, 1.4.2 found four additional first choices and 31 additional matches within five. It retained every previous hit at each cutoff. The closest other engine scored 487 first choices. That puts Rustype at 68.6% versus 66.3% on this set.
 
-First-choice accuracy on this set rose by 79 passages. Version 1.4.1 fixed 104 earlier misses and lost 25 formerly correct results. Compared with B it got 60 passages right that B missed, while B got 47 right that Rustype missed. The lead is specific to this dataset.
+We tried keeping 5, 6, 8, 10, 12 and 16 partial sentences at each step on 771 development passages. Keeping 16 gave the most first choices (530, up from 522 at width 6) and 653 matches within five, up from 632. Version 1.4.2 shares repeated scoring work, skips paths that cannot reach the cutoff and offers up to five distinct full sentences. It also indexes Pinyin syllables and defers assembling text for offscreen candidates.
+
+Median private memory fell by 92 KiB, while the median working set grew by 0.43 MiB. Each active engine can allocate 32 KiB for cached candidate data and 9 KiB for the index. SQLite uses a smaller allocation pool per connection. The Windows installer grew by 27.5 KiB, from 22,644,224 to 22,672,384 bytes.
 
 ### Additional accuracy check
 
@@ -31,11 +33,14 @@ We also ran 5,938 passages (135,946 keys) from the [same revision’s train spli
 
 | Engine | First | Within five |
 | --- | ---: | ---: |
-| Rustype 1.4.2 and 1.4.1 | 3,828 | 4,758 |
+| Rustype 1.4.2 | 3,856 | 4,938 |
+| Rustype 1.4.1 | 3,828 | 4,758 |
 | Rustype 1.4.0 | 3,284 | 4,096 |
 | A | 3,265 | 3,880 |
 | B | 3,680 | 3,707 |
 | C | 2,415 | 2,901 |
+
+On the additional set, 1.4.2 fixed 42 first-choice misses and lost 14 previous hits, a net gain of 28. Within five, it gained 190 matches and lost 10. The percentages for 1.4.2 were 64.9% first and 83.2% within five.
 
 ### Repeated typing
 
@@ -43,27 +48,29 @@ The 40 hand-written cases cover 16 words, 16 short sentences and eight partial o
 
 | Engine | Median µs | P95 µs | First | Within five |
 | --- | ---: | ---: | ---: | ---: |
-| Rustype 1.4.2 | 0.60 | 0.70 | 40/40 | 40/40 |
+| Rustype 1.4.2 | 0.40 | 0.60 | 40/40 | 40/40 |
 | C (retested) | 1.00 | 1.20 | 26/40 | 30/40 |
-| Rustype 1.4.1 | 27.70 | 69.40 | 40/40 | 40/40 |
+| Rustype 1.4.1 | 27.40 | 69.40 | 40/40 | 40/40 |
 | Rustype 1.4.0 (paired) | 44.40 | 103.50 | 39/40 | 39/40 |
 | A | 779.75 | 2643.60 | 35/40 | 38/40 |
 | B | 455.90 | 1412.60 | 35/40 | 38/40 |
 
-The 40% reduction is (1.0 − 0.6) / 1.0. Each keystroke is timed through retrieval of up to five suggestions. Rustype reuses eligible Chinese pages and pronunciation hints. Turning to a later page runs the full ranking again. English suggestions, explicit syllable separators, partial selections and enabled language packs bypass this cache. The engine tests also compare the complete visible result after each keystroke against a fresh lookup, including passes that commit and learn the selection.
+Rustype used about 60% less time per repeated key than C, calculated as (1.0 − 0.4) / 1.0. Each keystroke is timed through retrieval of up to five suggestions. Rustype reuses eligible Chinese pages and pronunciation hints. Turning to a later page runs the full ranking again. English suggestions, explicit syllable separators, partial selections and enabled language packs bypass this cache. The engine tests also compare the complete visible result after each keystroke against a fresh lookup, including passes that commit and learn the selection.
 
 ### Personal dictionary and learning
 
-Both additional tests use isolated, disposable databases. The first uses eight pinned entries and three paired trials. We seeded the isolated choices table with 你好, 室, 创界, 世界, 中国, 我, 尼 and 钟, each with eight uses, recency 1 and priority 2. We left the initials table empty. No choices are committed in that test. The pins change one of the 40 first choices in both versions. All five displayed candidates matched between versions across the repeat and passage sets.
+Both additional tests use isolated, disposable databases. The first uses eight pinned entries and three paired trials. We seeded the isolated choices table with 你好, 室, 创界, 世界, 中国, 我, 尼 and 钟, each with eight uses, recency 1 and priority 2. We left the initials table empty. No choices are committed in that test. The pins change one of the 40 first choices in both versions. Both versions still found all 40 within five. The gains on the 735 passages were the same as in the clean profile.
 
 The second runs the existing `typing_latency` test five times per version, alternating the order. Each trial starts with an empty database, types seven spellings 24 times and accepts the first choice after each spelling. This times 1,488 keystrokes and 168 selections separately. Selection includes updating the database synchronously. These are Rustype-only comparisons.
 
 | Median duration in µs | 1.4.1 | 1.4.2 |
 | --- | ---: | ---: |
-| Repeats with pins, per key | 28.2 | 0.6 |
-| Passages with pins, per key | 40.2 | 25.5 |
-| Learning enabled, per key | 23.0 | 19.6 |
-| Accepting and saving a choice | 13.6 | 14.1 |
+| Repeats with pins, per key | 28.3 | 0.4 |
+| Passages with pins, per key | 40.2 | 14.4 |
+| Learning enabled, per key | 22.7 | 15.3 |
+| Accepting and saving a choice | 13.6 | 14.2 |
+
+With learning enabled, P95 stayed at 47.8 µs per key. P95 for accepting and saving a choice went from 45.6 to 45.4 µs.
 
 ```powershell
 cargo test --locked --release -p rustype --lib typing_latency -- --ignored --nocapture
@@ -95,8 +102,10 @@ The script checks the input hash, builds the release example, creates a separate
 
 测试在同一台 Windows 11 电脑上逐一运行四款离线引擎，轮换顺序，报告各轮结果的中位数。单次计时从输入一个字母到取出前五个候选词为止。每轮先用 40 个日常例子预热，再输入 735 段公开文本，共 16,717 次按键。每段重置输入状态，不向个人词库提交答案。只有整段完全匹配才计入命中。另测 40 例日常输入，首轮统计命中，后续重复八次计时，缓存会显著影响结果。
 
-1.4.2 与 1.4.1 交替运行五轮，另与此前重复输入最快的 C 交替复测五轮。重复输入时，Rustype 每键中位耗时 0.6 微秒，C 为 1.0 微秒。其他引擎的长文数据沿用原始三轮测试。Rustype 长文每键中位耗时从 40.0 微秒降至 17.8 微秒，私有内存中位数增加 8 KiB。另取同一语料库训练集中的 5,938 段，仅用于评测，已排除与开发集和测试集重合的文本。Rustype 首选命中 3,828 段，第二名命中 3,680 段。
+1.4.2 与 1.4.1 交替运行五轮，另与此前重复输入最快的 C 交替复测五轮。重复输入时，Rustype 每键中位耗时 0.4 微秒，C 为 1.0 微秒。其他引擎的长文数据沿用原始三轮测试。Rustype 长文每键中位耗时从 39.8 微秒降至 10.1 微秒，私有内存中位数下降 92 KiB，驻留内存中位数增加 0.43 MiB。Windows 安装包增加 27.5 KiB。
 
-另外，在带有八个置顶词的独立词库中交替测试三轮，两版的候选顺序一致。逐词上屏并学习的五轮测试中，每键中位耗时从 23.0 微秒降至 19.6 微秒，选词并保存的耗时从 13.6 微秒增至 14.1 微秒。重复输入的加速幅度不能直接套用到实际写作中。
+新版每步保留的组词方案从 6 个增加到 16 个，最多给出 5 个不同的整句候选。735 段中首选命中 504 段，前五命中 627 段，分别多命中 4 段和 31 段，原有命中均保留。另取同一语料库训练集中的 5,938 段，仅用于评测，已排除与开发集和测试集重合的文本。首选新增命中 42 段，原有命中丢失 14 段，合计命中 3,856 段，第二名命中 3,680 段。
+
+在有八个置顶词的独立词库中交替测试三轮，长文每键中位耗时从 40.2 微秒降至 14.4 微秒。逐词上屏并学习的五轮测试中，每键中位耗时从 22.7 微秒降至 15.3 微秒，选词并保存的耗时从 13.6 微秒增至 14.2 微秒。重复输入的加速幅度不能直接套用到实际写作中。
 
 公开文本多为百科内容，与训练语料可能重叠。开发中查看过测试结果，不代表盲测或日常聊天准确率。私有内存与驻留内存均包含测试程序，二者有重叠。未测界面绘制、跨进程开销、异步重排或 Mac 实际速度。其他三款引擎用字母表示，本仓库提供 Rustype 的复测方法与全部各轮数据。
