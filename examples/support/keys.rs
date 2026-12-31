@@ -116,6 +116,7 @@ pub(super) unsafe fn custom(keys: &Keys, edit: HWND) -> Result<()> {
         (w!("Traditional"), 1),
         (w!("IdleSeconds"), 1),
         (w!("SwitchPopup"), 0),
+        (w!("HoverMs"), 0),
         (w!("Completions"), 0),
         (w!("Emoji"), 0),
     ]);

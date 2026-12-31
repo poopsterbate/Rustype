@@ -59,6 +59,20 @@ static class ShortcutTest {
                         if(new Preferences(false).Automatic)throw new Exception("Automatic updates would not turn off");
                         first.SetAutomatic(true);
                         if(!new Preferences(false).Automatic)throw new Exception("Automatic updates would not turn on");
+                        if(first.Theme!=0 || first.Traditional || !first.English || !first.Completions || !first.Emoji ||
+                           !first.TranslateOnPause || first.HoverMs!=700 || first.SuggestionDelayMs!=0)
+                            throw new Exception("First-run defaults");
+                        var wizard=new Settings(first,null);
+                        Click(wizard,"Next");
+                        Click(wizard,"Increase English suggestion delay");
+                        Click(wizard,"Next");
+                        Click(wizard,"Back");
+                        Click(wizard,"Next");
+                        Click(wizard,"Increase Translation delay");
+                        Click(wizard,"Done");
+                        var result=new Preferences(false);
+                        if(result.HoverMs!=800 || result.SuggestionDelayMs!=50 || result.FirstRun)
+                            throw new Exception("Setup did not save both delays independently");
                         var updates=new Settings(first,null,"--updates");
                         if(Find(updates,"Check for updates")==null)
                             throw new Exception("Taskbar Updates opens wrong page");
@@ -74,11 +88,15 @@ static class ShortcutTest {
                         Click(w,Lang.T(mode)+" "+Lang.T("Off"));
                         if(!new Preferences(false).ModeButton)throw new Exception("Mode button stayed off");
                         Click(w,Lang.T(mode)+" "+Lang.T("On"));
-                        for(int i=0;i<7;i++)Click(w,"Decrease Hover translation");
-                        if(new Preferences(false).HoverMs!=0)throw new Exception("Hover did not turn off");
-                        for(int i=0;i<20;i++)Click(w,"Increase Hover translation");
+                        Click(w,Lang.T("Translations")+" "+Lang.T("Off"));
+                        if(new Preferences(false).HoverMs!=0)throw new Exception("Translation did not turn off");
+                        Click(w,Lang.T("Translations")+" "+Lang.T("Hover only"));
+                        if(new Preferences(false).TranslateOnPause || new Preferences(false).HoverMs!=700)throw new Exception("Hover only mode");
+                        Click(w,Lang.T("Translations")+" "+Lang.T("On pause"));
+                        for(int i=0;i<13;i++)Click(w,"Increase Translation delay");
                         if(new Preferences(false).HoverMs!=2000)throw new Exception("Hover maximum incorrect");
                         if(new Preferences(false).ModeButton)throw new Exception("Mode button stayed on");
+                        for(int i=0;i<6;i++)Click(w,"Increase English suggestion delay");
                         for(int i=0;i<6;i++)Click(w,"Decrease English suggestion delay");
                         if(new Preferences(false).SuggestionDelayMs!=0 || Find(w,"Decrease English suggestion delay").IsEnabled)
                             throw new Exception("Immediate English delay did not persist");
@@ -103,11 +121,15 @@ static class ShortcutTest {
                         Click(w,"Restore appearance and typing defaults");
                         Click(w,"Restore defaults");
                         if(new Preferences(false).ModeButton || new Preferences(false).HoverMs!=700)throw new Exception("Wrong default mode button or hover time");
-                        if(new Preferences(false).SuggestionDelayMs!=300)
-                            throw new Exception("Expected saved 300 ms delay after reset");
+                        if(new Preferences(false).SuggestionDelayMs!=0)
+                            throw new Exception("Expected saved 0 ms delay after reset");
                         Check(w,"Shift",16);
                         Click(w,"Reset");
                         Check(w,"Shift",16);
+                        Click(w,"About");
+                        Click(w,"Quick setup");
+                        Click(w,"Next");Click(w,"Next");Click(w,"Done");
+                        if(Find(w,"Typing")==null)throw new Exception("Cannot return to settings");
                         w.Close();
                         if(FiveShift.Disabled()!=shortcut)throw new Exception("Reset modified a Windows setting");
                     }

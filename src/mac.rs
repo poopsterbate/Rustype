@@ -64,7 +64,9 @@ impl Session {
         }
         if self.manual {
             return (c.is_ascii_alphabetic()
-                && !(self.engine.hide_emoji && self.engine.hide_completions))
+                && (self.engine.translate_words
+                    || !self.engine.hide_emoji
+                    || !self.engine.hide_completions))
                 .then_some(Letter(c));
         }
         Some(match c {
@@ -231,6 +233,10 @@ pub extern "C" fn rt_view(s: &mut Session, page: &mut Page) {
 }
 // Optional symbol. Keep the V1 page layout intact for live upgrades.
 #[unsafe(no_mangle)]
+pub extern "C" fn rt_translate_words(s: &mut Session, enabled: bool) {
+    s.engine.translate_words = enabled;
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn rt_translation(s: &mut Session, index: u32) -> *const c_char {
     let Some(text) = s.engine.translation(index as usize) else {
         return std::ptr::null();
@@ -257,6 +263,24 @@ mod tests {
             }
         }
         result
+    }
+    #[test]
+    fn translation_without_suggestions() {
+        let mut s = Session::default();
+        let mut page = Page::default();
+        rt_config(&mut s, true, false, false, true);
+        rt_translate_words(&mut s, true);
+        assert_eq!(send(&mut s, "icon"), "icon");
+        rt_view(&mut s, &mut page);
+        assert_eq!((page.english, page.count), (1, 0));
+        let text = rt_translation(&mut s, 0);
+        assert!(!text.is_null());
+        assert_eq!(
+            unsafe { CStr::from_ptr(text) }.to_str().unwrap(),
+            "图标   ·   tú biāo"
+        );
+        assert_eq!(send(&mut s, " "), " ");
+        assert!(rt_translation(&mut s, 0).is_null());
     }
     #[test]
     fn native_bridge() {

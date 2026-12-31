@@ -6,6 +6,7 @@
 @interface RTInput : NSObject
 + (BOOL)startWatching:(BOOL)watch;
 @property(readonly) NSString *version;
+@property BOOL translateWords;
 - (void)configure:(BOOL)automatic completions:(BOOL)words emoji:(BOOL)emoji manual:(BOOL)manual;
 - (void)reset;
 - (BOOL)key:(uint32_t)key text:(const char **)text replace:(const char **)replace;

@@ -168,11 +168,64 @@ fn typing_interrupts_an_expiring_notice() {
 }
 
 #[test]
+fn keyboard_pause_tracks_selection_and_cancels() {
+    unsafe {
+        let mut engine = Engine::default();
+        for c in "nihao".chars() {
+            engine.handle(Action::Letter(c));
+        }
+        let view = engine.view();
+        let popup = Popup::new(move |slot| engine.translation(slot), |_| {}, || {}, || {});
+        let p = Preferences::default();
+        assert_eq!((p.suggestion_delay_ms, p.pause_ms()), (0, 700));
+        popup.data.prefs.set(p);
+        let anchor = rect(30, 30, 31, 53);
+        popup.show(view, anchor);
+        let note = || {
+            popup
+                .data
+                .frame
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .translation
+                .clone()
+        };
+        let tick = || {
+            window_proc(popup.wnd, WM_TIMER, HOVER_TIMER, 0);
+        };
+        assert!(popup.data.hover_deadline.get().is_some());
+        tick();
+        assert!(note().is_none());
+        popup.data.hover_deadline.set(Some(Instant::now()));
+        tick();
+        let translated = note().unwrap();
+        assert!(translated.contains("nǐ hǎo") && translated.contains("hello"));
+        popup.data.hover_at(popup.wnd, Some(Action::Choose(1)));
+        assert!(note().is_none());
+        assert_eq!(popup.data.translation_slot(), Some(1));
+        popup.data.hover_at(popup.wnd, None);
+        assert_eq!(popup.data.translation_slot(), Some(0));
+        popup.finish_word();
+        tick();
+        assert!(note().is_none() && popup.data.hover_deadline.get().is_none());
+        popup.definition("图标   ·   tú biāo".into(), anchor);
+        assert_eq!(
+            window_proc(popup.wnd, WM_NCHITTEST, 0, 0),
+            HTTRANSPARENT as isize
+        );
+        assert!(popup.data.hover_deadline.get().is_none());
+        popup.hide();
+    }
+}
+
+#[test]
 fn hover_waits_and_cancels_without_resizing() {
     unsafe {
         let popup = Popup::new(|i| Some(format!("candidate {i}")), |_| {}, || {}, || {});
         let mut prefs = popup.preferences();
         prefs.hover_ms = 700;
+        prefs.translate_on_pause = false;
         popup.data.prefs.set(prefs);
         let mut engine = Engine::default();
         for ch in "nihao".chars() {

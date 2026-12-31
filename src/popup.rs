@@ -311,7 +311,7 @@ impl Frame {
         let gap = (u + 1) / 2;
         let mid = font.height + 3 * u;
         if view.items.is_empty() {
-            let title = if view.english { "English" } else { "中文" };
+            let title = &view.reading;
             let w = (measure(dc, title) + 6 * u).min(max_width);
             SelectObject(dc, before);
             return Self {
@@ -407,10 +407,10 @@ impl Frame {
         let oldpen = SelectObject(dc, GetStockObject(NULL_PEN));
         SetBkMode(dc, TRANSPARENT as i32);
         if v.items.is_empty() {
-            // Only the active language, at the composition anchor.
+            // Read-only language notices and definitions share a single line.
             // The compositor clips the whole surface once, including its edge.
             fill(dc, rect(0, 0, w, h), p.active, 0);
-            let text = if v.english { "English" } else { "中文" };
+            let text = &v.reading;
             label(dc, text, rect(0, 0, w, h), DT_CENTER, p.on_active);
             SelectObject(dc, oldpen);
             SelectObject(dc, prev);
@@ -418,8 +418,18 @@ impl Frame {
         }
         fill(dc, rect(0, 0, w, h), p.bg, 0);
         fill(dc, rect(2 * u, m, w - 2 * u, m + 1), p.line, 0);
+        let hide_paging = v.pages > 1
+            && self
+                .translation
+                .as_ref()
+                .is_some_and(|s| measure(dc, s) > w - 26 * u);
         if let Some(info) = &self.translation {
-            label(dc, info, rect(2 * u, 0, w - 2 * u, m), DT_LEFT, p.fg);
+            let right = if v.pages > 1 && !hide_paging {
+                w - 24 * u
+            } else {
+                w - 2 * u
+            };
+            label(dc, info, rect(2 * u, 0, right, m), DT_LEFT, p.fg);
         } else {
             let bound = if v.english {
                 w - 9 * u
@@ -438,14 +448,6 @@ impl Frame {
             );
             if v.english {
                 label(dc, "Tab", rect(bound, 0, w - 2 * u, m), DT_RIGHT, p.sub);
-            } else if v.pages > 1 {
-                label(
-                    dc,
-                    &format!("{} / {}", v.page + 1, v.pages),
-                    rect(w - 17 * u, 0, w - 7 * u, m),
-                    DT_CENTER,
-                    p.sub,
-                )
             }
             if !v.hint.is_empty() && caret + u < bound {
                 label(
@@ -457,7 +459,19 @@ impl Frame {
                 )
             }
         }
+        if v.pages > 1 && !hide_paging && !v.english {
+            label(
+                dc,
+                &format!("{} / {}", v.page + 1, v.pages),
+                rect(w - 17 * u, 0, w - 7 * u, m),
+                DT_CENTER,
+                p.sub,
+            );
+        }
         for &(r, action) in &self.buttons {
+            if hide_paging && matches!(action, Action::Next | Action::Previous) {
+                continue;
+            }
             let selected = action == Action::Choose(v.selected);
             let disabled = action == Action::Next && v.page + 1 == v.pages
                 || action == Action::Previous && v.page == 0;
@@ -651,7 +665,7 @@ impl Drop for Surface {
 
 struct Data {
     button: crate::mode_button::ModeButton,
-    suggestion: Cell<Option<Instant>>,
+    suggestion: Cell<Option<(Instant, bool)>>,
     reveal: Box<dyn Fn()>,
     notice: Cell<Option<(Instant, bool)>>,
     opacity: Cell<u8>,
@@ -676,9 +690,8 @@ impl Data {
         if self.hover_deadline.take().is_some() && !hwnd.is_null() {
             KillTimer(hwnd, HOVER_TIMER);
         }
-        if self.hover.take().is_some()
-            && let Some(f) = self.frame.borrow_mut().as_mut()
-        {
+        self.hover.set(None);
+        if let Some(f) = self.frame.borrow_mut().as_mut() {
             f.translation = None;
         }
     }
@@ -686,18 +699,48 @@ impl Data {
         if self.hover.get() == hit {
             return;
         }
+        let old = self.translation_slot();
+        self.hover.set(hit);
+        if old == self.translation_slot() {
+            self.repaint(hwnd);
+            return;
+        }
         self.cancel_hover(hwnd);
         self.hover.set(hit);
-        let delay = self.prefs.get().hover_ms;
-        if delay > 0
-            && matches!(hit, Some(Action::Choose(_)))
-            && self.bounds.get().is_some()
-            && SetTimer(hwnd, HOVER_TIMER, delay, None) != 0
-        {
-            self.hover_deadline
-                .set(Some(Instant::now() + Duration::from_millis(delay.into())));
-        }
+        self.arm_translation(hwnd, 0);
         self.repaint(hwnd);
+    }
+    fn translation_slot(&self) -> Option<usize> {
+        self.bounds.get()?;
+        let frame = self.frame.borrow();
+        let view = &frame.as_ref()?.view;
+        let slot = match self.hover.get() {
+            Some(Action::Choose(i)) => i,
+            None if self.prefs.get().translate_on_pause => view.selected,
+            _ => return None,
+        };
+        (slot < view.items.len()).then_some(slot)
+    }
+    unsafe fn arm_translation(&self, hwnd: HWND, elapsed_ms: u32) {
+        let delay = self.prefs.get().hover_ms;
+        if delay == 0 || self.translation_slot().is_none() {
+            if self.hover_deadline.take().is_some() {
+                KillTimer(hwnd, HOVER_TIMER);
+            }
+            return;
+        }
+        // While typing, move the deadline in memory. Only an earlier deadline
+        // needs a new system timer. A queued tick rechecks the current view.
+        let delay = delay.saturating_sub(elapsed_ms).max(1);
+        let end = Instant::now() + Duration::from_millis(delay.into());
+        if self
+            .hover_deadline
+            .replace(Some(end))
+            .is_none_or(|old| old > end)
+            && SetTimer(hwnd, HOVER_TIMER, delay, None) == 0
+        {
+            self.hover_deadline.set(None);
+        }
     }
     unsafe fn prepare(&self, target: HDC) {
         if !self.dirty.replace(false) {
@@ -909,7 +952,7 @@ impl Popup {
             return;
         }
         self.cancel_notice();
-        self.present_view(mode_view(english), anchor);
+        self.present_view(mode_view(english), anchor, 0);
         unsafe {
             let mut motion = 0i32;
             SystemParametersInfoW(
@@ -947,12 +990,13 @@ impl Popup {
             }
         }
     }
-    pub fn defer_suggestion(&self, delay_ms: u32) {
+    pub fn defer_suggestion(&self, delay_ms: u32, definition: bool) {
         if self.wnd.is_null() {
             return;
         }
         let end = Instant::now() + Duration::from_millis(delay_ms.into());
-        if self.data.suggestion.replace(Some(end)).is_none() {
+        let previous = self.data.suggestion.replace(Some((end, definition)));
+        if previous.is_none_or(|(_, was_definition)| was_definition != definition) {
             self.clear_frame();
             if unsafe { SetTimer(self.wnd, SUGGEST_TIMER, delay_ms, None) } == 0 {
                 self.data.suggestion.set(None);
@@ -990,9 +1034,17 @@ impl Popup {
             self.hide();
             return;
         }
-        self.present_view(view, anchor);
+        self.present_view(view, anchor, 0);
     }
-    fn present_view(&self, view: View, anchor: RECT) {
+    pub fn reveal(&self, view: View, anchor: RECT) {
+        self.present_view(view, anchor, self.preferences().suggestion_delay_ms);
+    }
+    pub fn definition(&self, text: String, anchor: RECT) {
+        let mut view = mode_view(true);
+        view.reading = text;
+        self.present_view(view, anchor, 0);
+    }
+    fn present_view(&self, view: View, anchor: RECT, elapsed_ms: u32) {
         if self.wnd.is_null() {
             return;
         }
@@ -1029,11 +1081,12 @@ impl Popup {
             } else {
                 anchor.bottom + gap
             };
-            self.data.cancel_hover(self.wnd);
+            self.data.hover.set(None);
             self.data.frame.replace(Some(frame));
             let y = y.clamp(area.top, (area.bottom - h).max(area.top));
             ReleaseDC(self.wnd, dc);
             self.data.bounds.set(Some((x, y, w, h)));
+            self.data.arm_translation(self.wnd, elapsed_ms);
             // One pending presentation for the latest view, including the
             // first frame. A burst of keys never draws intermediate states.
             self.data.repaint(self.wnd);
@@ -1067,17 +1120,19 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             0
         }
         WM_TIMER if wp == HOVER_TIMER => {
-            if data
-                .hover_deadline
-                .get()
-                .is_some_and(|t| Instant::now() >= t)
-            {
-                KillTimer(hwnd, HOVER_TIMER);
-                data.hover_deadline.set(None);
-                if let Some(Action::Choose(i)) = data.hover.get()
-                    && data.bounds.get().is_some()
+            KillTimer(hwnd, HOVER_TIMER);
+            if let Some(end) = data.hover_deadline.take() {
+                let left = end.saturating_duration_since(Instant::now());
+                if !left.is_zero() {
+                    if SetTimer(hwnd, HOVER_TIMER, 1 + left.as_millis() as u32, None) != 0 {
+                        data.hover_deadline.set(Some(end));
+                    }
+                    return 0;
+                }
+                if let Some(i) = data.translation_slot()
                     && let Some(text) = (data.translate)(i)
-                    && data.hover.get() == Some(Action::Choose(i))
+                    && data.translation_slot() == Some(i)
+                    && data.hover_deadline.get().is_none()
                 {
                     if let Some(f) = data.frame.borrow_mut().as_mut() {
                         f.translation = Some(text)
@@ -1089,12 +1144,12 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         }
         WM_TIMER if wp == SUGGEST_TIMER => {
             KillTimer(hwnd, SUGGEST_TIMER);
-            if let Some(end) = data.suggestion.take() {
+            if let Some((end, definition)) = data.suggestion.take() {
                 let left = end.saturating_duration_since(Instant::now());
                 if left.is_zero() {
                     (data.reveal)();
                 } else if SetTimer(hwnd, SUGGEST_TIMER, 1 + left.as_millis() as u32, None) != 0 {
-                    data.suggestion.set(Some(end));
+                    data.suggestion.set(Some((end, definition)));
                 }
             }
             0
@@ -1125,7 +1180,15 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             (data.timeout)();
             0
         }
-        WM_NCHITTEST if data.notice.get().is_some() => HTTRANSPARENT as isize,
+        WM_NCHITTEST
+            if data
+                .frame
+                .borrow()
+                .as_ref()
+                .is_some_and(|f| f.view.items.is_empty()) =>
+        {
+            HTTRANSPARENT as isize
+        }
         WM_MOUSEACTIVATE => MA_NOACTIVATE as isize,
         WM_ERASEBKGND => 1,
         REPAINT => {
@@ -1195,18 +1258,40 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             if msg == WM_SETTINGCHANGE {
                 let prefs = Preferences::load();
                 let old = data.prefs.replace(prefs);
-                if old.hover_ms != prefs.hover_ms {
+                let changed = old.hover_ms != prefs.hover_ms
+                    || old.translate_on_pause != prefs.translate_on_pause;
+                if changed {
                     data.cancel_hover(hwnd);
+                    data.arm_translation(hwnd, 0);
+                    if data.notice.get().is_none()
+                        && data
+                            .frame
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|f| f.view.items.is_empty())
+                    {
+                        data.bounds.set(None);
+                    }
                 }
-                if old.suggestion_delay_ms != prefs.suggestion_delay_ms
-                    && let Some(end) = data.suggestion.get()
-                {
-                    // Retime only an outstanding panel, preserving the last key's time.
-                    let last = end - Duration::from_millis(old.suggestion_delay_ms.into());
-                    data.suggestion.set(Some(
-                        last + Duration::from_millis(prefs.suggestion_delay_ms.into()),
-                    ));
-                    PostMessageW(hwnd, WM_TIMER, SUGGEST_TIMER, 0);
+                if let Some((end, definition)) = data.suggestion.get() {
+                    let delay = |p: Preferences| {
+                        if definition {
+                            p.pause_ms()
+                        } else {
+                            p.suggestion_delay_ms
+                        }
+                    };
+                    if definition && prefs.pause_ms() == 0 {
+                        data.suggestion.set(None);
+                        KillTimer(hwnd, SUGGEST_TIMER);
+                    } else if delay(old) != delay(prefs) {
+                        let last = end - Duration::from_millis(delay(old).into());
+                        data.suggestion.set(Some((
+                            last + Duration::from_millis(delay(prefs).into()),
+                            definition,
+                        )));
+                        PostMessageW(hwnd, WM_TIMER, SUGGEST_TIMER, 0);
+                    }
                 }
                 data.button.apply(data.prefs.get().mode_button);
             }
@@ -1227,7 +1312,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
 
 fn mode_view(english: bool) -> View {
     View {
-        reading: String::new(),
+        reading: if english { "English" } else { "中文" }.into(),
         hint: String::new(),
         items: Vec::new(),
         selected: 0,

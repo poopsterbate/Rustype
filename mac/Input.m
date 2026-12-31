@@ -15,6 +15,8 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 @property(copy) NSString *notice;
 @property(copy) NSString *(^translation)(NSUInteger);
 @property NSTimeInterval hoverTime;
+@property BOOL automatic;
+- (void)followSelection:(NSTimeInterval)elapsed;
 - (void)cancelHover;
 @property NSInteger current;
 @property CGFloat row;
@@ -45,21 +47,29 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     for(NSUInteger i=0;i<_items.count;i++)if(NSPointInRect(point,_boxes[i]))return i;
     return NSNotFound;
 }
-- (void)mouseExited:(NSEvent *)event {[self cancelHover];}
+- (void)followSelection:(NSTimeInterval)elapsed {
+    [self scheduleSlot:_automatic?_current:NSNotFound elapsed:elapsed mouse:NO];
+}
+- (void)mouseExited:(NSEvent *)event {[self followSelection:0];}
 - (void)mouseEntered:(NSEvent *)event {[self mouseMoved:event];}
 - (void)mouseMoved:(NSEvent *)event {
-    if(_notice || !_hoverTime || !_translation)return;
     NSUInteger i=[self slot:[self convertPoint:event.locationInWindow fromView:nil]];
-    if(i==_hoverSlot)return;
+    if(i==NSNotFound || (_automatic && i==_current)){[self followSelection:0];return;}
+    [self scheduleSlot:i elapsed:0 mouse:YES];
+}
+- (void)scheduleSlot:(NSUInteger)i elapsed:(NSTimeInterval)elapsed mouse:(BOOL)mouse {
+    if(_notice || !_hoverTime || !_translation || i==_hoverSlot)return;
     [self cancelHover];
-    if(i==NSNotFound)return;
+    if(i>=_items.count)return;
     _hoverSlot=i;
     __weak Strip *weak=self;
-    _hover=[NSTimer scheduledTimerWithTimeInterval:_hoverTime repeats:NO block:^(NSTimer *timer){
+    _hover=[NSTimer scheduledTimerWithTimeInterval:MAX(0.001,_hoverTime-elapsed) repeats:NO block:^(NSTimer *timer){
         Strip *s=weak;
         if(!s || s->_hover!=timer || !s.window.visible || s->_hoverSlot!=i)return;
         s->_hover=nil;
-        if([s slot:[s convertPoint:s.window.mouseLocationOutsideOfEventStream fromView:nil]]!=i)return;
+        if(mouse && [s slot:[s convertPoint:s.window.mouseLocationOutsideOfEventStream fromView:nil]]!=i){
+            [s followSelection:0];return;
+        }
         s->_meaning=s.translation(i);
         if(s->_meaning)s.needsDisplay=YES;
     }];
@@ -133,7 +143,8 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     NSColor *_accent;
     CGFloat _gap;
     NSInteger _seconds;
-    BOOL _traditional,_switchPopup;
+    BOOL _traditional,_switchPopup,_definitionPending;
+    NSTimeInterval _translationDelay;
     BOOL _english, _marked, _editing, _live;
     BOOL _manualEnglish, _alone;
     unsigned short _switchKey;
@@ -165,8 +176,10 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     _traditional=[Prefs() boolForKey:@"Traditional"];
     _seconds=[Prefs() integerForKey:@"IdleSeconds"];
     _suggestionDelay=SuggestionDelayMs()/1000.0;
+    _translationDelay=TranslationDelayMs()/1000.0;
+    _session.translateWords=TranslateOnPause();
     if(_suggestionTimer) {
-        NSTimeInterval left=_lastSuggestionKey+_suggestionDelay-NSProcessInfo.processInfo.systemUptime;
+        NSTimeInterval left=_lastSuggestionKey+(_definitionPending?_translationDelay:_suggestionDelay)-NSProcessInfo.processInfo.systemUptime;
         _suggestionTimer.fireDate=[NSDate dateWithTimeIntervalSinceNow:MAX(0,left)];
     }
     CGFloat scale=MAX(0.8,MIN(1.8,[Prefs() integerForKey:@"Scale"]/100.0));
@@ -183,7 +196,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     [self preferences:nil];
 }
 - (void)cancelNotice {
-    if(!_noticeTimer)return;
+    if(!_noticeTimer && !_strip.notice)return;
     [_noticeTimer invalidate];_noticeTimer=nil;
     [_strip.layer removeAnimationForKey:@"RustypeNotice"];
     _strip.notice=nil;_panel.ignoresMouseEvents=NO;_panel.hasShadow=YES;
@@ -315,18 +328,31 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
         _marked=NO;
         [client setMarkedText:@"" selectionRange:NSMakeRange(0,0) replacementRange:here()];
     }
-    if(!page.count){ [self hide];return; }
-    if(_suggestionDelay>0 && (page.english || page.unnumbered)) {
+    _definitionPending=!page.count && page.english && _session.translateWords;
+    if(!page.count && !_definitionPending){ [self hide];return; }
+    if(_definitionPending || (_suggestionDelay>0 && (page.english || page.unnumbered))) {
         // English is already inserted or marked. Only defer the panel.
         [self hide];
         __weak RustypeController *weakSelf=self;
         _lastSuggestionKey=NSProcessInfo.processInfo.systemUptime;
-        _suggestionTimer=[NSTimer scheduledTimerWithTimeInterval:_suggestionDelay repeats:NO block:^(NSTimer *timer){
+        _suggestionTimer=[NSTimer scheduledTimerWithTimeInterval:(_definitionPending?_translationDelay:_suggestionDelay) repeats:NO block:^(NSTimer *timer){
             RustypeController *owner=weakSelf;
             if(!owner || owner->_suggestionTimer!=timer)return;
             owner->_suggestionTimer=nil;
             if(!owner->_live || owner->_editing || IsSecureEventInputEnabled() || [owner expired])return;
             @try {
+                if(owner->_definitionPending){
+                    if(!owner->_session.translateWords)return;
+                    NSString *text=[owner->_session translation:0];
+                    if(!text.length)return;
+                    NSRect screen=[owner screenAtCursor:owner.client];
+                    owner->_strip.notice=Converted(text,owner->_traditional);
+                    owner->_strip.font=owner->_font;owner->_strip.accent=owner->_accent;
+                    owner->_panel.ignoresMouseEvents=YES;owner->_panel.hasShadow=NO;
+                    CGFloat width=ceil([owner->_strip.notice sizeWithAttributes:@{NSFontAttributeName:owner->_font}].width+owner->_font.pointSize*1.6);
+                    [owner present:screen width:MIN(width,NSWidth(screen)) height:ceil(owner->_font.pointSize*2)];
+                    return;
+                }
                 Page latest={0};[owner->_session view:&latest];
                 if(latest.count && (latest.english || latest.unnumbered))
                     [owner showPage:latest client:owner.client];
@@ -359,13 +385,14 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     }
     CGFloat width=MIN(NSWidth(screen),MAX(MAX(x+5,size*23+12),_panel.visible?NSWidth(_panel.frame):0));
     [_strip cancelHover];
-    _strip.hoverTime=MAX(0,MIN(2000,[Prefs() integerForKey:@"HoverMs"]))/1000.0;
+    _strip.hoverTime=_translationDelay;_strip.automatic=_session.translateWords;
     _strip.items=items;_strip.current=page.selected;
     _strip.row=row;_strip.font=font;_strip.accent=accent;
     _strip.caption=[reading stringByAppendingString:UTF(page.hint)];
     width=MIN(NSWidth(screen),MAX(width,ceil([_strip.caption sizeWithAttributes:@{NSFontAttributeName:font}].width)+(page.pages>1?114:72)));
     _strip.paging=page.pages>1?[NSString stringWithFormat:@"‹   %u / %u   ›",page.page+1,page.pages]:page.unnumbered?@"Tab":@"";
     [self present:screen width:width height:row*2];
+    [_strip followSelection:(page.english || page.unnumbered)?_suggestionDelay:0];
 }
 - (BOOL)process:(unichar)key client:(id<IMKTextInput, NSObject>)client {
     if(_editing || !_session || !client)return NO;
@@ -474,6 +501,7 @@ static int verify(void) {
     }
     [s view:&page];
     if(!page.english || page.count)return 23;
+    if(![[s translation:0] isEqual:@"图标   ·   tú biāo"] || [s translation:1])return 30;
     [s reset];
     for(const char *p="numbar";*p;p++){
         if(![s key:*p text:&text replace:&replace] || !text)return 6;
@@ -494,7 +522,29 @@ static int verify(void) {
         [preview lockFocus];[strip drawRect:strip.bounds];[preview unlockFocus];
         if(!preview.TIFFRepresentation.length)return 9;
     }
+    // The keyboard timer must run without mouse events, and a new word
+    // must cancel a pending lookup. Keep the test panel off screen.
+    NSPanel *panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(-3000,-3000,260,60)
+        styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+    panel.hidesOnDeactivate=NO;panel.ignoresMouseEvents=YES;panel.alphaValue=0;
+    strip.notice=nil;strip.row=30;strip.caption=@"nihao";strip.paging=@"";
+    strip.items=@[[[NSAttributedString alloc]initWithString:@"你好"]];
+    [strip setBox:NSMakeRect(0,0,90,30) atIndex:0];
+    strip.current=0;strip.automatic=YES;strip.hoverTime=0.025;
+    [s reset];[s configure:YES completions:YES emoji:YES manual:NO];
+    for(const char *p="nihao";*p;p++)if(![s key:*p text:&text replace:&replace])return 31;
+    __block NSInteger lookups=0;
+    strip.translation=^NSString *(NSUInteger i){lookups++;return [s translation:i];};
+    panel.contentView=strip;[panel orderFrontRegardless];
+    [strip cancelHover];[strip followSelection:0];[strip cancelHover];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.08]];
+    if(lookups)return 32;
+    [strip followSelection:0];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+    if(lookups!=1 || ![[s translation:0] containsString:@"hello"])return 33;
+    [strip cancelHover];[panel orderOut:nil];
     puts("Input method bundle, data mapping, Chinese conversion and Rust bridge passed. Both language notices and spelling selection passed.");
+    puts("Automatic translation, canceled lookup and complete English word passed.");
     return 0;
 }
 // Used only by the disposable macOS runner. Keep two unfinished sessions

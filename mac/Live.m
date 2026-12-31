@@ -48,6 +48,7 @@ static BOOL validBundle(void) {
 @public
     const RTApi *api;
     const char *(*translation)(Session *,uint32_t);
+    void (*translateWords)(Session *,bool);
     NSString *version;
 }
 - (instancetype)initVersion:(NSString *)v update:(BOOL)update;
@@ -66,6 +67,7 @@ static BOOL validBundle(void) {
     const RTApi *(*entry)(void)=dlsym(_library,"RustypeEngineV1");
     api=entry?entry():NULL;
     translation=dlsym(_library,"rt_translation");
+    translateWords=dlsym(_library,"rt_translate_words");
     if(!api || api->size!=sizeof(RTApi) || !api->version || strcmp(api->version,v.UTF8String) ||
        !api->map || !api->unmap || !api->create || !api->release || !api->idle || !api->learning ||
        !api->reset || !api->config || !api->key || !api->finish || !api->view)return nil;
@@ -194,6 +196,7 @@ static void filesChanged(ConstFSEventStreamRef stream,void *context,size_t count
 - (void)configure:(BOOL)automatic completions:(BOOL)words emoji:(BOOL)emoji manual:(BOOL)manual {
     _automatic=automatic;_words=words;_emoji=emoji;_manual=manual;
     _current->module->api->config(_current->session,automatic,words,emoji,manual);
+    if(_current->module->translateWords)_current->module->translateWords(_current->session,_translateWords);
 }
 - (void)reset {
     _current->module->api->reset(_current->session);

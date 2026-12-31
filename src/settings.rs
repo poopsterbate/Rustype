@@ -14,12 +14,20 @@ pub struct Preferences {
     pub seconds: u32,
     pub suggestion_delay_ms: u32,
     pub hover_ms: u32,
+    pub translate_on_pause: bool,
     pub switch_key: u16,
     pub switch_popup: bool,
     pub mode_button: bool,
 }
 
 impl Preferences {
+    pub fn pause_ms(&self) -> u32 {
+        if self.translate_on_pause {
+            self.hover_ms
+        } else {
+            0
+        }
+    }
     pub fn load() -> Self {
         Self::read(|name, fallback| unsafe {
             let mut value = 0u32;
@@ -47,10 +55,11 @@ impl Preferences {
             completions: get(w!("Completions"), 1) != 0,
             emoji: get(w!("Emoji"), 1) != 0,
             switch_popup: get(w!("SwitchPopup"), 1) != 0,
+            translate_on_pause: get(w!("TranslateOnPause"), 1) != 0,
             hover_ms: get(w!("HoverMs"), 700).min(2000),
             mode_button: get(w!("ModeButton"), 0) != 0,
             seconds: get(w!("IdleSeconds"), 3).min(60),
-            suggestion_delay_ms: get(w!("SuggestionDelayMs"), 300).min(1000),
+            suggestion_delay_ms: get(w!("SuggestionDelayMs"), 0).min(1000),
             switch_key: match get(w!("SwitchKey"), 16) {
                 code @ 8..=254 => code as u16,
                 _ => 16,

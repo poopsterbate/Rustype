@@ -93,21 +93,72 @@ unsafe fn press(keys: &Keys, k: u8) -> Result<std::time::Duration> {
     pump();
     Ok(time)
 }
-unsafe fn popup_visible() -> bool {
+unsafe fn popup_window() -> HWND {
     unsafe extern "system" fn check(w: HWND, found: isize) -> i32 {
         if IsWindowVisible(w) != 0 && key_tests::owned(w) {
-            *(found as *mut bool) = true;
+            *(found as *mut HWND) = w;
             return 0;
         }
         1
     }
-    let mut result = false;
+    let mut result: HWND = null_mut();
     EnumThreadWindows(
         windows_sys::Win32::System::Threading::GetCurrentThreadId(),
         Some(check),
-        (&mut result as *mut bool) as isize,
+        (&mut result as *mut HWND) as isize,
     );
     result
+}
+unsafe fn popup_visible() -> bool {
+    !popup_window().is_null()
+}
+// Ask only this test editor's Rustype window to draw into an offscreen bitmap.
+unsafe fn popup_image(name: &str) -> Vec<u8> {
+    use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
+    let window = popup_window();
+    assert!(!window.is_null());
+    let mut rect = RECT::default();
+    assert_ne!(GetClientRect(window, &mut rect), 0);
+    let (w, h) = (rect.right, rect.bottom);
+    assert!(w > 0 && h > 0);
+    let dc = CreateCompatibleDC(null_mut());
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut pixels = null_mut();
+    let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut pixels, null_mut(), 0);
+    assert!(!bmp.is_null());
+    let old = SelectObject(dc, bmp);
+    SendMessageW(window, WM_PRINTCLIENT, dc as usize, 0);
+    GdiFlush();
+    let bytes = std::slice::from_raw_parts(pixels.cast::<u8>(), (w * h * 4) as usize);
+    let rgb: Vec<u8> = bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [p[2], p[1], p[0]])
+        .collect();
+    SelectObject(dc, old);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+    std::fs::create_dir_all("artifacts").unwrap();
+    let file = std::fs::File::create(format!("artifacts/{name}-{}.png", usize::BITS)).unwrap();
+    let mut encoder = png::Encoder::new(file, w as u32, h as u32);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&rgb)
+        .unwrap();
+    rgb
 }
 unsafe fn memory_sample(stage: &str) {
     use windows_sys::Win32::System::{ProcessStatus::*, Threading::GetCurrentProcess};
@@ -357,6 +408,8 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
         // Exercise the TSF path for every letter and Space. Hosts may
         // query a key several times before issuing one actual KeyDown.
         let base = read(edit);
+        let initial = key_tests::button(false);
+        initial.delay(300);
         let old_client = std::env::args().any(|a| a == "--legacy-122");
         for (seq, expect, visible) in [
             ("HELL", "hell", old_client),
@@ -382,6 +435,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             assert_eq!(popup_visible(), visible, "{seq}");
             println!("{seq:?} => {expect:?}, visible={visible}");
         }
+        drop(initial);
         let before = read(edit).to_ascii_lowercase();
         let mut expected = before;
         let start = std::time::Instant::now();
@@ -403,6 +457,25 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
                 assert!(bar.GetItem(&GUID_LBI_INPUTMODE).is_err());
             }
             let enabled = key_tests::button(true);
+            if std::env::args().any(|arg| arg == "--translations") {
+                for k in b"NIHAO" {
+                    press(&keys, *k)?;
+                }
+                let typed = popup_image("nihao-input");
+                let until = std::time::Instant::now() + std::time::Duration::from_millis(820);
+                while std::time::Instant::now() < until {
+                    pump();
+                }
+                let translated = popup_image("nihao-translation");
+                assert_eq!(typed.len(), translated.len());
+                let mid = typed.len() / 2;
+                assert!(typed[..mid] != translated[..mid], "reading did not change");
+                assert!(typed[mid..] == translated[mid..], "candidate row moved");
+                press(&keys, b' ')?;
+                assert!(!popup_visible());
+                println!("Chinese definition changed only the reading row after pausing");
+            }
+            enabled.delay(300);
             let item = bar
                 .GetItem(&GUID_LBI_INPUTMODE)?
                 .cast::<ITfLangBarItemButton>()?;
@@ -481,7 +554,16 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             }
             pause();
             assert!(!popup_visible(), "complete English word");
+            if std::env::args().any(|arg| arg == "--translations") {
+                let literal = read(edit);
+                pause();
+                assert!(popup_visible(), "missing English meaning after 700 ms");
+                popup_image("icon-translation");
+                assert_eq!(read(edit), literal);
+                println!("Complete English translation appeared without changing the text");
+            }
             press(&keys, b' ')?;
+            assert!(!popup_visible(), "Space did not dismiss the translation");
             for k in b"NUMBE" {
                 press(&keys, *k)?;
             }

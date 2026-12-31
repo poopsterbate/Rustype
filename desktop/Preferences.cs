@@ -61,8 +61,8 @@ namespace Rustype {
     sealed class Preferences {
         internal const string Key = @"Software\Rustype";
         internal int Theme, Accent, Scale, Spacing, Idle, SwitchKey, SuggestionDelayMs, HoverMs;
-        internal const int DefaultDelay = 300, MaxDelay = 1000, DelayStep = 50;
-        internal bool English, Completions, Emoji, Automatic, Traditional, FirstRun, SwitchPopup, ModeButton;
+        internal const int DefaultDelay = 0, MaxDelay = 1000, DelayStep = 50;
+        internal bool TranslateOnPause, English, Completions, Emoji, Automatic, Traditional, FirstRun, SwitchPopup, ModeButton;
         internal string Source;
         public Preferences(bool defaults) {
             Automatic=true;
@@ -81,6 +81,7 @@ namespace Rustype {
                 Scale = Math.Max(80, Math.Min(180, read("Scale",100)));
                 Spacing = Math.Max(0, Math.Min(2, read("Spacing",1)));
                 Idle = Math.Max(0, Math.Min(60, read("IdleSeconds",3)));
+                TranslateOnPause=read("TranslateOnPause",1)!=0;
                 HoverMs=Math.Max(0,Math.Min(2000,read("HoverMs",700)));
                 SuggestionDelayMs = Math.Max(0,Math.Min(MaxDelay,read("SuggestionDelayMs",DefaultDelay)));
                 int key=read("SwitchKey",16);
@@ -96,7 +97,7 @@ namespace Rustype {
         }
         internal void Reset() {
             Theme = 0; Accent = -1; Scale = 100; Spacing = 1; Idle = 3; SwitchKey=16;
-            SuggestionDelayMs = DefaultDelay; HoverMs=700;
+            SuggestionDelayMs = DefaultDelay; HoverMs=700; TranslateOnPause=true;
             English = Completions = Emoji = SwitchPopup = true; Traditional = ModeButton = false;
         }
         delegate bool EnumProc(IntPtr hwnd, IntPtr unused);
@@ -114,6 +115,7 @@ namespace Rustype {
                 k.SetValue("IdleSeconds", Idle); k.SetValue("AutoEnglish", English ? 1 : 0);
                 k.SetValue("SuggestionDelayMs",SuggestionDelayMs);
                 k.SetValue("HoverMs",HoverMs);
+                k.SetValue("TranslateOnPause",TranslateOnPause ? 1 : 0);
                 k.SetValue("Completions", Completions ? 1 : 0); k.SetValue("Emoji", Emoji ? 1 : 0);
             }
             var name = new StringBuilder(128);

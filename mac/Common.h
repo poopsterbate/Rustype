@@ -3,15 +3,21 @@
 static NSString *const RTDomain = @"io.github.poopsterbate.Rustype";
 static NSString *const RTChange = @"io.github.poopsterbate.Rustype.PreferencesChanged";
 static NSString *const RTDelayKey = @"SuggestionDelayMs";
-enum { RTDefaultDelay = 300, RTMaxDelay = 1000, RTDelayStep = 50 };
+enum { RTDefaultDelay = 0, RTMaxDelay = 1000, RTDelayStep = 50 };
 static NSUserDefaults *Prefs(void) {
     static NSUserDefaults *p;
     if (!p) {
         p=[[NSUserDefaults alloc] initWithSuiteName:RTDomain];
-        [p registerDefaults:@{@"HoverMs":@700,@"Scale":@100,@"Spacing":@1,@"IdleSeconds":@3,RTDelayKey:@(RTDefaultDelay),
+        [p registerDefaults:@{@"TranslateOnPause":@YES,@"HoverMs":@700,@"Scale":@100,@"Spacing":@1,@"IdleSeconds":@3,RTDelayKey:@(RTDefaultDelay),
           @"AutoEnglish":@YES,@"Completions":@YES,@"Emoji":@YES,@"SwitchKey":@57,@"SwitchPopup":@YES}];
     }
     return p;
+}
+static NSInteger TranslationDelayMs(void) {
+    return MAX(0,MIN(2000,[Prefs() integerForKey:@"HoverMs"]));
+}
+static BOOL TranslateOnPause(void) {
+    return [Prefs() boolForKey:@"TranslateOnPause"] && TranslationDelayMs()>0;
 }
 static NSInteger SuggestionDelayMs(void) {
     NSInteger value=[Prefs() integerForKey:RTDelayKey];

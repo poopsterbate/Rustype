@@ -14,7 +14,7 @@ Your keyboards and Windows default will stay the same.	保留现有键盘和默�
 Setting up the Windows input method and Rustype Settings.	正在安装 Windows 输入法和 Rustype 设置。	正在安裝 Windows 輸入法和 Rustype 設定。
 You can leave your apps open.	无需关闭正在使用的应用。	無需關閉正在使用的應用程式。
 Rustype is ready	Rustype 已安装	Rustype 已安裝
-Open Rustype Settings from Start to choose your theme and Chinese output.	从开始菜单打开 Rustype 设置，选择主题和简繁体。	從開始功能表開啟 Rustype 設定，選擇佈景主題和簡繁體。
+Open Rustype Settings from Start to customize typing and translations.	从开始菜单打开 Rustype 设置，调整输入和翻译选项。	從開始功能表開啟 Rustype 設定，調整輸入和翻譯選項。
 Press Win + Space and select Rustype 全拼.	按 Win + 空格，选择 Rustype 全拼。	按 Win + 空白鍵，選擇 Rustype 全拼。
 Setup couldn’t finish	未能完成安装	未能完成安裝
 Check that your account can install Windows input methods and try again.	请确认你的账户有权安装 Windows 输入法，然后重试。	請確認你的帳號有權安裝 Windows 輸入法，然後重試。
@@ -152,10 +152,22 @@ Switch to a different keyboard first, then click Reload input method.	请先切�
 Select Rustype again in the input menu to use the installed version.	从输入法菜单重新选择 Rustype 即可使用新版本。	從輸入法選單重新選擇 Rustype 即可使用新版本。
 Quit Rustype in Activity Monitor, then select it in the input menu.	在「活动监视器」中退出 Rustype，然后从输入法菜单重新选择它。	在「活動監視器」中結束 Rustype，然後從輸入法選單重新選擇它。
 Show extra 中 / 英 button	额外显示中 / 英按钮	額外顯示中 / 英按鈕
-Hover translation	悬停翻译	停留翻譯
-Increase Hover translation	增加悬停翻译等待时间	增加停留翻譯等待時間
-Decrease Hover translation	减少悬停翻译等待时间	減少停留翻譯等待時間
-Chinese ↔ English with tones. Set to 0 to turn off.	中英互译，附带声调。设为 0 即可关闭。	中英互譯，附帶聲調。設為 0 即可關閉。
+Quick setup	快速设置	快速設定
+Back	上一步	上一步
+Next	下一步	下一步
+Translations	翻译	翻譯
+Translation delay	翻译延迟	翻譯延遲
+Hover only	仅悬停	僅限滑鼠停留
+On pause	停顿时	停頓時
+Look up words offline before pressing Space.	按空格前，停一下就能离线查词。	按空白鍵前，停一下就能離線查詞。
+Space ends automatic English and returns to Pinyin.	自动切换到英文后，按空格即可返回拼音。	自動切換到英文後，按空白鍵即可回到拼音。
+Pause on a word or hover over a suggestion.	停止输入片刻，或将鼠标停在候选词上。	暫停輸入片刻，或將滑鼠停在候選字詞上。
+Move the pointer over a suggestion and wait.	将鼠标停在候选词上片刻。	將滑鼠停在候選字詞上片刻。
+You can turn translations back on in Typing.	在「输入」中可以重新开启翻译。	在「輸入」中可以重新開啟翻譯。
+Pause on the highlighted word or a complete English word. Only dictionary matches appear.	在高亮候选词或完整英文单词上停顿片刻。仅显示离线词典收录的释义。	在反白的候選字詞或完整英文單字上停頓片刻。僅顯示離線字典收錄的釋義。
+Hover over a Chinese or English suggestion. Only dictionary matches appear.	将鼠标停在中文或英文候选词上。仅显示离线词典收录的释义。	將滑鼠停在中文或英文候選字詞上。僅顯示離線字典收錄的釋義。
+Increase Translation delay	增加翻译延迟	增加翻譯延遲
+Decrease Translation delay	减少翻译延迟	減少翻譯延遲
 Left-click to switch. Right-click for Settings.	左键切换中英文，右键打开设置。	按左鍵切換中英文，按右鍵開啟設定。
 Updates are verified before the macOS installer opens.	打开 macOS 安装包前会验证更新签名。	開啟 macOS 安裝程式前會驗證更新簽章。
 Update installed	更新已安装	更新已安裝

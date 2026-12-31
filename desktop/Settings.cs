@@ -70,7 +70,8 @@ namespace Rustype {
         StackPanel updateOptions;
         TextBlock progressText, statusTitle, statusDetail;
         ScaleTransform meter;
-        bool quick;
+        bool quick, reopened;
+        int setupStep;
         bool picking;
         public Settings(Preferences p, Release release, string startPage = null) : base("Rustype Settings", 796, 695) {
             prefs = p;
@@ -97,7 +98,7 @@ namespace Rustype {
         }
         void SizeForSetup() {
             Title = "Rustype · Quick setup";
-            MinWidth=0; MinHeight=0; Width=530; Height=566;
+            MinWidth=0; MinHeight=0; Width=550; Height=594;
             ResizeMode=ResizeMode.CanMinimize;
         }
         FrameworkElement ThemePicker() {
@@ -109,6 +110,8 @@ namespace Rustype {
         void FinishSetup(bool more) {
             try {prefs.Save();}catch(Exception ex){Prompt("Settings couldn’t be saved",Lang.Error(ex));return;}
             if(!more){ Close();return; }
+            picking=false;
+            System.Windows.Input.InputMethod.SetIsInputMethodEnabled(this,true);
             quick=false; Title="Rustype Settings";
             var area=SystemParameters.WorkArea;
             ResizeMode=ResizeMode.CanResize;
@@ -117,21 +120,42 @@ namespace Rustype {
             Draw();
             Reveal(Content as UIElement);
         }
+        void SetupPage(int index) {
+            picking=false;
+            System.Windows.Input.InputMethod.SetIsInputMethodEnabled(this,true);
+            setupStep=index;
+            Draw();
+            Reveal(Content as UIElement);
+        }
         void QuickSetup() {
-            var header = Stack(true,Logo(44),Space(Stack(false,Text("Welcome to Rustype",22,TextInk,Bold),
-                Text("Press Win + Space and choose Rustype 全拼.",13,Muted,Normal)),14,0,0,0));
-            var buttons=Stack(true,Command("More settings",()=>FinishSetup(true),false),
-                Space(Command("Done",()=>FinishSetup(false),true),10,0,0,0));
-            buttons.HorizontalAlignment=HorizontalAlignment.Right;
-            var body=Stack(false,Space(header,0,0,0,23),
-                Row("Language",null,Languages(Draw)),
-                Row("Theme",null,ThemePicker()),
-                AccentRow(),
-                Row("Chinese output",null,ScriptPicker()),
-                Space(Text("Try typing nihao and press Space for 你好. You can change these options anytime in Rustype Settings.",13,Muted,Normal),2,6,2,0));
+            var headings=new[]{"Welcome to Rustype","Typing","Translations"};
+            var hints=new[]{"Press Win + Space and choose Rustype 全拼.",
+                "Space ends automatic English and returns to Pinyin.",
+                "Look up words offline before pressing Space."};
+            var badge=Box(Text((setupStep+1)+" / 3",13,Primary,Bold),Pale,6,10,5);
+            badge.VerticalAlignment=VerticalAlignment.Center;
+            var heading=Stack(false,Text(headings[setupStep],22,TextInk,Bold),Space(Text(hints[setupStep],13,Muted,Normal),0,3,0,0));
+            var header=Pair(Space(heading,14,0,8,0),badge);
+            var logo=Logo(44);DockPanel.SetDock(logo,Dock.Left);header.Children.Insert(0,logo);
+            var body=Stack(false,Space(header,0,0,0,21));
+            if(setupStep==0) {
+                body.Children.Add(Row("Language",null,Languages(Draw)));
+                body.Children.Add(Row("Theme",null,ThemePicker()));
+                body.Children.Add(AccentRow());
+                body.Children.Add(Row("Chinese output",null,ScriptPicker()));
+                body.Children.Add(Space(Text("Try typing nihao and press Space for 你好. You can change these options anytime in Rustype Settings.",13,Muted,Normal),2,6,2,0));
+            } else if(setupStep==1) Typing(body);
+            else Translations(body);
+            var buttons=Stack(true);
+            if(setupStep>0) buttons.Children.Add(Space(Command("Back",()=>SetupPage(setupStep-1),false),0,0,9,0));
+            if(setupStep<2) buttons.Children.Add(Command("Next",()=>SetupPage(setupStep+1),true));
+            else buttons.Children.Add(Command("Done",()=>FinishSetup(reopened),true));
+            var settings=ButtonOf(Text("More settings",13,Primary,Bold),"More settings",()=>FinishSetup(true),Brushes.Transparent,2,6);
+            settings.HorizontalAlignment=HorizontalAlignment.Left;
+            var footer=Space(Pair(settings,buttons),0,9,0,0);
             var layout=new DockPanel();
-            DockPanel.SetDock(buttons,Dock.Bottom);
-            layout.Children.Add(buttons); layout.Children.Add(body);
+            DockPanel.SetDock(footer,Dock.Bottom);layout.Children.Add(footer);
+            layout.Children.Add(new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
             ScreenContent(Box(layout,Bg,0,24,24));
         }
         void BuildShell() {
@@ -200,6 +224,7 @@ namespace Rustype {
             if(changed){ viewport.ScrollToTop();Reveal(body); }
         }
         void Save() {
+            if(quick){Draw();return;}
             try { prefs.Save(); } catch(Exception ex) {
                 Prompt("Settings couldn’t be saved",Lang.Error(ex));return;
             }
@@ -210,7 +235,7 @@ namespace Rustype {
             labels.VerticalAlignment = VerticalAlignment.Center;
             if (desc != null) labels.Children.Add(Space(Text(desc,12.5,Muted,Normal),0,4,0,0));
             right.VerticalAlignment = VerticalAlignment.Center;
-            bool typing = !quick && page == 1;
+            bool typing = quick ? setupStep>0 : page==1;
             var row = Box(Pair(Space(labels,0,0,12,0),right),Panel,9,16,typing?8:13,Line);
             row.MinHeight = typing?58:68;
             return Space(row,0,0,0,typing?6:8);
@@ -340,7 +365,7 @@ namespace Rustype {
             return new System.Windows.Input.KeyConverter().ConvertToInvariantString(key) ?? key.ToString();
         }
         void Typing(Panel body) {
-            body.Children.Add(Row("Chinese output","Full Pinyin",ScriptPicker()));
+            if(!quick)body.Children.Add(Row("Chinese output","Full Pinyin",ScriptPicker()));
             var keyButton=Command(picking?"Press a key…":KeyName(prefs.SwitchKey),()=>SetPicking(true),picking);
             keyButton.ToolTip=T("Change key");
             var reset=ButtonOf(Text(picking?"Cancel":"Reset",13,Primary,Bold),"Reset",()=>{
@@ -348,27 +373,31 @@ namespace Rustype {
                 prefs.SwitchKey=16; Save();
             },Brushes.Transparent,7,7);
             body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
-            body.Children.Add(Row("Show language on switch","Briefly show 中文 or English near the cursor.",
-                Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
-            body.Children.Add(Row("Show extra 中 / 英 button","Left-click to switch. Right-click for Settings.",
-                Switch("Show extra 中 / 英 button",prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));
-            const string shortcut="Disable five-Shift shortcut";
-            bool? disabled=FiveShift.Disabled();
-            FrameworkElement shortcutControl;
-            if(disabled.HasValue) {
-                shortcutControl=Switch(shortcut,disabled.Value,()=>{
-                    bool ok=FiveShift.SetDisabled(!disabled.Value);
-                    Draw();
-                    if(!ok)Prompt(shortcut,"Windows couldn’t change the Sticky Keys shortcut.");
-                });
-            }else shortcutControl=Text("Unavailable",13,Muted,Normal);
-            body.Children.Add(Row(shortcut,"Stops the Windows Sticky Keys prompt in all apps.",shortcutControl));
+            if(!quick) {
+                body.Children.Add(Row("Show language on switch","Briefly show 中文 or English near the cursor.",
+                    Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
+                body.Children.Add(Row("Show extra 中 / 英 button","Left-click to switch. Right-click for Settings.",
+                    Switch("Show extra 中 / 英 button",prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));
+                const string shortcut="Disable five-Shift shortcut";
+                bool? disabled=FiveShift.Disabled();
+                FrameworkElement shortcutControl;
+                if(disabled.HasValue) {
+                    shortcutControl=Switch(shortcut,disabled.Value,()=>{
+                        bool ok=FiveShift.SetDisabled(!disabled.Value);
+                        Draw();
+                        if(!ok)Prompt(shortcut,"Windows couldn’t change the Sticky Keys shortcut.");
+                    });
+                }else shortcutControl=Text("Unavailable",13,Muted,Normal);
+                body.Children.Add(Row(shortcut,"Stops the Windows Sticky Keys prompt in all apps.",shortcutControl));
+            }
             body.Children.Add(Row("Automatic English","Switch only for a recognized English word.",
                 Switch("Automatic English",prefs.English,()=>{prefs.English=!prefs.English;Save();})));
-            var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" "+T("sec"),
-                ()=>{prefs.Idle--; Save();},()=>{prefs.Idle++;Save();},prefs.Idle>0,prefs.Idle<60);
-            idle.IsEnabled=prefs.English;
-            body.Children.Add(Row("Return to Pinyin after a pause","Keeps your English text. Space ends the word.",idle));
+            if(!quick) {
+                var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" "+T("sec"),
+                    ()=>{prefs.Idle--; Save();},()=>{prefs.Idle++;Save();},prefs.Idle>0,prefs.Idle<60);
+                idle.IsEnabled=prefs.English;
+                body.Children.Add(Row("Return to Pinyin after a pause","Keeps your English text. Space ends the word.",idle));
+            }
             var complete=Switch("English suggestions",prefs.Completions,()=>{prefs.Completions=!prefs.Completions;Save();});
             body.Children.Add(Row("English suggestions","Tab accepts a completion, spelling or punctuation fix.",complete));
             int delay=prefs.SuggestionDelayMs;
@@ -377,13 +406,34 @@ namespace Rustype {
                 ()=>{prefs.SuggestionDelayMs=Math.Min(Preferences.MaxDelay,delay+Preferences.DelayStep);Save();},
                 delay>0,delay<Preferences.MaxDelay);
             body.Children.Add(Row("English suggestion delay","Set to 0 ms for immediate suggestions.",pause));
-            int hover=prefs.HoverMs;
-            var dwell=Step("Hover translation",hover==0?"Off":hover+" "+T("ms"),
-                ()=>{prefs.HoverMs=Math.Max(0,hover-100);Save();},
-                ()=>{prefs.HoverMs=Math.Min(2000,hover+100);Save();},hover>0,hover<2000);
-            body.Children.Add(Row("Hover translation","Chinese ↔ English with tones. Set to 0 to turn off.",dwell));
             body.Children.Add(Row("Emoji suggestions","Show matching emoji alongside words.",
                 Switch("Emoji suggestions",prefs.Emoji,()=>{prefs.Emoji=!prefs.Emoji;Save();})));
+            if(!quick)Translations(body);
+        }
+        void Translations(Panel body) {
+            int delay=prefs.HoverMs;
+            int mode=delay==0?0:prefs.TranslateOnPause?2:1;
+            body.Children.Add(Row("Translations",null,Choices("Translations",new[]{"Off","Hover only","On pause"},mode,i=>{
+                if(i==0)prefs.HoverMs=0;
+                else {prefs.TranslateOnPause=i==2; if(delay==0)prefs.HoverMs=700;}
+            })));
+            if(mode!=0) {
+                var dwell=Step("Translation delay",delay+" "+T("ms"),
+                    ()=>{prefs.HoverMs=Math.Max(100,delay-100);Save();},
+                    ()=>{prefs.HoverMs=Math.Min(2000,delay+100);Save();},delay>100,delay<2000);
+                body.Children.Add(Row("Translation delay",mode==2?"Pause on a word or hover over a suggestion.":"Move the pointer over a suggestion and wait.",dwell));
+            }
+            if(!quick)return;
+            if(mode==0){
+                body.Children.Add(Space(Text("You can turn translations back on in Typing.",14,Muted,Normal),2,12,2,0));
+                return;
+            }
+            var sample=Stack(false,Text("nihao",13,Primary,Bold),
+                Space(Text("你好    nǐ hǎo    ·    hello / hi",17,TextInk,Bold),0,3,0,14),
+                Text(mode==2?"number":"numbe → number",13,Primary,Bold),
+                Space(Text(prefs.Traditional?"數字    ·    shù zì":"数字    ·    shù zì",17,TextInk,Bold),0,3,0,0));
+            body.Children.Add(Space(Box(sample,Side,10,18,14,Line),0,6,0,0));
+            body.Children.Add(Space(Text(mode==2?"Pause on the highlighted word or a complete English word. Only dictionary matches appear.":"Hover over a Chinese or English suggestion. Only dictionary matches appear.",13,Muted,Normal),2,12,2,0));
         }
         const string Repository="https://github.com/poopsterbate/Rustype";
         void OpenProject(bool licenses) {
@@ -413,7 +463,8 @@ namespace Rustype {
             policy.Children.Add(Space(Text("Manual checks use the source you set in Updates.",13,Muted,Normal),0,3,0,0));
             body.Children.Add(Box(policy,Panel,12,18,16,Line));
             body.Children.Add(Space(Stack(true,Command("View on GitHub",()=>OpenProject(false),true),
-                Space(Command("Data licenses",()=>OpenProject(true),false),10,0,0,0)),0,18,0,0));
+                Space(Command("Data licenses",()=>OpenProject(true),false),10,0,0,0),
+                Space(Command("Quick setup",()=>{quick=true;reopened=true;SizeForSetup();SetupPage(0);},false),10,0,0,0)),0,18,0,0));
         }
         void Updates(Panel body) {
             statusCard=Box(null,Panel,12,20,18,Line);
@@ -577,10 +628,15 @@ namespace Rustype {
                         ui.Draw();ui.Snapshot(Path.Combine(args[1],"settings-"+i+".png"),780,656);
                     }
                     ui.quick=true; ui.SizeForSetup();
+                    for(int step=0;step<3;step++){
+                        ui.setupStep=step;ui.Draw();ui.Snapshot(Path.Combine(args[1],"welcome-"+step+".png"),534,555);
+                    }
                     for(int i=0;i<2;i++) {
                         ui.sample=i==1;ui.prefs.Theme=i==0?0:2;ui.prefs.Traditional=i==1;
                         Lang.Mode=i==0?2:3;
-                        ui.Draw();ui.Snapshot(Path.Combine(args[1],"quick-"+i+".png"),514,527);
+                        for(int step=0;step<3;step++){
+                            ui.setupStep=step;ui.Draw();ui.Snapshot(Path.Combine(args[1],"quick-"+i+(step==0?"":"-"+step)+".png"),534,555);
+                        }
                         new ColorPicker(0x1476d4,i==1).Render(Path.Combine(args[1],"rgb-"+i+".png"));
                         ui.quick=false;ui.page=i+1;ui.Draw();ui.Snapshot(Path.Combine(args[1],"localized-"+i+".png"),780,656);ui.quick=true;
                     }

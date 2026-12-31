@@ -57,9 +57,11 @@ key in Rustype or change that option in Keyboard settings.
 1. [Download RustypeSetup.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)
    for x64 Windows 10 or 11 with .NET Framework 4.8. Run it and approve the
    Windows administrator prompt. Your other keyboards and default stay in place.
-2. Quick setup starts with **System** and **Simplified**. Choose a light or
-   dark theme if you prefer. Settings and suggestions use the same theme.
-   Choose **Traditional** to type traditional characters with the same Pinyin.
+2. Quick setup walks through appearance, typing and translations. It starts
+   with your system language, theme and accent, Simplified Chinese, one-word
+   automatic English, immediate suggestions and emoji. Choose **Traditional**
+   to use the same Pinyin for traditional characters. Reopen the guide from
+   **Rustype Settings → About → Quick setup** on Windows or Mac.
 3. Press **Win + Space**, choose **Rustype 全拼**, type `nihao` and press
    **Space** for 你好.
 
@@ -72,8 +74,8 @@ certificate. Updates have a separate signature checked by Rustype Settings.
    This universal installer includes both apps for macOS 13 or later on
    Apple silicon and Intel. It has no Apple Developer ID signature or notarization.
    [macOS may block installation](https://support.apple.com/en-us/102445).
-2. Open **Rustype Settings** in Applications to pick your theme, color and
-   Chinese output. Click **Open Keyboard Settings**.
+2. Open **Rustype Settings** in Applications and go through Quick setup.
+   Click **Open Keyboard Settings**.
 3. In **Keyboard → Text Input → Edit → +**, find **Rustype 全拼** under
    **Chinese, Simplified**. Add it and select it from the input menu.
    If it is missing, log out and back in. Type `nihao` and press **Space**.
@@ -82,7 +84,7 @@ The Mac input method uses InputMethodKit and AppKit. Compatible engine and
 dictionary updates take effect when you finish the current word. Reopen
 Settings to use its updated interface.
 
-**Upgrading from 1.2.5 or earlier** or installing a change to the input
+**Upgrading from 1.2.7 or earlier** or installing a change to the input
 method host itself? Finish typing and select another keyboard. Quit and
 reopen **Rustype Settings → Updates**. Click **Reload input method** if
 shown, then select Rustype again. If the old input method is still running,
@@ -103,17 +105,23 @@ tone marks are a reading aid. Keep typing plain letters. Use **←** or **→**
 to highlight another candidate. Initials and spelling repairs show the full
 reading too, for example `sjb` → 神经病 · **shén jīng bìng**.
 
-| Hover over a suggestion | After 700 ms |
-| --- | --- |
-| 你好 | nǐ hǎo · hello / hi |
-| 银行 | yín háng · bank |
-| `number` after typing `numbe` or `numbar` in English | 数字 · shù zì |
+Pause **before pressing Space**. By default, Rustype looks up the
+highlighted candidate automatically. You can also hover over another word.
 
-The definition temporarily replaces the top line. Move away or keep typing
-to dismiss it. Hovering never selects a word. **Typing → Hover translation**
-sets the delay in 100 ms steps up to 2,000 ms. Set it to **0** to turn it off.
-This works on visible suggestions in both languages. A correctly spelled
-English word can have no suggestion to hover over.
+| What to try | After 700 ms |
+| --- | --- |
+| Type `nihao` for 你好 | nǐ hǎo · hello / hi |
+| Type `yinhang` for 银行 | yín háng · bank |
+| `number` after typing `numbe` or `numbar` in English | 数字 · shù zì |
+| Type the whole word `icon` in English | 图标 · tú biāo |
+
+The meaning appears above the candidates. A complete English word gets a
+small translation by itself. Keep typing to dismiss it. Looking up a word
+leaves your text unchanged.
+
+In **Settings → Typing → Translations**, choose **On pause**, **Hover only**
+or **Off**. The translation delay is adjustable from 100 to 2,000 ms.
+Updates keep your saved delays and respect an earlier Off setting.
 
 The offline dictionary gives a common reading and a short meaning. Names,
 new combinations and words with several readings can be ambiguous. If a
@@ -152,7 +160,7 @@ Use an apostrophe to mark a boundary, as in `xi'an`. Full Pinyin takes priority
 when a word is ambiguous. The offline English dictionary is finite, so use
 manual English for names and unusual spellings. Corrections cover common
 spelling mistakes, contractions and spacing after punctuation. They only
-apply when you select one. The default English suggestion delay is 300 ms.
+apply when you select one. English suggestions appear immediately by default.
 Use **Typing → English suggestion delay** to set it from 0 to 1,000 ms
 in 50 ms steps. Set it to 0 for immediate suggestions. This setting is
 independent of the automatic return to Pinyin.
@@ -229,7 +237,7 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 ### Windows 安装
 
 1. [下载 RustypeSetup.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)，适用于装有 .NET Framework 4.8 的 x64 版 Windows 10 和 11。运行安装包，根据 Windows 提示授予管理员权限。安装会保留原有键盘和默认输入法。
-2. 首次设置默认选择**跟随系统（System）**和**简体（Simplified）**。也可以指定浅色或深色，设置窗口和候选框会一起切换。选择**繁體（Traditional）**后，仍然用全拼输入。
+2. 快速设置分为外观、输入和翻译三步。默认跟随系统语言、主题和强调色，使用简体中文，开启单词级自动英文、即时英文建议和表情推荐。选择繁体后仍可用全拼输入。Windows 和 Mac 上都可以从「Rustype 设置 → 关于 → 快速设置」重新打开。
 3. 按 **Win + 空格** 切换到 **Rustype 全拼**，输入 `nihao`，按空格即可打出「你好」。
 
 安装包没有 Windows Authenticode 证书，系统可能显示「未知发布者」。Rustype 设置程序会单独验证更新签名。
@@ -237,12 +245,12 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 ### macOS 安装
 
 1. [下载并打开 Rustype.pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)。通用安装包包含输入法和设置程序，支持搭载 Apple 芯片或 Intel 处理器的 Mac，需要 macOS 13 或更高版本。安装包未使用 Apple 开发者 ID 签名，也未经 Apple 公证，[macOS 可能阻止安装](https://support.apple.com/zh-cn/102445)。
-2. 在「应用程序」中打开 **Rustype 设置**，选择主题、颜色和简繁体，再点击「打开键盘设置」。
+2. 在「应用程序」中打开 **Rustype 设置**，按提示完成快速设置，点击「打开键盘设置」。
 3. 前往「键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 **Rustype 全拼**，然后从输入法菜单切换到 Rustype。如果没有看到 Rustype，请注销后重新登录。输入 `nihao` 并按空格即可打出「你好」。
 
 Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后台加载，当前词输入完毕后自动切换。重新打开设置即可使用新版界面。
 
-**从 1.2.5 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
+**从 1.2.7 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
 
 如需卸载，先关闭自动更新，在键盘设置中移除 Rustype。注销并重新登录后，移除 `/Library/Input Methods/Rustype.app`、`/Applications/Rustype Settings.app`、`/Library/Application Support/Rustype` 和 `/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`。下次开机时系统将不再加载此任务。移除任一应用后，更新程序会直接退出。
 
@@ -250,13 +258,18 @@ Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后�
 
 输入 `nihao`，候选框会在原拼音旁显示 **nǐ hǎo**。直接输入字母即可，无需输入声调。用 **←** 和 **→** 切换当前候选。简拼和纠错也会显示完整读音，例如 `sjb` → 神经病 · **shén jīng bìng**。
 
-| 将鼠标停在候选词上 | 默认停留 700 毫秒后显示 |
-| --- | --- |
-| 你好 | nǐ hǎo · hello / hi |
-| 银行 | yín háng · bank |
-| 英文模式输入 `numbe` 或 `numbar` 后出现的 `number` | 数字 · shù zì |
+在**按空格之前**停顿片刻，Rustype 默认会自动查询高亮候选词。也可以将鼠标停在其他候选词上查看释义。
 
-释义暂时显示在候选框上方的输入行。移开鼠标或继续打字即可恢复，悬停不会选词。打开「输入 → 悬停翻译」可按 100 毫秒调节等待时间，最长 2,000 毫秒，设为 **0** 即可关闭。此功能只用于已显示的候选词。已拼写正确的英文单词可能不会显示候选框。
+| 输入示例 | 默认停顿 700 毫秒后显示 |
+| --- | --- |
+| Type `nihao` for 你好 | nǐ hǎo · hello / hi |
+| Type `yinhang` for 银行 | yín háng · bank |
+| 英文模式输入 `numbe` 或 `numbar` 后出现的 `number` | 数字 · shù zì |
+| 英文模式输入完整单词 `icon` | 图标 · tú biāo |
+
+释义显示在候选词上方。已拼写正确的英文单词会单独显示一行翻译。继续输入后释义自动消失，原文保持不变。
+
+打开「设置 → 输入 → 翻译」可选择「停顿时」「仅悬停」或「关」。翻译延迟可在 100 至 2,000 毫秒之间调节。升级时会保留原有延迟设置，先前关闭翻译的用户仍保持关闭。
 
 离线词典提供常用读音和简短释义，多音字或人名的读音可能因语境而异。词典中没有的新词和名字会尽量逐字标注读音，查不到整词释义时保留原有提示。
 
@@ -287,7 +300,7 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 ![候选框外观设置](docs/settings.png)
 
-英文建议默认延迟 300 毫秒。在「输入 → 英文建议延迟」中可以每次调整 50 毫秒，范围为 0 到 1,000 毫秒。设为 0 即可立即显示，不影响停顿后切回拼音的时间。按 Tab 可立即接受建议。已识别的完整单词不会再提示更长的词，例如输入 `icon` 不再提示 `iconic`。表情建议可单独开关。中文候选仍即时显示。新增了部分人名和地名，例如输入 `hangzhoudongzhan` 可选「杭州东站」。
+英文建议默认即时显示。在「输入 → 英文建议延迟」中可以每次调整 50 毫秒，范围为 0 到 1,000 毫秒。设为 0 即可立即显示，不影响停顿后切回拼音的时间。按 Tab 可立即接受建议。已识别的完整单词不会再提示更长的词，例如输入 `icon` 不再提示 `iconic`。表情建议可单独开关。中文候选仍即时显示。新增了部分人名和地名，例如输入 `hangzhoudongzhan` 可选「杭州东站」。
 
 ### 隐私与更新
 

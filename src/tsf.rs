@@ -370,7 +370,13 @@ impl Session {
                     if engine.delay_suggestions() {
                         let view = engine.view();
                         drop(engine);
-                        s.popup().show(view, anchor);
+                        s.popup().reveal(view, anchor);
+                    } else if s.popup().preferences().pause_ms() > 0
+                        && engine.quiet_word().is_some()
+                        && let Some(info) = engine.translation(0)
+                    {
+                        drop(engine);
+                        s.popup().definition(info, anchor);
                     }
                 },
             )
@@ -499,10 +505,11 @@ impl Session {
             }
         } else if manual {
             if !(0x41..=0x5a).contains(&key)
-                || !self
-                    .popup
-                    .get()
-                    .is_some_and(|p| p.preferences().completions || p.preferences().emoji)
+                || !self.popup.get().is_some_and(|p| {
+                    p.preferences().completions
+                        || p.preferences().emoji
+                        || p.preferences().pause_ms() > 0
+                })
             {
                 return None;
             }
@@ -667,6 +674,7 @@ impl Session {
                 engine.traditional = prefs.traditional;
                 engine.hide_completions = !prefs.completions;
                 engine.hide_emoji = !prefs.emoji;
+                engine.translate_words = prefs.pause_ms() > 0;
                 self.timeout.set(if self.manual_english.get() {
                     Duration::ZERO
                 } else {
@@ -722,13 +730,22 @@ impl Session {
                 self.popup().timer(self.timeout.get().as_millis() as u32);
             }
         }
-        let delay = self.popup().preferences().suggestion_delay_ms;
-        if delay != 0 && self.engine().borrow().delay_suggestions() {
+        let (delay, definition) = {
+            let engine = self.engine().borrow();
+            if engine.delay_suggestions() {
+                (prefs.suggestion_delay_ms, false)
+            } else if prefs.pause_ms() > 0 && engine.quiet_word().is_some() {
+                (prefs.pause_ms(), true)
+            } else {
+                (0, false)
+            }
+        };
+        if delay != 0 {
             if self.anchor.get().is_none() {
                 self.anchor
                     .set(Some(checked.caret.unwrap_or_else(popup::caret)));
             }
-            self.popup().defer_suggestion(delay);
+            self.popup().defer_suggestion(delay, definition);
             return true;
         }
         let view = {

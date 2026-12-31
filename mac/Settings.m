@@ -54,7 +54,7 @@ static NSString *KeyName(NSEvent *event) {
     PickerWindow *_window;
     NSView *_body;
     NSSegmentedControl *_tabs;
-    NSInteger _tab,_page,_language;
+    NSInteger _tab,_page,_language,_setupStep;
     BOOL _quick,_busy;
     BOOL _failure,_success;
     NSString *_status;
@@ -87,7 +87,13 @@ static NSString *KeyName(NSEvent *event) {
     if([sender isKindOfClass:NSSegmentedControl.class]){
         NSInteger index=((NSSegmentedControl *)sender).selectedSegment;
         if([key isEqual:@"Tab"]){_window.pick=nil;_tab=index;[self draw];return;}
-        [Prefs() setInteger:index forKey:key];
+        if([key isEqual:@"Translations"]) {
+            if(!index)[Prefs() setInteger:0 forKey:@"HoverMs"];
+            else {
+                if(!TranslationDelayMs())[Prefs() setInteger:700 forKey:@"HoverMs"];
+                [Prefs() setBool:index==2 forKey:@"TranslateOnPause"];
+            }
+        }else [Prefs() setInteger:index forKey:key];
     }else if([sender isKindOfClass:NSButton.class]){
         [Prefs() setBool:((NSButton *)sender).state==NSControlStateValueOn forKey:key];
         [self notify];return;
@@ -132,6 +138,7 @@ static NSString *KeyName(NSEvent *event) {
     NSSegmentedControl *bar=[NSSegmentedControl segmentedControlWithLabels:names trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(setOption:)];
     bar.identifier=key;
     bar.selectedSegment=title?[Prefs() integerForKey:key]:_tab;
+    if([key isEqual:@"Translations"])bar.selectedSegment=!TranslationDelayMs()?0:TranslateOnPause()?2:1;
     bar.frame=NSMakeRect(title?192:57,y-4,title?330:434,29);
     bar.segmentDistribution=NSSegmentDistributionFill;
     if(title)[_body addSubview:bar];
@@ -170,7 +177,7 @@ static NSString *KeyName(NSEvent *event) {
     [step setAccessibilityLabel:Tr(title)];
     if(delay)step.toolTip=Tr(@"Set to 0 ms for immediate suggestions.");
     step.target=self;step.action=@selector(setOption:);
-    if([key isEqual:@"HoverMs"])step.toolTip=Tr(@"Chinese ↔ English with tones. Set to 0 to turn off.");
+    if([key isEqual:@"HoverMs"])step.toolTip=Tr(TranslateOnPause()?@"Pause on a word or hover over a suggestion.":@"Move the pointer over a suggestion and wait.");
     NSString *suffix=(delay || [key isEqual:@"HoverMs"])?Tr(@"ms"):min==0?Tr(@"sec"):@"%";
     NSTextField *value=[NSTextField labelWithString:(delay || step.integerValue)?[NSString stringWithFormat:@"%ld %@",(long)step.integerValue,suffix]:Tr(@"Off")];
     value.frame=NSMakeRect(395,y,94,20);value.alignment=NSTextAlignmentRight;
@@ -178,31 +185,22 @@ static NSString *KeyName(NSEvent *event) {
 }
 - (void)draw {
     _window.appearance=Theme();_window.title=Tr(_quick?@"Welcome to Rustype":@"Rustype Settings");
-    NSInteger page=_quick?-1:_tab;
+    NSInteger page=_quick?-1-_setupStep:_tab;
     BOOL changing=page!=_page;_page=page;
     [_body removeFromSuperview];_progress=nil;
     _body=[[NSView alloc]initWithFrame:NSMakeRect(0,0,548,_quick?470:396)];
     [_window.contentView addSubview:_body];
     if(_tabs && (_quick || _language!=Language())){[_tabs removeFromSuperview];_tabs=nil;}
-    if(_quick) {
-        [self label:@"Welcome to Rustype" y:405 width:492 size:21 bold:YES];
-        [self label:@"Choose your theme and Chinese output. You can change these later in Rustype Settings." y:362 width:492 size:12 bold:NO];
-    }else if(!_tabs){
+    if(!_quick && !_tabs){
         _language=Language();
         [self segments:nil key:@"Tab" values:@[@"Appearance",@"Typing",@"Updates",@"About"] y:410];
     }
     _tabs.selectedSegment=_tab;
-    if(_quick || _tab==0) {
-        [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文"] y:_quick?310:350];
-        [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:_quick?258:300];
-    }
-    if(_quick || _tab==1)[self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:_quick?206:350];
     if(_quick) {
-        [self colors:154];
-        [self label:@"Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in." y:100 width:490 size:12 bold:NO];
-        [self button:@"Open Keyboard Settings" action:@selector(keyboard:) x:20 y:18 width:212];
-        [self button:@"Done" action:@selector(done:) x:407 y:18 width:116];
+        [self setup];
     }else if(_tab==0) {
+        [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文"] y:350];
+        [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:300];
         [self colors:247];
         [self step:@"Candidate size" key:@"Scale" min:80 max:180 increment:10 y:195];
         [self segments:@"Character spacing" key:@"Spacing" values:@[@"Compact",@"Regular",@"Wide"] y:144];
@@ -213,17 +211,9 @@ static NSString *KeyName(NSEvent *event) {
         sample.frame=NSMakeRect(25,69,488,45);sample.alignment=NSTextAlignmentCenter;[_body addSubview:sample];
         [self button:@"Open Keyboard Settings" action:@selector(keyboard:) x:166 y:22 width:216];
     }else if(_tab==1) {
-        [self label:@"Switch Chinese / English" y:296 width:258 size:13 bold:NO];
-        [self button:_window.pick?@"Press a key…":([Prefs() stringForKey:@"SwitchLabel"]?:@"Caps Lock") action:@selector(chooseKey:) x:269 y:289 width:158];
-        [self button:_window.pick?@"Cancel":@"Reset" action:@selector(defaultKey:) x:433 y:289 width:90];
-        [self toggle:@"Show language on switch" key:@"SwitchPopup" y:254];
-        [self toggle:@"Automatic English" key:@"AutoEnglish" y:216];
-        [self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:180];
-        [self toggle:@"English suggestions" key:@"Completions" y:140];
-        [self step:@"English suggestion delay" key:RTDelayKey min:0 max:RTMaxDelay increment:RTDelayStep y:104];
-        [self step:@"Hover translation" key:@"HoverMs" min:0 max:2000 increment:100 y:68];
-        [self toggle:@"Emoji suggestions" key:@"Emoji" y:28];
-
+        [self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:356];
+        [self typing:316];
+        [self translations:56];
     }else if(_tab==2) {
         [self updates];
     }else [self about];
@@ -235,6 +225,55 @@ static NSString *KeyName(NSEvent *event) {
         [_body.layer addAnimation:slide forKey:@"RustypePage"];
     }
 }
+- (void)typing:(CGFloat)y {
+    [self label:@"Switch Chinese / English" y:y width:240 size:13 bold:NO];
+    [self button:_window.pick?@"Press a key…":([Prefs() stringForKey:@"SwitchLabel"]?:@"Caps Lock") action:@selector(chooseKey:) x:269 y:y-7 width:158];
+    [self button:_window.pick?@"Cancel":@"Reset" action:@selector(defaultKey:) x:433 y:y-7 width:90];
+    CGFloat gap=_quick?54:36;
+    if(!_quick)[self toggle:@"Show language on switch" key:@"SwitchPopup" y:(y-=gap)];
+    [self toggle:@"Automatic English" key:@"AutoEnglish" y:(y-=gap)];
+    if(!_quick)[self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:(y-=gap)];
+    [self toggle:@"English suggestions" key:@"Completions" y:(y-=gap)];
+    [self step:@"English suggestion delay" key:RTDelayKey min:0 max:RTMaxDelay increment:RTDelayStep y:(y-=gap)];
+    [self toggle:@"Emoji suggestions" key:@"Emoji" y:y-gap];
+}
+- (void)translations:(CGFloat)y {
+    [self segments:@"Translations" key:@"Translations" values:@[@"Off",@"Hover only",@"On pause"] y:y];
+    if(TranslationDelayMs())[self step:@"Translation delay" key:@"HoverMs" min:100 max:2000 increment:100 y:y-(_quick?52:37)];
+}
+- (void)setup {
+    NSArray *titles=@[@"Welcome to Rustype",@"Typing",@"Translations"];
+    NSArray *hints=@[@"Choose your theme and Chinese output. You can change these later in Rustype Settings.",
+        @"Space ends automatic English and returns to Pinyin.",@"Look up words offline before pressing Space."];
+    [self label:titles[_setupStep] y:405 width:410 size:21 bold:YES];
+    NSTextField *progress=[NSTextField labelWithString:[NSString stringWithFormat:@"%ld / 3",(long)_setupStep+1]];
+    progress.frame=NSMakeRect(446,405,72,22);progress.alignment=NSTextAlignmentRight;
+    progress.textColor=NSColor.secondaryLabelColor;[_body addSubview:progress];
+    [self label:hints[_setupStep] y:362 width:492 size:12 bold:NO];
+    if(!_setupStep){
+        [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文"] y:310];
+        [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:258];
+        [self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:206];
+        [self colors:154];
+        [self label:@"Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in." y:100 width:490 size:12 bold:NO];
+    }else if(_setupStep==1){
+        [self typing:310];
+    }else{
+        [self translations:310];
+        if(TranslationDelayMs()){
+            [self label:@"nihao     →     你好    nǐ hǎo    ·    hello / hi" y:194 width:490 size:16 bold:YES];
+            [self label:Output(TranslateOnPause()?@"number     →     数字    ·    shù zì":@"numbe → number     →     数字    ·    shù zì") y:150 width:490 size:16 bold:YES];
+            [self label:TranslateOnPause()?@"Pause on the highlighted word or a complete English word. Only dictionary matches appear.":@"Hover over a Chinese or English suggestion. Only dictionary matches appear." y:105 width:490 size:12 bold:NO];
+        }else [self label:@"You can turn translations back on in Typing." y:242 width:490 size:12 bold:NO];
+    }
+    [self button:@"Open Keyboard Settings" action:@selector(keyboard:) x:20 y:18 width:212];
+    if(_setupStep)[self button:@"Back" action:@selector(previous:) x:278 y:18 width:116];
+    if(_setupStep<2)[self button:@"Next" action:@selector(next:) x:407 y:18 width:116];
+    else [self button:@"Done" action:@selector(done:) x:407 y:18 width:116];
+}
+- (void)previous:(id)sender { _window.pick=nil;_setupStep--;[self draw]; }
+- (void)next:(id)sender { _window.pick=nil;_setupStep++;[self draw]; }
+- (void)reopenSetup:(id)sender { _quick=YES;_setupStep=0;[self draw]; }
 - (void)project:(NSButton *)sender {
     NSString *address=@"https://github.com/poopsterbate/Rustype";
     if(sender.action==@selector(licenses:))
@@ -268,6 +307,7 @@ static NSString *KeyName(NSEvent *event) {
     [self label:@"By default, Rustype checks GitHub every 15 minutes. Download servers can see your IP address. Turn off automatic checks in Updates." y:63 width:496 size:12 bold:NO];
     [self button:@"View on GitHub" action:@selector(project:) x:22 y:6 width:162];
     [self button:@"Data licenses" action:@selector(licenses:) x:187 y:6 width:162];
+    [self button:@"Quick setup" action:@selector(reopenSetup:) x:352 y:6 width:168];
 }
 - (void)automatic:(NSButton *)sender {
     // This is a machine-wide setting. Only fixed file names are used.
@@ -333,7 +373,8 @@ static NSString *KeyName(NSEvent *event) {
     [self draw];
 }
 - (BOOL)verifyPages {
-    [self createWindow];_quick=YES;[self draw];_quick=NO;
+    [self createWindow];
+    if(SuggestionDelayMs()!=0 || TranslationDelayMs()!=700 || !TranslateOnPause())return NO;
     for(_tab=0;_tab<4;_tab++) {
         [self draw];
         if(!_tabs || _tabs.selectedSegment!=_tab || !_body.subviews.count)return NO;
@@ -346,7 +387,19 @@ static NSString *KeyName(NSEvent *event) {
             [Prefs() removeVolatileDomainForName:NSArgumentDomain];
             [Prefs() setVolatileDomain:@{RTDelayKey:ms,@"Language":language,@"IdleSeconds":@3} forName:NSArgumentDomain];
             if(!ms.integerValue) {
-                _tab=3;[self draw];
+                [self reopenSetup:nil];
+                for(int i=0;i<3;i++){
+                    SEL target=i==2?@selector(done:):@selector(next:);
+                    BOOL button=NO,option=NO;
+                    for(NSView *child in _body.subviews) {
+                        if([child isKindOfClass:NSButton.class] && ((NSButton *)child).action==target)button=YES;
+                        if([child.identifier isEqual:@[@"Traditional",RTDelayKey,@"Translations"][i]])option=YES;
+                    }
+                    if(!button || !option)return NO;
+                    if(i<2)[self next:nil];
+                }
+                [self previous:nil];if(_setupStep!=1)return NO;
+                _quick=NO;_tab=3;[self draw];
                 BOOL policy=NO,project=NO,licenses=NO,icon=NO;
                 for(NSView *child in _body.subviews) {
                     if([child isKindOfClass:NSImageView.class] && [[(NSImageView *)child image] isValid])icon=YES;
@@ -370,7 +423,7 @@ static NSString *KeyName(NSEvent *event) {
             for(NSView *child in _body.subviews){
                 if([child isKindOfClass:NSStepper.class] && [child.identifier isEqual:@"HoverMs"]) {
                     NSStepper *step=(NSStepper *)child;
-                    hover=step.minValue==0 && step.maxValue==2000 && step.increment==100 && step.integerValue==700;
+                    hover=step.minValue==100 && step.maxValue==2000 && step.increment==100 && step.integerValue==700;
                 }
                 if([child isKindOfClass:NSStepper.class] && [child.identifier isEqual:RTDelayKey]){
                     NSStepper *step=(NSStepper *)child;

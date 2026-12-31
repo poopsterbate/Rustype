@@ -43,6 +43,7 @@ pub struct Engine {
     pub traditional: bool,
     pub(crate) hide_completions: bool,
     pub(crate) hide_emoji: bool,
+    pub(crate) translate_words: bool,
     pub(crate) history: Option<History>,
 }
 
@@ -507,14 +508,24 @@ impl Engine {
             .or_else(|| self.code.get(start..start + choice.len()))
     }
 
-    // Called only after a deliberate hover, never to commit or rank text.
+    // A completed word has no selection. Its definition must never capture Tab or Space.
+    pub fn quiet_word(&self) -> Option<&str> {
+        let w = self.english.as_ref()?;
+        (!w.visible() && w.prefix.len() >= 2 && w.prefix.bytes().all(|c| c.is_ascii_alphabetic()))
+            .then_some(w.prefix.as_str())
+    }
+    // Look up a meaning only after a pause or hover.
     pub fn translation(&self, slot: usize) -> Option<String> {
         if slot >= PAGE {
             return None;
         }
         let choice = self.choices.get(self.cursor / PAGE * PAGE + slot);
-        let word = if let Some(w) = &self.english {
-            w.items.get(slot)?
+        let word: &str = if let Some(w) = &self.english {
+            if slot == 0 && !w.visible() {
+                self.quiet_word()?
+            } else {
+                w.items.get(slot)?
+            }
         } else if let Some(view) = &self.unresolved {
             view.items.get(slot)?
         } else {
@@ -526,7 +537,7 @@ impl Engine {
         }
         let key = self.spelling(choice?)?;
         let (reading, meaning) = self.resources.reference(word, key)?;
-        (meaning != "-").then(|| format!("{reading}   ·   {meaning}"))
+        (meaning != "-").then(|| format!("{reading}   ·   {}", meaning.replace("; ", " / ")))
     }
 
     pub fn view(&self) -> View {
@@ -855,13 +866,22 @@ impl Engine {
         let english = (commit.literal && !self.pinyin_only).then(|| {
             let previous = self.english.take();
             if previous.as_ref().is_some_and(|w| !w.tracking())
-                || (self.hide_completions && self.hide_emoji)
+                || (self.hide_completions && self.hide_emoji && !self.translate_words)
             {
                 return Word::default();
             }
             let mut word = previous.unwrap_or_default();
             word.prefix.push_str(&commit.text);
-            Word::suggest(&word.prefix, !self.hide_completions, !self.hide_emoji)
+            let mut next = Word::suggest(&word.prefix, !self.hide_completions, !self.hide_emoji);
+            if self.translate_words
+                && self.hide_completions
+                && next.prefix.is_empty()
+                && word.prefix.len() <= 80
+                && word.prefix.bytes().all(|c| c.is_ascii_alphabetic())
+            {
+                next.prefix = word.prefix;
+            }
+            next
         });
         self.reset();
         self.english = english;
@@ -1059,6 +1079,13 @@ mod tests {
         e.reset();
         e.english = Some(Word::suggest("Numbar", true, true));
         assert_eq!(e.translation(0).as_deref(), Some("数字   ·   shù zì"));
+        e.english = Some(Word::suggest("ICON", true, true));
+        assert_eq!(e.translation(0).as_deref(), Some("图标   ·   tú biāo"));
+        assert!(e.translation(1).is_none() && !e.english.as_ref().unwrap().visible());
+        for s in ["i", "icon.", "zzzzzzzzzzzz"] {
+            e.english = Some(Word::suggest(s, false, false));
+            assert!(e.translation(0).is_none());
+        }
         e.reset();
         assert!(e.translation(0).is_none());
     }

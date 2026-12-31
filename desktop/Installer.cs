@@ -91,7 +91,7 @@ namespace Rustype {
                         "\""+Path.Combine(Root,"RustypeSettings.exe")+"\""){UseShellExecute=false});
                     Close();
                 } catch(Win32Exception) {
-                    Screen("Rustype is ready","Open Rustype Settings from Start to choose your theme and Chinese output.",
+                    Screen("Rustype is ready","Open Rustype Settings from Start to customize typing and translations.",
                         "Press Win + Space and select Rustype 全拼.","Done",Close);
                 }
             } catch(Exception ex) {
