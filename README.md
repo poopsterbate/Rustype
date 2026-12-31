@@ -21,11 +21,11 @@ Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings with
 
 **Mac 提示「未打开」？** 点 **完成** 保留安装包，按 [Mac 安装说明](#macos-安装) 操作。
 
-### 0.066 ms per key · 3.7 MiB private memory · 23 MB Windows installer
+### 0.040 ms per key · 3.2 MiB private memory · 23 MB Windows installer
 
-**Fastest median response and lowest private memory of four offline Pinyin engines** on our 735-passage Windows test. The next fastest took **8.8× as long** to return candidates. Rustype used **65% less private memory** than the next lightest. [Results, repeat typing and test code](#benchmarks--性能实测)
+**Rustype 1.4.1 ranked first for speed, memory and exact first choices** among four offline Pinyin engines on our 735-passage Windows benchmark. The next fastest took **14.4× as long** to return candidates. Rustype used **70% less private memory** than the next lightest. [Results, repeat typing and test code](#benchmarks--性能实测)
 
-在 Windows 的 735 段全拼测试中，Rustype 在四款离线引擎里**响应中位耗时最短，私有内存占用最低**。第二快的引擎耗时是它的 **8.8 倍**。与私有内存占用第二低的引擎相比，Rustype 少用 **65%**。[查看数据与复测方法](#benchmarks--性能实测)
+在 Windows 的 735 段全拼测试中，Rustype 1.4.1 在四款离线引擎中**响应最快、内存占用最低、首选命中率最高**。第二快的引擎中位耗时是 Rustype 的 **14.4 倍**，Rustype 的私有内存占用比第二低的引擎少 **70%**。[查看数据与复测方法](#benchmarks--性能实测)
 
 ![Rustype suggesting 你好 for nihao](docs/nihao.png)
 
@@ -111,8 +111,8 @@ On Windows, new installs show a single **R/中** logo with a red diagonal in the
 **Typing → Show extra 中 / 英 button**. This adds a second button to the
 left of the picker. **中** means Chinese and **英** means English. Left-click
 to switch, right-click to open Settings or bring it forward. Updates keep your
-saved preference. If the taskbar is stale, use **Win + Space** to select
-another keyboard and then switch back.
+saved preference. With Rustype selected, the button updates in open apps
+when you click the switch or its label.
 
 On both platforms, a brief **中文** or **English** notice appears above the
 text cursor. If there is no room above, the notice moves to the side.
@@ -161,7 +161,7 @@ Visual C++, Rust or SQLite installation is necessary.
    one-word automatic English, immediate suggestions and emoji.
    Choose **Traditional** to use the same Pinyin for traditional characters.
 
-Removing another keyboard is optional. Choose **Done** to keep all keyboards. To manage other Pinyin keyboards, open **Keyboard Settings** on the translation step on Windows or use the extra step on Mac when other Pinyin keyboards are present. Confirm each change individually. You can add a keyboard back in system settings. Reopen **Rustype Settings → About → Quick setup** at any time.
+Removing another keyboard is optional. Choose **Done** to keep all keyboards. If Windows or macOS finds another Pinyin keyboard, Quick setup shows **Other Pinyin keyboards** after Translations. Choose **Remove** on a specific row and confirm in Rustype. Use **Add back** on that row to undo the change, or restore it later in system settings. Reopen **Rustype Settings → About → Quick setup** at any time.
 
 Windows may show **Unknown publisher** because the installer has no Authenticode
 certificate. Updates have a separate signature checked by Rustype Settings.
@@ -397,7 +397,7 @@ Windows 和 Mac 的输入选项默认一致，升级时保留已有设置。
 
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。自动英文只持续一个单词，按空格、输入标点、接受建议或停顿三秒后就会回到拼音。
 
-自动识别为英文后，轻按一次切换键即可回到中文。Windows 新安装时默认只显示一个带红色斜线的 **R/中** 系统键盘图标。这个图标表示当前选用了 Rustype，不随中英文模式变化。想随时查看输入模式，可以开启「输入 → 额外显示中 / 英按钮」。系统图标左侧会多出一个按钮，中文显示「中」，英文显示「英」。左键切换语言，右键打开设置或将已打开的设置窗口移到前台。更新会保留已有选择。如果图标没有刷新，请按 **Win + Space** 切换到其他键盘，再切回 Rustype。
+自动识别为英文后，轻按一次切换键即可回到中文。Windows 新安装时默认只显示一个带红色斜线的 **R/中** 系统键盘图标。这个图标表示当前选用了 Rustype，不随中英文模式变化。想随时查看输入模式，可以开启「输入 → 额外显示中 / 英按钮」。系统图标左侧会多出一个按钮，中文显示「中」，英文显示「英」。左键切换语言，右键打开设置或将已打开的设置窗口移到前台。更新会保留已有选择。选中 Rustype 时，点击开关或该行文字即可在已打开的应用中显示或隐藏按钮。
 
 切换语言时，光标上方会短暂显示「中文」或「English」。若上方空间不足，提示会移到光标侧面。继续输入时提示立即消失。可在「输入 → 切换时显示输入模式」中关闭提示。
 
@@ -422,7 +422,7 @@ Windows 设置中的滚动条跟随当前主题和强调色。可以用滚轮或
 2. 安装完成后，同一窗口会进入快速设置。首次安装会尝试切换到 Rustype。在试打框输入 `nihao`，按空格即可打出「你好」。如果没有切换，请按 **Win + 空格** 选择 **Rustype 全拼**。安装不会更改 Windows 默认输入法，后台更新也不会切换键盘。
 3. 设置外观、输入和翻译。默认跟随系统语言、主题和强调色，使用简体中文，开启单词级自动英文、即时英文建议和表情推荐。繁体也可以用全拼输入。
 
-可以选择保留或移除其他拼音输入法。点击「完成」即可全部保留。Windows 可在翻译步骤打开「键盘设置」，Mac 检测到其他拼音输入法时会显示额外步骤。逐个确认后才会移除，以后可以在系统键盘设置中重新添加。可从「Rustype 设置 → 关于 → 快速设置」重新打开向导。
+可以选择保留或移除其他拼音输入法。点击「完成」即可全部保留。Windows 和 macOS 检测到其他拼音输入法时，会在「翻译」之后显示「其他拼音输入法」。点击对应行的「移除」并确认后才会生效。可在该行点击「重新添加」撤销操作，也可稍后在系统键盘设置中添加。可从「Rustype 设置 → 关于 → 快速设置」重新打开向导。
 
 安装包没有 Windows Authenticode 证书，系统可能显示「未知发布者」。Rustype 设置程序会单独验证更新签名。
 
@@ -525,18 +525,18 @@ We typed 735 public Chinese passages, one letter at a time, on the same Windows 
 
 | Engine / 引擎 | Median / 中位耗时 | P95 | First / 首选 | Top 5 / 前五 | Private / 私有内存 | Resident / 驻留内存 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Rustype 1.4** | 66.0 µs | 136.0 µs | 57.3% | 71.3% | 3.7 MiB | 38.0 MiB |
+| **Rustype 1.4.1** | **40.2 µs** | **93.8 µs** | **68.0%** | **81.1%** | **3.2 MiB** | **25.6 MiB** |
 | A | 982.9 µs | 2637.7 µs | 56.9% | 66.7% | 27.0 MiB | 179.9 MiB |
 | B | 594.9 µs | 1892.9 µs | 66.3% | 66.7% | 36.5 MiB | 195.6 MiB |
 | C | 580.5 µs | 3556.0 µs | 41.8% | 51.7% | 10.6 MiB | 26.8 MiB |
 
-Rustype put the exact passage in the first five **524 times**, up from 245 in 1.3. Engine B led on first choice. On a separate test of 40 frequently repeated inputs, C led on speed (1.0 µs vs Rustype’s 44.15 µs) and used the least resident memory in the passage test. Rustype got **39 of 40** repeated examples right on the first choice.
+Rustype returned the exact passage first **500/735** times, up from **421** in 1.4.0. The closest competitor scored **487**. On 5,938 additional passages, Rustype led **64.5% to 62.0%**. For 40 frequently repeated inputs, Rustype got **40/40** first choices right. C was fastest on repeats at **1.0 µs** per key versus **27.7 µs** for Rustype.
 
-Rustype 前五候选整段命中 **524 次**，1.3 版为 245 次。B 的首选命中率最高。另测 40 个反复输入的日常例子时，C 最快（1.0 µs，Rustype 为 44.15 µs），也是上表中驻留内存最低的引擎。Rustype 在 40 个例子中首选命中 **39 个**。
+Rustype 整段首选命中 **500/735**，上版为 **421**，第二名为 **487**。另测 5,938 段文本，首选命中率为 **64.5%**，第二名为 **62.0%**。反复输入 40 个日常例子时，Rustype **40 个全部首选命中**。重复输入时 C 最快，每键中位耗时 **1.0 µs**，Rustype 为 **27.7 µs**。
 
 These figures measure the first offline candidate list. They exclude drawing, background reranking and Mac performance. Private and resident memory overlap. Only the engines tested are included. / 测量范围为离线引擎首次返回的候选列表，不含界面绘制、后台重排及 Mac 性能。私有内存和驻留内存有重叠，不可相加。结果仅适用于参测引擎。
 
-[Method, setup and repeat test / 测试条件与重复输入](docs/benchmark.md) · [All 24 trials / 全部 24 轮数据](docs/benchmark-runs.csv)
+[Method, setup and repeat test / 测试条件与重复输入](docs/benchmark.md) · [1.4.1 results / 新版数据](docs/benchmark-141.csv) · [Original comparison / 原始对比](docs/benchmark-runs.csv)
 
 ## Contribute / 参与
 

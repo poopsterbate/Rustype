@@ -1,4 +1,4 @@
-"""Create the 735-case Pinyin replay input from the pinned local UD test split."""
+"""Create Pinyin replays from pinned local UD Chinese GSDSimp files."""
 import hashlib
 import re
 import sys
@@ -32,12 +32,29 @@ def passages(source):
             valid = True
 
 
-raw = Path(sys.argv[1]).read_bytes()
-expected = "5af5c5b74afb334f2d4f6e95e32764a22569c809726edaa2be59761616452f0b"
-if hashlib.sha256(raw).hexdigest() != expected:
-    raise SystemExit("Use the exact UD test split linked in docs/benchmark.md.")
-rows = dict(passages(raw.decode("utf8")))
-assert len(rows) == 735 and sum(map(len, rows.values())) == 16717
+def read(filename, digest):
+    raw = Path(filename).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise SystemExit(f"Incorrect data in {filename}. See docs/benchmark.md.")
+    return dict(passages(raw.decode("utf8")))
+
+
+def fixture():
+    if len(sys.argv) not in (2, 4):
+        raise SystemExit("Expected the test file, optionally followed by dev and train.")
+    test = read(sys.argv[1], "5af5c5b74afb334f2d4f6e95e32764a22569c809726edaa2be59761616452f0b")
+    if len(sys.argv) == 2:
+        assert len(test) == 735 and sum(map(len, test.values())) == 16717
+        return test
+    dev = read(sys.argv[2], "bd494a95dc3ba35005141daf44f35f51b5bc3497c6921fc2af419313e01857b1")
+    train = read(sys.argv[3], "afa9d230acde5173c779d9a1b270a1da0c2174df47fbc74151c4c9958d113d02")
+    # Additional evaluation only. No passage is used to build the model.
+    rows = {w: k for w, k in train.items() if w not in test and w not in dev}
+    assert len(rows) == 5938 and sum(map(len, rows.values())) == 135946
+    return rows
+
+
+rows = fixture()
 out = Path("artifacts/replay")
 out.mkdir(exist_ok=True, parents=True)
 (out / "ud.txt").write_text(

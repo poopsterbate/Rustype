@@ -1,12 +1,21 @@
 #Requires -Version 5.1
 # Replay on Windows with the release engine and no access to real user history.
-param([Parameter(Mandatory=$true)][string]$InputFile)
+param([Parameter(Mandatory=$true)][string]$InputFile,[string]$DevFile,[string]$TrainFile)
 $ErrorActionPreference='Stop'
-$inputPath=(Resolve-Path -LiteralPath $InputFile).Path
+$inputs=@((Resolve-Path -LiteralPath $InputFile).Path)
+$expectedKeys=16717
+$expectedRows=735
+if($DevFile -or $TrainFile){
+    if(!$DevFile -or !$TrainFile){throw 'Use both -DevFile and -TrainFile for the additional replay.'}
+    $inputs+=(Resolve-Path -LiteralPath $DevFile).Path
+    $inputs+=(Resolve-Path -LiteralPath $TrainFile).Path
+    $expectedKeys=135946
+    $expectedRows=5938
+}
 $previous=$env:LOCALAPPDATA
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    python scripts/replay.py $inputPath
+    python scripts/replay.py @inputs
     if($LASTEXITCODE){throw 'Fixture generation failed'}
     $out="$PWD\artifacts\replay"
     $dir=Join-Path $out ([guid]::NewGuid().ToString('N'))
@@ -41,7 +50,7 @@ try {
         }
         $times=@($keys|Sort-Object)
         $n=$times.Count
-        if(($case -eq "full" -and ($n -ne 16717 -or $total -ne 735)) -or ($case -eq "short" -and ($n -ne 3720 -or $total -ne 40))){throw "Incorrect fixture for $case"}
+        if(($case -eq "full" -and ($n -ne $expectedKeys -or $total -ne $expectedRows)) -or ($case -eq "short" -and ($n -ne 3720 -or $total -ne 40))){throw "Incorrect fixture for $case"}
         $median=($times[[int][Math]::Floor(($n-1)/2)]+$times[[int][Math]::Floor($n/2)])/2000
         $p95=$times[[int][Math]::Ceiling(0.95*$n)-1]/1000
         "$case, $n keys, first $first/$total, within five $five/$total, median $median us, p95 $p95 us"
