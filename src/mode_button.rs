@@ -1,6 +1,8 @@
 //! Engine-owned optional TSF button. Older V1 loaders register a legacy
 //! menu on startup, so take over only the entry whose service is Rustype.
 #![allow(non_snake_case)]
+#[path = "accent.rs"]
+mod accent;
 use std::{
     cell::{Cell, OnceCell, RefCell},
     ptr::null_mut,
@@ -16,9 +18,9 @@ use windows::{
 use windows_sys::{
     Win32::{
         Globalization::GetUserDefaultUILanguage,
-        Graphics::{Dwm::DwmGetColorizationColor, Gdi::*},
+        Graphics::Gdi::*,
         System::{LibraryLoader::*, Registry::*},
-        UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
+        UI::{Accessibility::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
     },
     core::w,
 };
@@ -135,11 +137,14 @@ impl Drop for ModeButton {
     }
 }
 fn preference(name: *const u16, fallback: u32) -> u32 {
+    read(w!("Software\\Rustype"), name, fallback)
+}
+fn read(path: *const u16, name: *const u16, fallback: u32) -> u32 {
     let mut n = 0u32;
     unsafe {
         if RegGetValueW(
             HKEY_CURRENT_USER,
-            w!("Software\\Rustype"),
+            path,
             name,
             RRF_RT_REG_DWORD,
             null_mut(),
@@ -345,25 +350,39 @@ impl ITfLangBarItemButton_Impl for Button_Impl {
         }))
     }
     fn GetIcon(&self) -> Result<HICON> {
-        let mut color = preference(w!("Accent"), u32::MAX);
-        if color > 0xffffff {
-            color = 0x1476d4;
-            unsafe {
-                DwmGetColorizationColor(&mut color, &mut 0);
-            }
-        }
-        icon(self.state.english.get(), color & 0xffffff)
+        icon(self.state.english.get(), taskbar_ink())
     }
 }
 
-// Render a real Chinese glyph at 4x only when TSF requests an icon.
-fn pixels(english: bool, color: u32, size: usize) -> Vec<u32> {
-    let fg = if ((color >> 16) * 299 + ((color >> 8) & 255) * 587 + (color & 255) * 114) > 156000 {
-        0x101010u32
-    } else {
-        0xffffff
+fn taskbar_ink() -> u32 {
+    let mut high = HIGHCONTRASTW {
+        cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32,
+        ..Default::default()
     };
-    let n = (size * 4) as i32;
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            high.cbSize,
+            (&mut high as *mut HIGHCONTRASTW).cast(),
+            0,
+        );
+        if high.dwFlags & HCF_HIGHCONTRASTON != 0 {
+            let c = GetSysColor(COLOR_WINDOWTEXT);
+            return (c & 255) << 16 | (c & 0xff00) | (c >> 16 & 255);
+        }
+    }
+    let night = read(
+        w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+        w!("SystemUsesLightTheme"),
+        1,
+    ) == 0;
+    accent::ink(accent::resolve(preference(w!("Accent"), u32::MAX)), night)
+}
+
+// Render only when TSF requests an icon. Leave room for font bearings
+// while measuring the glyph, then fit the actual strokes to the tray slot.
+fn pixels(english: bool, color: u32, size: usize) -> Vec<u32> {
+    let n = (size * 5) as i32;
     let mut data = vec![0; size * size];
     unsafe {
         let dc = CreateCompatibleDC(null_mut());
@@ -385,11 +404,11 @@ fn pixels(english: bool, color: u32, size: usize) -> Vec<u32> {
         let mut bits = null_mut();
         let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
         let font = CreateFontW(
-            -n * 4 / 5,
+            -(size as i32) * 4,
             0,
             0,
             0,
-            550,
+            700,
             0,
             0,
             0,
@@ -432,24 +451,41 @@ fn pixels(english: bool, color: u32, size: usize) -> Vec<u32> {
             );
             GdiFlush();
             let samples = std::slice::from_raw_parts(bits.cast::<u32>(), (n * n) as usize);
-            let r = size as f32 * 0.24;
-            for y in 0..size {
-                for x in 0..size {
-                    let mut ink = 0;
-                    for j in 0..4 {
-                        for i in 0..4 {
-                            ink += samples[(4 * y + j) * n as usize + 4 * x + i] & 255;
+            let stride = n as usize;
+            let (mut left, mut right, mut top, mut bottom) = (stride, 0, stride, 0);
+            for (y, row) in samples.chunks_exact(stride).enumerate() {
+                if let Some(x) = row.iter().position(|v| v & 255 != 0) {
+                    left = left.min(x);
+                    right = right.max(row.iter().rposition(|v| v & 255 != 0).unwrap() + 1);
+                    top = top.min(y);
+                    bottom = y + 1;
+                }
+            }
+            if right > left {
+                let span = (right - left).max(bottom - top);
+                // A half pixel of clear space at each end protects the
+                // brush tips. Premultiply RGB by coverage for CreateIconIndirect.
+                let samples_per_side = 4 * size;
+                let scale = |i: usize, len: usize| {
+                    ((2 * i + 1) * (span + 4) / (2 * samples_per_side))
+                        .checked_sub(2 + (span - len) / 2)
+                        .filter(|&v| v < len)
+                };
+                for i in 0..samples_per_side {
+                    let Some(y) = scale(i, bottom - top) else {
+                        continue;
+                    };
+                    for j in 0..samples_per_side {
+                        if let Some(x) = scale(j, right - left) {
+                            data[(i / 4) * size + j / 4] +=
+                                samples[(top + y) * stride + left + x] & 255;
                         }
                     }
-                    let t = (ink / 16 * 115 / 100).min(255);
-                    let edge = |x: usize| (r - 0.5 - x.min(size - 1 - x) as f32).max(0.);
-                    let alpha = ((r + 0.5 - edge(x).hypot(edge(y))).clamp(0., 1.) * 255.) as u32;
-                    let channel = |s: u32| {
-                        ((((color >> s) & 255) * (255 - t) + ((fg >> s) & 255) * t) / 255 * alpha
-                            / 255)
-                            << s
-                    };
-                    data[y * size + x] = alpha << 24 | channel(16) | channel(8) | channel(0);
+                }
+                for px in &mut data {
+                    let alpha = (*px + 8) / 16;
+                    let channel = |s: u32| ((((color >> s) & 255) * alpha + 127) / 255) << s;
+                    *px = alpha << 24 | channel(16) | channel(8) | channel(0);
                 }
             }
             SelectObject(dc, prevfont);
@@ -586,16 +622,36 @@ mod tests {
         assert_eq!(language(0, 0x804), 1);
         assert_eq!(language(0, 0x404), 2);
         assert_eq!(language(1, 0x804), 0);
+        let custom = accent::resolve(0xbf3678);
+        assert_eq!(accent::ink(custom, false), 0xbf3678);
+        assert_ne!(accent::ink(custom, true), accent::ink(0x1476d4, true));
+        assert_eq!(accent::ink(0, true), 0x757575);
+        assert_eq!(accent::ink(0xffffff, false), 0x9e9e9e);
         for size in [16, 20, 24, 32, 48, 64] {
             let cn = pixels(false, 0x23ab78, size);
             let en = pixels(true, 0x23ab78, size);
             assert_ne!(cn, en);
             for image in [cn, en] {
                 assert!(image.contains(&0xff23ab78));
-                assert!(image.contains(&0xffffffff));
+                let coverage: u32 = image.iter().map(|v| v >> 24).sum();
+                assert!(coverage < (size * size * 155) as u32);
                 assert_eq!(image[0], 0);
+                let rows = image
+                    .chunks(size)
+                    .filter(|r| r.iter().any(|&px| px != 0))
+                    .count();
+                assert!(rows >= size - 2, "visible rows {rows} at size {size}");
+                for pixel in image {
+                    let a = pixel >> 24;
+                    for s in [0, 8, 16] {
+                        assert_eq!(
+                            (pixel >> s) & 255,
+                            (((0x23ab78 >> s) & 255) * a + 127) / 255
+                        );
+                    }
+                }
             }
-            assert!(pixels(true, 0xffffaa, size).contains(&0xff101010));
+            assert!(pixels(true, 0xffffaa, size).contains(&0xffffffaa));
         }
     }
 }

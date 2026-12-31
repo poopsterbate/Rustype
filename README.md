@@ -109,7 +109,8 @@ idle timeout returns you to Pinyin. One tap also returns you to Chinese.
 
 On Windows, new installs show a single **R/中** logo with a red diagonal in the keyboard picker. It identifies Rustype and stays the same in both languages. For a live indicator, turn on
 **Typing → Show extra 中 / 英 button**. This adds a second button to the
-left of the picker. **中** means Chinese and **英** means English. Left-click
+left of the picker. The letter uses your accent on a transparent background,
+adjusted for the taskbar theme. **中** means Chinese and **英** means English. Left-click
 to switch, right-click to open Settings or bring it forward. Updates keep your
 saved preference. With Rustype selected, the button updates in open apps
 when you click the switch or its label.
@@ -397,7 +398,7 @@ Windows 和 Mac 的输入选项默认一致，升级时保留已有设置。
 
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。自动英文只持续一个单词，按空格、输入标点、接受建议或停顿三秒后就会回到拼音。
 
-自动识别为英文后，轻按一次切换键即可回到中文。Windows 新安装时默认只显示一个带红色斜线的 **R/中** 系统键盘图标。这个图标表示当前选用了 Rustype，不随中英文模式变化。想随时查看输入模式，可以开启「输入 → 额外显示中 / 英按钮」。系统图标左侧会多出一个按钮，中文显示「中」，英文显示「英」。左键切换语言，右键打开设置或将已打开的设置窗口移到前台。更新会保留已有选择。选中 Rustype 时，点击开关或该行文字即可在已打开的应用中显示或隐藏按钮。
+自动识别为英文后，轻按一次切换键即可回到中文。Windows 新安装时默认只显示一个带红色斜线的 **R/中** 系统键盘图标。这个图标表示当前选用了 Rustype，不随中英文模式变化。想随时查看输入模式，可以开启「输入 → 额外显示中 / 英按钮」。系统图标左侧会多出一个透明背景的按钮，中文显示「中」，英文显示「英」。文字颜色跟随所选强调色，并根据任务栏的深浅调整亮度。左键切换语言，右键打开设置或将已打开的设置窗口移到前台。更新会保留已有选择。选中 Rustype 时，点击开关或该行文字即可在已打开的应用中显示或隐藏按钮。
 
 切换语言时，光标上方会短暂显示「中文」或「English」。若上方空间不足，提示会移到光标侧面。继续输入时提示立即消失。可在「输入 → 切换时显示输入模式」中关闭提示。
 

@@ -1,6 +1,9 @@
 //! The settings process has no resident component. All persistent preferences
 //! are shared with the TSF engine. A single hidden check path never writes them.
 #![allow(unsafe_op_in_unsafe_fn)]
+#[path = "../src/accent.rs"]
+mod accent;
+use accent::{dark, mix};
 #[path = "../src/refresh.rs"]
 mod refresh;
 use crate::{
@@ -181,16 +184,6 @@ fn key_name(v: i32) -> String {
 fn bgr(c: u32) -> u32 {
     (c & 255) << 16 | (c & 0xff00) | (c >> 16 & 255)
 }
-fn mix(a: u32, b: u32, f: u32) -> u32 {
-    let mut result = 0;
-    for n in [0, 8, 16] {
-        result |= ((((a >> n) & 255) * (100 - f) + ((b >> n) & 255) * f) / 100) << n
-    }
-    result
-}
-fn dark(c: u32) -> bool {
-    ((c >> 16) * 299 + ((c >> 8) & 255) * 587 + (c & 255) * 114) < 145000
-}
 fn open(url: &str) {
     unsafe {
         ShellExecuteW(
@@ -250,22 +243,8 @@ impl Palette {
         } else {
             (0xf5f6f8, 0xeef1f5, 0xffffff, 0xdbe3f0, 0x182233, 0x536079)
         };
-        let mut dwm = 0;
-        let mut opaque = 0;
-        let solid = if accent >= 0 {
-            accent as u32 & 0xffffff
-        } else if unsafe { DwmGetColorizationColor(&mut dwm, &mut opaque) } == 0 {
-            dwm & 0xffffff
-        } else {
-            0x1476d4
-        };
-        let accent = if night {
-            mix(solid, 0xffffff, if dark(solid) { 46 } else { 22 })
-        } else if !dark(solid) {
-            mix(solid, 0, 38)
-        } else {
-            solid
-        };
+        let solid = accent::resolve(accent as u32);
+        let accent = accent::ink(solid, night);
         Self {
             paper,
             side,

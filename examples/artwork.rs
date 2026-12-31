@@ -64,6 +64,9 @@ fn render(size: usize, menu: bool) -> Vec<u8> {
     };
     let n = size * ss;
     let mut mask = vec![0; n * n];
+    // The Windows picker and macOS menu provide a fixed, very small slot.
+    // Re-centre the asymmetric brush and use the margins for ink at these sizes.
+    let small = size <= 32 || menu;
     for line in include_str!("../scripts/mark.txt").lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -83,6 +86,12 @@ fn render(size: usize, menu: bool) -> Vec<u8> {
             let (x, y) = (c[0], c[1]);
             c.extend([c[l - 2], c[l - 1], x, y, x, y]);
         }
+        if small {
+            for pt in c.chunks_exact_mut(2) {
+                pt[0] = 32. + (pt[0] - 34.5) * 1.22;
+                pt[1] = 32. + (pt[1] - 32.) * 1.06;
+            }
+        }
         paint(&mut mask, n, &c, color);
     }
     let mut pixels = Vec::with_capacity(size * size * 4);
@@ -94,13 +103,14 @@ fn render(size: usize, menu: bool) -> Vec<u8> {
                 for i in x * ss..(x + 1) * ss {
                     let u = (i as f32 + 0.5) * 64. / n as f32;
                     let v = (j as f32 + 0.5) * 64. / n as f32;
-                    let dx = ((u - 32.).abs() - 18.).max(0.);
-                    let dy = ((v - 32.).abs() - 18.).max(0.);
-                    if dx * dx + dy * dy > 196. {
+                    let radius = if small { 8. } else { 14. };
+                    let dx = ((u - 32.).abs() - (32. - radius)).max(0.);
+                    let dy = ((v - 32.).abs() - (32. - radius)).max(0.);
+                    if dx * dx + dy * dy > radius * radius {
                         continue;
                     }
                     let mut kind = mask[j * n + i];
-                    if size >= 32 && (5.0..62.).contains(&u) && (2.0..62.).contains(&v) {
+                    if !small && (5.0..62.).contains(&u) && (2.0..62.).contains(&v) {
                         let bump = |x: f32, y: f32| {
                             (wash(x * 2.0, y * 2.0) - 0.5) * 0.50
                                 + (wash(x * 8., y * 8.) - 0.5) * 0.50
