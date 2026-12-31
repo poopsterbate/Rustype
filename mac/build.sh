@@ -67,6 +67,7 @@ codesign --verify --strict "$engine"
 otool -L "$engine" | grep libsqlite3
 lipo -create "$work/input-arm64" "$work/input-x86_64" -output "$ime/Contents/MacOS/Rustype"
 lipo -create "$work/settings-arm64" "$work/settings-x86_64" -output "$settings/Contents/MacOS/Rustype Settings"
+mkdir -p "$PWD/artifacts/mac-previews"
 for bundle in "$ime" "$settings"; do
     plutil -lint "$bundle/Contents/Info.plist"
     exe=$(plutil -extract CFBundleExecutable raw "$bundle/Contents/Info.plist")
@@ -75,7 +76,7 @@ for bundle in "$ime" "$settings"; do
     strip -x "$binary"
     codesign --force --sign "${MAC_APP_IDENTITY:--}" "$bundle"
     codesign --verify --strict "$bundle"
-    HOME="$work/test-home" python3 - "$binary" <<'PY'
+    HOME="$work/test-home" RUSTYPE_PREVIEWS="$PWD/artifacts/mac-previews" python3 - "$binary" <<'PY'
 import subprocess,sys
 subprocess.run([sys.argv[1], "--test"],check=True,timeout=45)
 PY

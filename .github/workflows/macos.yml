@@ -39,6 +39,14 @@ jobs:
         run: bash mac/build.sh
         env:
           RUSTYPE_TEST_INSTALL: "1"
+      - name: Inspect Settings previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rustype-previews
+          path: artifacts/mac-previews/*.png
+          retention-days: 3
+          if-no-files-found: warn
       - name: Test the shared engine
         run: cargo test --release --locked -p rustype --lib
       - uses: actions/upload-artifact@v4
