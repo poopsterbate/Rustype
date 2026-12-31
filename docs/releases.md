@@ -13,6 +13,7 @@ key is never part of the repository, installer or GitHub Actions.
 .\scripts\Build.ps1 -Sign
 .\scripts\Test-Release.ps1
 .\tests\WindowsPackage.ps1
+.\tests\SingleSettings.ps1
 .\scripts\Test-Shortcut.ps1 -Preview -Measure
 ```
 
@@ -38,7 +39,7 @@ key is never part of the repository, installer or GitHub Actions.
    checks the signature and rejects modified packages and unsafe redirects.
    To check the actual older client's ability to recognize a new release
    without applying it, run
-   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.2` in Windows PowerShell
+   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.3` in Windows PowerShell
    with the version you published.
 
 The desktop checks render the installer, alerts and update states under

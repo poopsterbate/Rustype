@@ -279,7 +279,6 @@ fn modifier(key: u16) -> bool {
 
 #[derive(Default)]
 struct Session {
-    indicator: Cell<Handle>,
     last_english: Cell<bool>,
     manual_english: Cell<bool>,
     switch_held: Cell<Option<u16>>,
@@ -299,19 +298,16 @@ struct Session {
 }
 impl Session {
     fn notify_mode(&self) {
-        let target = self.indicator.get();
-        if target.is_null() {
+        let Some(popup) = self.popup.get() else {
             return;
-        }
+        };
         let english = self.manual_english.get()
             || self
                 .state
                 .get()
                 .is_some_and(|e| e.borrow().english.is_some());
         if self.last_english.replace(english) != english {
-            unsafe {
-                PostMessageW(target, MODE_CHANGED, english as usize, 0);
-            }
+            popup.set_language(english);
         }
     }
     fn popup(self: &Rc<Self>) -> &Popup {
@@ -319,6 +315,7 @@ impl Session {
             let lease = self.lease.clone();
             let weak = Rc::downgrade(self);
             let timer = weak.clone();
+            let suggestions = weak.clone();
             Popup::new(
                 move |action| {
                     let _keep_loaded = &lease;
@@ -344,6 +341,27 @@ impl Session {
                         // timer here instead of making a system call for each key.
                         let left = deadline.saturating_duration_since(Instant::now());
                         s.popup().timer(1 + left.as_millis() as u32);
+                    }
+                },
+                move || {
+                    let Some(s) = suggestions.upgrade() else {
+                        return;
+                    };
+                    if s.expire_english() {
+                        return;
+                    }
+                    let ctx = s.current.borrow().clone();
+                    if ctx.as_ref().is_none_or(|c| unsafe { disabled(c) }) {
+                        return;
+                    }
+                    let Some(anchor) = s.anchor.get() else { return };
+                    let Ok(engine) = s.engine().try_borrow() else {
+                        return;
+                    };
+                    if engine.delay_suggestions() {
+                        let view = engine.view();
+                        drop(engine);
+                        s.popup().show(view, anchor);
                     }
                 },
             )
@@ -513,27 +531,7 @@ impl Session {
             }
             self.switch_held.set(None);
             if self.switch_alone.replace(false) && !modified(key) && !unsafe { disabled(ctx) } {
-                let Some(test) = self.inspect(ctx, Action::Literal) else {
-                    return Some(false);
-                };
-                let anchor = test
-                    .caret
-                    .or(self.anchor.get())
-                    .unwrap_or_else(popup::caret);
-                // Toggle the mode the user is actually typing in. Automatic
-                // English is already active even though the manual flag is off.
-                let to_english =
-                    !self.manual_english.get() && self.engine().borrow().english.is_none();
-                if self.engine().borrow().active() {
-                    self.tested.replace(Some(test));
-                    if !self.handle(ctx, Action::Literal) {
-                        return Some(false);
-                    }
-                }
-                self.clear_word();
-                self.manual_english.set(to_english);
-                self.popup().language(to_english, anchor);
-                self.notify_mode();
+                return Some(self.toggle_language(ctx));
             }
             return Some(true);
         }
@@ -555,6 +553,39 @@ impl Session {
         self.switch_held.set(Some(key));
         self.switch_alone.set(true);
         Some(!modifier(key))
+    }
+    fn toggle_language(self: &Rc<Self>, ctx: &ITfContext) -> bool {
+        self.expire_english();
+        if unsafe { disabled(ctx) } {
+            return false;
+        }
+        let Some(test) = self.inspect(ctx, Action::Literal) else {
+            return false;
+        };
+        let anchor = test
+            .caret
+            .or(self.anchor.get())
+            .unwrap_or_else(popup::caret);
+        let to_english = !self.manual_english.get() && self.engine().borrow().english.is_none();
+        if self.engine().borrow().active() {
+            if self
+                .current
+                .borrow()
+                .as_ref()
+                .is_some_and(|current| current != ctx)
+            {
+                return false;
+            }
+            self.tested.replace(Some(test));
+            if !self.handle(ctx, Action::Literal) {
+                return false;
+            }
+        }
+        self.clear_word();
+        self.manual_english.set(to_english);
+        self.popup().language(to_english, anchor);
+        self.notify_mode();
+        true
     }
     fn dismiss_english(&self) {
         self.engine().borrow_mut().english = Some(Word::default());
@@ -682,6 +713,14 @@ impl Session {
                 self.popup().timer(self.timeout.get().as_millis() as u32);
             }
         }
+        if self.engine().borrow().delay_suggestions() {
+            if self.anchor.get().is_none() {
+                self.anchor
+                    .set(Some(checked.caret.unwrap_or_else(popup::caret)));
+            }
+            self.popup().defer_suggestion();
+            return true;
+        }
         let view = {
             let engine = self.engine().borrow();
             (engine.active() || engine.english.as_ref().is_some_and(Word::visible))
@@ -733,8 +772,19 @@ unsafe extern "system" fn attach(prepared: Handle, tid: u32, updating: i32) -> H
 unsafe extern "system" fn event(raw: Handle, op: u32, ctx: Handle, key: usize) -> i32 {
     let session = &*raw.cast::<Rc<Session>>();
     if op == BIND {
-        session.indicator.set(key as Handle);
-        session.popup().bind(key as Handle);
+        // TSF may retain the COM item past deactivation. Keep this engine
+        // mapped until the last callback is gone, without retaining a session.
+        let lease = session.lease.clone();
+        let weak = Rc::downgrade(session);
+        session.popup().bind(move || {
+            let _guard = &lease;
+            if let Some(s) = weak.upgrade()
+                && let Ok(thread) = crate::mode_button::thread()
+                && let Ok(ctx) = unsafe { thread.GetFocus().and_then(|doc| doc.GetTop()) }
+            {
+                s.toggle_language(&ctx);
+            }
+        });
         return 1;
     }
     let c = ITfContext::from_raw_borrowed(&ctx);

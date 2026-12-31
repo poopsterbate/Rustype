@@ -3,7 +3,7 @@
 use super::*;
 use windows_sys::Win32::System::Registry::*;
 
-struct TemporaryKey(Vec<u16>, HKEY);
+pub(super) struct TemporaryKey(Vec<u16>, HKEY);
 impl Drop for TemporaryKey {
     fn drop(&mut self) {
         unsafe {
@@ -29,7 +29,7 @@ unsafe fn notify() {
         0,
     );
 }
-pub(super) unsafe fn custom(keys: &Keys, edit: HWND) -> Result<()> {
+unsafe fn overrides(values: &[(*const u16, u32)]) -> TemporaryKey {
     let path: Vec<_> = format!(
         "Software\\Rustype-Test-{}-{}\0",
         std::process::id(),
@@ -45,15 +45,8 @@ pub(super) unsafe fn custom(keys: &Keys, edit: HWND) -> Result<()> {
         RegCreateKeyW(HKEY_CURRENT_USER, path.as_ptr(), &mut node),
         0
     );
-    let _guard = TemporaryKey(path, node);
-    for (key, value) in [
-        (w!("SwitchKey"), VK_F8 as u32),
-        (w!("Traditional"), 1),
-        (w!("IdleSeconds"), 1),
-        (w!("SwitchPopup"), 0),
-        (w!("Completions"), 0),
-        (w!("Emoji"), 0),
-    ] {
+    let guard = TemporaryKey(path, node);
+    for &(key, value) in values {
         assert_eq!(
             RegSetKeyValueW(
                 node,
@@ -68,6 +61,20 @@ pub(super) unsafe fn custom(keys: &Keys, edit: HWND) -> Result<()> {
     }
     assert_eq!(RegOverridePredefKey(HKEY_CURRENT_USER, node), 0);
     notify();
+    guard
+}
+pub(super) unsafe fn button(visible: bool) -> TemporaryKey {
+    overrides(&[(w!("ModeButton"), visible as u32)])
+}
+pub(super) unsafe fn custom(keys: &Keys, edit: HWND) -> Result<()> {
+    let _guard = overrides(&[
+        (w!("SwitchKey"), VK_F8 as u32),
+        (w!("Traditional"), 1),
+        (w!("IdleSeconds"), 1),
+        (w!("SwitchPopup"), 0),
+        (w!("Completions"), 0),
+        (w!("Emoji"), 0),
+    ]);
     let before = read(edit);
     assert!(
         !keys

@@ -64,7 +64,7 @@ namespace Rustype {
     sealed class Preferences {
         internal const string Key = @"Software\Rustype";
         internal int Theme, Accent, Scale, Spacing, Idle, SwitchKey;
-        internal bool English, Completions, Emoji, Daily, Traditional, FirstRun, SwitchPopup;
+        internal bool English, Completions, Emoji, Daily, Traditional, FirstRun, SwitchPopup, ModeButton;
         internal string Source;
         public Preferences(bool defaults) {
             Reset();
@@ -85,6 +85,7 @@ namespace Rustype {
                 int key=read("SwitchKey",16);
                 SwitchKey=key>=8 && key<=254 ? key : 16;
                 SwitchPopup=read("SwitchPopup",1)!=0;
+                ModeButton=read("ModeButton",0)!=0;
                 English = read("AutoEnglish",1) != 0;
                 Completions = read("Completions",1) != 0;
                 Emoji = read("Emoji",1) != 0;
@@ -94,7 +95,7 @@ namespace Rustype {
         }
         internal void Reset() {
             Theme = 0; Accent = -1; Scale = 100; Spacing = 1; Idle = 3; SwitchKey=16;
-            English = Completions = Emoji = SwitchPopup = true; Traditional = false;
+            English = Completions = Emoji = SwitchPopup = true; Traditional = ModeButton = false;
         }
         delegate bool EnumProc(IntPtr hwnd, IntPtr unused);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc handler, IntPtr unused);
@@ -106,6 +107,7 @@ namespace Rustype {
                 k.SetValue("Traditional",Traditional ? 1 : 0);
                 k.SetValue("SwitchKey",SwitchKey);
                 k.SetValue("SwitchPopup",SwitchPopup ? 1 : 0);
+                k.SetValue("ModeButton",ModeButton ? 1 : 0);
                 k.SetValue("Scale", Scale); k.SetValue("Spacing", Spacing);
                 k.SetValue("IdleSeconds", Idle); k.SetValue("AutoEnglish", English ? 1 : 0);
                 k.SetValue("Completions", Completions ? 1 : 0); k.SetValue("Emoji", Emoji ? 1 : 0);

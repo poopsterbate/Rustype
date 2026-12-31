@@ -360,17 +360,18 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
         // Exercise the TSF path for every letter and Space. Hosts may
         // query a key several times before issuing one actual KeyDown.
         let base = read(edit);
+        let old_client = std::env::args().any(|a| a == "--legacy-122");
         for (seq, expect, visible) in [
-            ("HELL", "hell", true),
-            ("O", "hello", true),
+            ("HELL", "hell", old_client),
+            ("O", "hello", old_client),
             (" ", "hello ", false),
-            ("WORL", "hello ", true),
+            ("WORL", "hello ", old_client),
             ("D ", "hello world ", false),
             ("NIHAO ", "hello world 你好", false),
-            ("HELL\t", "hello world 你好hello", false),
-            ("WORL\t", "hello world 你好helloworld", false),
-            ("HEL5", "hello world 你好helloworldhello", false),
-            ("WOR5", "hello world 你好helloworldhelloworld", false),
+            ("NUMBE\t", "hello world 你好number", false),
+            ("WORL\t", "hello world 你好numberworld", false),
+            ("HEL5", "hello world 你好numberworldhello", false),
+            ("WOR5", "hello world 你好numberworldhelloworld", false),
         ] {
             for k in seq.bytes() {
                 if k == b' ' {
@@ -400,11 +401,28 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
         println!("144 consecutive mixed keys passed in {time:?}, without pauses between keys");
         if std::env::args().any(|arg| arg == "--switch") {
             let bar = tm.cast::<ITfLangBarItemMgr>()?;
+            {
+                let _single = key_tests::button(false);
+                assert!(bar.GetItem(&GUID_LBI_INPUTMODE).is_err());
+            }
+            let enabled = key_tests::button(true);
             let item = bar
                 .GetItem(&GUID_LBI_INPUTMODE)?
                 .cast::<ITfLangBarItemButton>()?;
             let mode = || -> Result<String> { Ok(item.GetText()?.to_string()) };
             assert_eq!(mode()?, "中");
+            for expected in ["EN", "中"] {
+                item.OnClick(
+                    TF_LBI_CLK_LEFT,
+                    windows::Win32::Foundation::POINT::default(),
+                    std::ptr::null(),
+                )?;
+                pump();
+                assert_eq!(mode()?, expected);
+            }
+            println!(
+                "Single picker, optional mode button and left-click language switching passed"
+            );
             let shift = WPARAM(VK_SHIFT as usize);
             let down = LPARAM(1);
             let up = LPARAM(0xc0000001u32 as isize);
@@ -455,6 +473,34 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
                 Ok(())
             };
             number_test()?;
+            let pause = || {
+                let end = std::time::Instant::now() + std::time::Duration::from_millis(390);
+                while std::time::Instant::now() < end {
+                    pump();
+                }
+            };
+            for k in b"ICON" {
+                press(&keys, *k)?;
+            }
+            pause();
+            assert!(!popup_visible(), "complete English word");
+            press(&keys, b' ')?;
+            for k in b"NUMBE" {
+                press(&keys, *k)?;
+            }
+            assert!(!popup_visible(), "English shown too early");
+            pause();
+            assert!(popup_visible(), "missing English completion");
+            press(&keys, b'R')?;
+            pause();
+            assert!(!popup_visible(), "stale completion");
+            press(&keys, b' ')?;
+            for k in b"NUMBAR " {
+                press(&keys, *k)?;
+            }
+            pause();
+            assert!(!popup_visible(), "late English popup after Space");
+            println!("English quiet time, complete words and delayed-panel cancellation passed");
             if std::env::args().any(|arg| arg == "--corrections") {
                 let before = read(edit).to_ascii_lowercase();
                 for k in b"UNMBER\tNYMBER\t" {
@@ -518,11 +564,14 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             println!(
                 "Shift tap, repeated tests, literal preservation, Shift chord and manual English passed"
             );
+            drop(item);
+            drop(enabled);
             if background {
                 key_tests::custom(&keys, edit)?;
             }
         }
         if std::env::args().any(|arg| arg == "--idle") {
+            let _button = key_tests::button(true);
             let bar = tm.cast::<ITfLangBarItemMgr>()?;
             let item = bar
                 .GetItem(&GUID_LBI_INPUTMODE)?
@@ -604,7 +653,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             println!("{seq:?} => {expected:?}");
         }
         // Esc dismisses an English suggestion, digits stay native.
-        for &k in b"TEST\x1b" {
+        for &k in b"NUMBE\x1b" {
             press(&keys, k)?;
         }
         assert!(!popup_visible());
@@ -614,7 +663,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
                 .as_bool()
         );
         press(&keys, b' ')?;
-        assert!(read(edit).to_ascii_lowercase().ends_with("test "));
+        assert!(read(edit).to_ascii_lowercase().ends_with("numbe "));
         // Local empty Windows control with the password style, no credentials.
         let private = CreateWindowExW(
             0,

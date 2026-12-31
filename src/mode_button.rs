@@ -1,13 +1,8 @@
-//! Windows owns the input indicator. Only an active text service adds a
-//! button. No polling, global keyboard hooks or per-application tray icons.
+//! Engine-owned optional TSF button. Older V1 loaders register a legacy
+//! menu on startup, so take over only the entry whose service is Rustype.
 #![allow(non_snake_case)]
-use crate::{
-    abi::REFRESH_ICON,
-    engine,
-    server::{CLSID, Lifetime},
-};
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     ptr::null_mut,
     rc::Rc,
 };
@@ -22,12 +17,13 @@ use windows_sys::{
     Win32::{
         Globalization::GetUserDefaultUILanguage,
         Graphics::{Dwm::DwmGetColorizationColor, Gdi::*},
-        System::Registry::*,
+        System::{LibraryLoader::*, Registry::*},
         UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
     },
     core::w,
 };
 
+const CLSID: GUID = GUID::from_u128(0x128f0dd7_bec5_4ac0_8916_7e66d4ada36c);
 const SETTINGS: u32 = 1;
 const UPDATES: u32 = 2;
 const COOKIE: u32 = 1;
@@ -36,6 +32,7 @@ const ADVISE_LIMIT: HRESULT = HRESULT(0x80040201u32 as _);
 
 #[derive(Default)]
 struct State {
+    toggle: OnceCell<Box<dyn Fn()>>,
     english: Cell<bool>,
     visible: Cell<bool>,
     sink: RefCell<Option<ITfLangBarItemSink>>,
@@ -50,40 +47,91 @@ impl State {
         }
     }
 }
-pub struct Indicator {
-    manager: ITfLangBarItemMgr,
-    item: ITfLangBarItem,
+pub(crate) fn thread() -> Result<ITfThreadMgr> {
+    // TF_GetThreadMgr has no import library. Use only the TSF module already
+    // hosting this apartment, without creating another manager.
+    unsafe {
+        let dll = GetModuleHandleW(w!("msctf.dll"));
+        if dll.is_null() {
+            return Err(E_FAIL.into());
+        }
+        let address = GetProcAddress(dll, c"TF_GetThreadMgr".as_ptr().cast()).ok_or(E_FAIL)?;
+        type Get = unsafe extern "system" fn(*mut *mut std::ffi::c_void) -> HRESULT;
+        let get: Get = std::mem::transmute(address);
+        let mut raw = null_mut();
+        get(&mut raw).ok()?;
+        if raw.is_null() {
+            return Err(E_FAIL.into());
+        }
+        Ok(ITfThreadMgr::from_raw(raw))
+    }
+}
+#[derive(Default)]
+pub(crate) struct ModeButton {
     state: Rc<State>,
+    attached: RefCell<Option<(ITfLangBarItemMgr, ITfLangBarItem)>>,
 }
-impl Indicator {
-    pub fn attach(thread: &ITfThreadMgr) -> Result<Self> {
-        let manager = thread.cast::<ITfLangBarItemMgr>()?;
-        let state = Rc::new(State::default());
-        let item = Button::make(state.clone()).cast::<ITfLangBarItem>()?;
+impl ModeButton {
+    pub fn bind(&self, toggle: impl Fn() + 'static, visible: bool) {
+        let _ = self.state.toggle.set(Box::new(toggle));
+        let _ = self.sync(visible, true);
+    }
+    pub fn apply(&self, visible: bool) {
+        if self.state.toggle.get().is_some() && self.attached.borrow().is_some() != visible {
+            let _ = self.sync(visible, false);
+        }
+    }
+    fn sync(&self, visible: bool, binding: bool) -> Result<()> {
+        if !binding && !visible {
+            self.detach();
+            return Ok(());
+        }
+        let manager = thread()?.cast::<ITfLangBarItemMgr>()?;
         unsafe {
-            manager.AddItem(&item)?;
+            if let Ok(old) = manager.GetItem(&GUID_LBI_INPUTMODE) {
+                let mut info = TF_LANGBARITEMINFO::default();
+                old.GetInfo(&mut info)?;
+                if info.clsidService != CLSID {
+                    return Ok(());
+                }
+                manager.RemoveItem(&old)?;
+            }
+            if visible {
+                let button = Button::make(self.state.clone()).cast::<ITfLangBarItem>()?;
+                manager.AddItem(&button)?;
+                self.attached.replace(Some((manager, button)));
+            }
         }
-        Ok(Self {
-            manager,
-            item,
-            state,
-        })
+        Ok(())
     }
-    pub fn update(&self, value: usize) {
-        if value == REFRESH_ICON
-            || (value < 2 && self.state.english.replace(value == 1) != (value == 1))
-        {
-            self.state
-                .notify(TF_LBI_ICON | TF_LBI_TOOLTIP | TF_LBI_TEXT);
+    fn detach(&self) {
+        if let Some((manager, item)) = self.attached.take() {
+            // RemoveItem matches by GUID. The replacement may already have
+            // attached its own item before the old engine is released.
+            unsafe {
+                if manager
+                    .GetItem(&GUID_LBI_INPUTMODE)
+                    .is_ok_and(|current| current == item)
+                {
+                    let _ = manager.RemoveItem(&item);
+                }
+            }
+            self.state.sink.take();
         }
+    }
+    pub fn update(&self, english: bool) {
+        if self.state.english.replace(english) != english {
+            self.refresh();
+        }
+    }
+    pub fn refresh(&self) {
+        self.state
+            .notify(TF_LBI_ICON | TF_LBI_TOOLTIP | TF_LBI_TEXT);
     }
 }
-impl Drop for Indicator {
+impl Drop for ModeButton {
     fn drop(&mut self) {
-        unsafe {
-            let _ = self.manager.RemoveItem(&self.item);
-        }
-        let _ = self.state.sink.take();
+        self.detach();
     }
 }
 fn preference(name: *const u16, fallback: u32) -> u32 {
@@ -133,8 +181,25 @@ fn launch(id: u32) -> Result<()> {
         UPDATES => w!("--updates"),
         _ => return Err(E_INVALIDARG.into()),
     };
-    let channel = engine::directory().ok_or(E_FAIL)?;
-    let root = channel.parent().ok_or(E_FAIL)?;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    let mut path = [0u16; 32768];
+    let n =
+        unsafe { GetModuleFileNameW(crate::popup::module(), path.as_mut_ptr(), path.len() as u32) }
+            as usize;
+    if n == 0 || n >= path.len() {
+        return Err(E_FAIL.into());
+    }
+    let file = std::path::PathBuf::from(std::ffi::OsString::from_wide(&path[..n]));
+    let root = file
+        .parent()
+        .and_then(std::path::Path::parent)
+        .ok_or(E_FAIL)?;
+    let wide = |path: &std::path::Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>()
+    };
     let exe = root.join("RustypeSettings.exe");
     if !exe.is_file() {
         return Err(E_FAIL.into());
@@ -143,9 +208,9 @@ fn launch(id: u32) -> Result<()> {
         ShellExecuteW(
             null_mut(),
             w!("open"),
-            engine::wide(&exe).as_ptr(),
+            wide(&exe).as_ptr(),
             args,
-            engine::wide(root).as_ptr(),
+            wide(root).as_ptr(),
             SW_SHOWNORMAL,
         )
     };
@@ -159,16 +224,11 @@ fn launch(id: u32) -> Result<()> {
 #[implement(ITfLangBarItemButton, ITfSource)]
 struct Button {
     state: Rc<State>,
-    _live: Lifetime,
 }
 impl Button {
     fn make(state: Rc<State>) -> ITfLangBarItemButton {
         state.visible.set(true);
-        Button {
-            state,
-            _live: Lifetime::new(),
-        }
-        .into()
+        Button { state }.into()
     }
 }
 impl ITfLangBarItem_Impl for Button_Impl {
@@ -177,7 +237,7 @@ impl ITfLangBarItem_Impl for Button_Impl {
         *info = TF_LANGBARITEMINFO {
             clsidService: CLSID,
             guidItem: GUID_LBI_INPUTMODE,
-            dwStyle: TF_LBI_STYLE_BTN_MENU | TF_LBI_STYLE_SHOWNINTRAY,
+            dwStyle: TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_SHOWNINTRAY,
             ..Default::default()
         };
         for (to, from) in info
@@ -253,12 +313,15 @@ impl ITfLangBarItemButton_Impl for Button_Impl {
         launch(id)
     }
     fn OnClick(&self, click: TfLBIClick, _: &POINT, _: *const RECT) -> Result<()> {
-        // Older hosts deliver right clicks directly instead of requesting InitMenu.
-        if click == TF_LBI_CLK_RIGHT || click == TF_LBI_CLK_LEFT {
-            launch(SETTINGS)
-        } else {
-            Ok(())
+        if click == TF_LBI_CLK_RIGHT {
+            return launch(SETTINGS);
         }
+        if click == TF_LBI_CLK_LEFT
+            && let Some(toggle) = self.state.toggle.get()
+        {
+            toggle();
+        }
+        Ok(())
     }
     fn GetText(&self) -> Result<BSTR> {
         Ok(BSTR::from(if self.state.english.get() {
@@ -379,7 +442,6 @@ mod tests {
     }
     #[test]
     fn menu_and_icon_events() -> Result<()> {
-        let _serial = crate::server::COM_TEST.lock().unwrap();
         let state = Rc::new(State::default());
         let button = Button::make(state.clone());
         let entries = Entries::default();
@@ -393,6 +455,17 @@ mod tests {
             button.GetInfo(&mut info)?;
             assert_eq!(info.guidItem, GUID_LBI_INPUTMODE);
             assert_ne!(info.dwStyle & TF_LBI_STYLE_SHOWNINTRAY, 0);
+            assert_ne!(info.dwStyle & TF_LBI_STYLE_BTN_BUTTON, 0);
+            let toggled = Rc::new(Cell::new(0));
+            let count = toggled.clone();
+            assert!(
+                state
+                    .toggle
+                    .set(Box::new(move || count.set(count.get() + 1)))
+                    .is_ok()
+            );
+            button.OnClick(TF_LBI_CLK_LEFT, POINT::default(), std::ptr::null())?;
+            assert_eq!(toggled.get(), 1);
             button.InitMenu(&menu)?;
             let [settings, updates] = labels();
             assert_eq!(

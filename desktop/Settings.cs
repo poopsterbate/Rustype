@@ -27,9 +27,12 @@ namespace Rustype {
             var header=Pair(Stack(true,Logo(30),Space(Text("Rustype",16,TextInk,Bold),11,0,0,0)),dismiss);
             var open=ButtonOf(Stack(true,Text("Updates",13,OnPrimary,Bold),Space(Glyph("\uE72A",13,OnPrimary),10,0,0,0)),
                 "Updates",()=>{
-                    var settings=new Settings(prefs,release);
-                    Application.Current.MainWindow=settings;
-                    settings.Show();Close();
+                    var settings=Settings.Open(prefs,release,"--updates");
+                    if(settings!=null) {
+                        Application.Current.MainWindow=settings;
+                        settings.Show();
+                    }
+                    Close();
                 },Primary,14,9);
             var row=Pair(Space(Text(label,14,TextInk,Normal),0,0,12,0),open);
             Content=Box(Stack(false,header,Space(row,0,19,0,0)),Panel,8,20,20,Line);
@@ -49,6 +52,45 @@ namespace Rustype {
     }
 
     sealed class Settings : Ui {
+        // The notification is independent. All entry points into the actual
+        // settings editor share one window per interactive Windows session.
+        System.Threading.EventWaitHandle bringForward,showUpdates;
+        System.Threading.RegisteredWaitHandle bringWait,updateWait;
+        internal static Settings Open(Preferences prefs,Release release,string startPage) {
+            string name=@"Local\Rustype.Settings."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+            bool primary;
+            var updates=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,name+".Updates");
+            var front=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,name,out primary);
+            if(!primary) {
+                (startPage=="--updates"?updates:front).Set();
+                front.Dispose();updates.Dispose();
+                return null;
+            }
+            var ui=new Settings(prefs,release,startPage);
+            ui.bringForward=front;ui.showUpdates=updates;
+            ui.bringWait=ui.Listen(front,false);
+            ui.updateWait=ui.Listen(updates,true);
+            ui.Closed+=(s,e)=>ui.ReleaseWindow();
+            return ui;
+        }
+        System.Threading.RegisteredWaitHandle Listen(System.Threading.EventWaitHandle signal,bool updates) {
+            return System.Threading.ThreadPool.RegisterWaitForSingleObject(signal,(state,timeout)=>{
+                Dispatcher.BeginInvoke(new Action(()=>{
+                    if(bringForward==null)return;
+                    if(updates && !busy && !quick && page!=2) {
+                        page=2;
+                        if(picking)SetPicking(false);else Draw();
+                    }
+                    if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
+                    Activate();
+                }));
+            },null,System.Threading.Timeout.Infinite,false);
+        }
+        void ReleaseWindow() {
+            if(bringForward==null)return;
+            bringWait.Unregister(null);updateWait.Unregister(null);
+            bringForward.Dispose();showUpdates.Dispose();bringForward=null;
+        }
         readonly Preferences prefs;
         int page;
         readonly string[] pages = { "Appearance", "Typing", "Updates" };
@@ -351,6 +393,8 @@ namespace Rustype {
             body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
             body.Children.Add(Row("Show language on switch","Briefly show 中文 or English near the cursor.",
                 Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
+            body.Children.Add(Row("Extra 中 / EN button","Left-click to switch. Right-click for Settings.",
+                Switch("Extra 中 / EN button",prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));
             const string shortcut="Disable five-Shift shortcut";
             bool? disabled=FiveShift.Disabled();
             FrameworkElement shortcutControl;
@@ -488,6 +532,7 @@ namespace Rustype {
             if(!CanCheck())return;
             if(state==UpdateState.Complete) {
                 try {
+                    ReleaseWindow();
                     System.Diagnostics.Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"RustypeSettings.exe"),"--updates");
                     Close();
                 } catch(Exception ex){Prompt("Reopen Settings",Lang.Error(ex));}
@@ -554,7 +599,8 @@ namespace Rustype {
                 var app = new Application();
                 string page=args.Length==1 && (args[0]=="--updates" || args[0]=="--settings") ? args[0] : null;
                 if(next!=null)return app.Run(new UpdateNotice(prefs,next));
-                return app.Run(new Settings(prefs,null,page));
+                var window=Open(prefs,null,page);
+                return window==null?0:app.Run(window);
             } catch (Exception ex) {
                 if (args.Length==2 && args[0]=="--preview") File.WriteAllText(Path.Combine(args[1],"preview-error.txt"),ex.ToString());
                 if (args.Length==0) MessageBox.Show(Lang.Error(ex),T("Rustype Settings"),MessageBoxButton.OK,MessageBoxImage.Error);

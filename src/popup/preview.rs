@@ -69,7 +69,7 @@ fn reuse_buffer_on_repeated_compositions() {
     unsafe {
         // Render the transition from single-character to phrase candidates
         // hundreds of times to the same backing store without showing a window.
-        let popup = Popup::new(|_| {}, || {});
+        let popup = Popup::new(|_| {}, || {}, || {});
         assert!(!popup.wnd.is_null());
         let dc = GetDC(popup.wnd);
         let font = Font::new(dc, 96, Preferences::default());
@@ -156,7 +156,7 @@ fn steady_layout_and_alpha() {
 #[test]
 fn typing_interrupts_an_expiring_notice() {
     unsafe {
-        let popup = Popup::new(|_| {}, || {});
+        let popup = Popup::new(|_| {}, || {}, || {});
         assert!(!popup.wnd.is_null());
         popup.data.notice.set(Some((Instant::now(), true)));
         popup.data.opacity.set(80);

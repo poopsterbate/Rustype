@@ -3,7 +3,6 @@
 use crate::{
     abi::*,
     engine::{self, Active, Prepared},
-    indicator::Indicator,
     server::Lifetime,
     watch::{READY, Watch},
 };
@@ -19,7 +18,6 @@ const SWITCH: usize = 1;
 const QUIET_MS: u32 = 160;
 
 pub struct Runtime {
-    indicator: Option<Indicator>,
     tid: u32,
     active: RefCell<Option<Rc<Active>>>,
     deferred: RefCell<Option<Active>>,
@@ -31,13 +29,9 @@ pub struct Runtime {
     _live: Lifetime,
 }
 impl Runtime {
-    pub fn start(
-        tid: u32,
-        mgr: &windows::Win32::UI::TextServices::ITfThreadMgr,
-    ) -> Result<Rc<Self>> {
+    pub fn start(tid: u32) -> Result<Rc<Self>> {
         let dir = engine::directory().ok_or(E_FAIL)?;
         let runtime = Rc::new(Self {
-            indicator: Indicator::attach(mgr).ok(),
             tid,
             active: RefCell::default(),
             deferred: RefCell::default(),
@@ -139,9 +133,6 @@ impl Runtime {
                 next.send(BIND, null_mut(), hwnd as usize);
                 let previous = self.active.replace(Some(Rc::new(next)));
                 drop(previous);
-                if let Some(item) = &self.indicator {
-                    item.update(0);
-                }
             }
         }
         self.switching.set(false);
@@ -167,16 +158,12 @@ impl Drop for Runtime {
 
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let raw = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Runtime;
-    if raw.is_null() || (msg != READY && msg != MODE_CHANGED && (msg != WM_TIMER || wp != SWITCH)) {
+    if raw.is_null() || (msg != READY && (msg != WM_TIMER || wp != SWITCH)) {
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
     Rc::increment_strong_count(raw);
     let runtime = Rc::from_raw(raw);
-    if msg == MODE_CHANGED {
-        if let Some(item) = &runtime.indicator {
-            item.update(wp);
-        }
-    } else if msg == READY {
+    if msg == READY {
         runtime.typed.set(false);
         SetTimer(hwnd, SWITCH, QUIET_MS, None);
     } else {

@@ -9,6 +9,8 @@ mod history;
 #[cfg(any(target_os = "macos", test))]
 mod mac;
 #[cfg(windows)]
+mod mode_button;
+#[cfg(windows)]
 mod popup;
 mod resources;
 #[cfg(windows)]

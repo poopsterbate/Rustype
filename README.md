@@ -22,9 +22,12 @@ selected with the switch stays on through a pause. Automatic English lasts
 one word. A space, punctuation, accepting a suggestion or the three-second
 idle timeout returns you to Pinyin. One tap also returns you to Chinese.
 
-On Windows the **中 / EN** indicator follows your accent color. Right-click
-it for **Rustype Settings** or **Updates**. Windows controls the adjacent
-keyboard picker. On both platforms, a brief **中文** or **English** notice appears by the cursor.
+On Windows the system keyboard picker is the only icon by default. For
+mouse controls, open **Rustype Settings → Typing → Extra 中 / EN button**.
+Left-click this accent-colored button to switch languages. Right-click it
+to open Settings or bring the existing window forward. Windows controls
+the separate keyboard picker and its clicks.
+On both platforms, a brief **中文** or **English** notice appears by the cursor.
 Start typing to dismiss it immediately. You can also turn it off under
 **Typing → Show language on switch**.
 
@@ -76,8 +79,17 @@ certificate. Updates have a separate signature checked by Rustype Settings.
 The Mac input method uses InputMethodKit and AppKit. Open **Updates**
 in Rustype Settings to check for updates. Rustype verifies the signed
 manifest and package before opening Installer.
-After upgrading, log out and back in to reload the
-input method. To remove Rustype, first remove the input source in Keyboard
+Starting with 1.2.3, compatible engines and dictionaries load in the
+background. Finish the current word and keep typing in the same app.
+You can leave your session open. Reopen Settings to use its new interface.
+
+**Upgrading from 1.2.2 or earlier** or installing a change to the input
+method host itself? Finish typing and select another keyboard. Quit and
+reopen **Rustype Settings → Updates**, click **Reload input method** if
+shown, then select Rustype again. If the old input method is still running,
+quit just **Rustype** in Activity Monitor before selecting it again.
+
+To remove Rustype, first remove the input source in Keyboard
 settings, then remove `/Library/Input Methods/Rustype.app` and
 `/Applications/Rustype Settings.app` after logging out and back in.
 
@@ -113,7 +125,10 @@ Use an apostrophe to mark a boundary, as in `xi'an`. Full Pinyin takes priority
 when a word is ambiguous. The offline English dictionary is finite, so use
 manual English for names and unusual spellings. Corrections cover common
 spelling mistakes, contractions and spacing after punctuation. They only
-apply when you select one.
+apply when you select one. English suggestions wait for a 300 ms pause.
+Tab works immediately. A complete word like `icon` skips longer completions
+like `iconic`. Emoji matches are controlled separately. Chinese candidates
+appear immediately. Try `hangzhoudongzhan` for 杭州东站.
 
 Open **Rustype Settings** from Start or Applications. The highlight follows
 the system accent by default. Choose a preset or enter RGB values with
@@ -154,7 +169,7 @@ and learned words are kept.
 
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。自动英文只持续一个单词，按空格、输入标点、接受建议或停顿三秒后就会回到拼音。
 
-自动识别为英文后，轻按一次切换键即可回到中文。Windows 任务栏的 **中 / EN** 图标使用所选主题色，右键可打开「Rustype 设置」或「更新」。切换时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可以在「输入 → 切换时显示输入模式」中关闭提示。
+自动识别为英文后，轻按一次切换键即可回到中文。Windows 默认只保留系统键盘切换图标。在「Rustype 设置 → 输入 → 额外显示中 / EN 按钮」中可开启第二个按钮。左键切换中英文，右键打开设置或将已打开的设置窗口移到前台。系统图标的点击行为由 Windows 控制。切换时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可以在「输入 → 切换时显示输入模式」中关闭提示。
 
 如果连按五次 Shift 弹出粘滞键提示，可以开启「输入 → 禁用连按五次 Shift 快捷键」。此选项对当前 Windows 账户下的所有应用生效，粘滞键本身的开关状态保持不变。关闭此选项即可恢复快捷键。安装 Rustype 或恢复默认设置都不会改动这个 Windows 选项。
 
@@ -181,7 +196,11 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 2. 在「应用程序」中打开 **Rustype 设置**，选择主题、颜色和简繁体，再点击「打开键盘设置」。
 3. 前往「键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 **Rustype 全拼**，然后从输入法菜单切换到 Rustype。如果没有看到 Rustype，请注销后重新登录。输入 `nihao` 并按空格即可打出「你好」。
 
-Mac 版使用原生 InputMethodKit 和 AppKit。在 Rustype 设置的「更新」页面手动检查更新。安装前程序会验证更新签名和安装包。更新后请注销并重新登录，让新版本生效。卸载时先在键盘设置中移除输入法，注销并重新登录后，再移除 `/Library/Input Methods/Rustype.app` 和 `/Applications/Rustype Settings.app`。
+Mac 版使用原生 InputMethodKit 和 AppKit。在 Rustype 设置的「更新」页面手动检查更新。安装前程序会验证更新签名和安装包。从 1.2.3 开始，兼容的新引擎和词库会在后台加载，当前词输入完毕后自动切换。无需退出应用或注销账户。重新打开设置即可使用新版界面。
+
+**从 1.2.2 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
+
+卸载时先在键盘设置中移除输入法，注销并重新登录后，再移除 `/Library/Input Methods/Rustype.app` 和 `/Applications/Rustype Settings.app`。
 
 ### 试一试
 
@@ -209,6 +228,8 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 拼音和英文拼写相同时，全拼优先。离线英文词库有限，遇到人名或生僻词可以手动切换。英文建议包括常见拼写错误、缩写和标点后的空格，选择建议后才会修改原文。
 
 ![候选框外观设置](docs/settings.png)
+
+英文输入暂停 300 毫秒后才会显示建议，按 Tab 可立即接受。已识别的完整单词不会再提示更长的词，例如输入 `icon` 不再提示 `iconic`。表情建议可单独开关。中文候选仍即时显示。新增了部分人名和地名，例如输入 `hangzhoudongzhan` 可选「杭州东站」。
 
 ### 隐私与更新
 

@@ -217,7 +217,7 @@ impl Fixture {
             pump();
         }
         assert!(
-            self.loaded(B) && popup_visible(),
+            self.loaded(B) && !popup_visible(),
             "engine switched during English"
         );
         for k in b"O " {

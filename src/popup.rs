@@ -636,7 +636,9 @@ impl Drop for Surface {
 }
 
 struct Data {
-    target: Cell<HWND>,
+    button: crate::mode_button::ModeButton,
+    suggestion: Cell<Option<Instant>>,
+    reveal: Box<dyn Fn()>,
     notice: Cell<Option<(Instant, bool)>>,
     opacity: Cell<u8>,
     prefs: Cell<Preferences>,
@@ -749,9 +751,11 @@ impl Data {
         }
     }
 }
+const MODE_CHANGED: u32 = WM_APP + 12;
 const REPAINT: u32 = WM_APP + 1;
 const ENGLISH_TIMER: usize = 1;
 const NOTICE_TIMER: usize = 2;
+const SUGGEST_TIMER: usize = 3;
 pub struct Popup {
     wnd: HWND,
     data: Rc<Data>,
@@ -759,10 +763,16 @@ pub struct Popup {
 }
 
 impl Popup {
-    pub fn new(dispatch: impl Fn(Action) + 'static, timeout: impl Fn() + 'static) -> Self {
+    pub fn new(
+        dispatch: impl Fn(Action) + 'static,
+        timeout: impl Fn() + 'static,
+        reveal: impl Fn() + 'static,
+    ) -> Self {
         unsafe {
             let data = Rc::new(Data {
-                target: Cell::new(null_mut()),
+                button: Default::default(),
+                suggestion: Cell::new(None),
+                reveal: Box::new(reveal),
                 notice: Cell::new(None),
                 opacity: Cell::new(255),
                 prefs: Cell::new(Preferences::load()),
@@ -826,8 +836,17 @@ impl Popup {
     pub fn preferences(&self) -> Preferences {
         self.data.prefs.get()
     }
-    pub fn bind(&self, target: HWND) {
-        self.data.target.set(target);
+    pub fn bind(&self, toggle: impl Fn() + 'static) {
+        self.data
+            .button
+            .bind(toggle, self.preferences().mode_button);
+    }
+    pub fn set_language(&self, english: bool) {
+        if !self.wnd.is_null() {
+            unsafe {
+                PostMessageW(self.wnd, MODE_CHANGED, english as usize, 0);
+            }
+        }
     }
     fn cancel_notice(&self) {
         if self.data.notice.take().is_some() && !self.wnd.is_null() {
@@ -838,6 +857,7 @@ impl Popup {
         }
     }
     pub fn language(&self, english: bool, anchor: RECT) {
+        self.cancel_suggestion();
         if !self.preferences().switch_popup || self.wnd.is_null() {
             return;
         }
@@ -873,7 +893,28 @@ impl Popup {
             }
         }
     }
+    fn cancel_suggestion(&self) {
+        if self.data.suggestion.take().is_some() && !self.wnd.is_null() {
+            unsafe {
+                KillTimer(self.wnd, SUGGEST_TIMER);
+            }
+        }
+    }
+    pub fn defer_suggestion(&self) {
+        if self.wnd.is_null() {
+            return;
+        }
+        const PAUSE: u32 = 300;
+        let end = Instant::now() + Duration::from_millis(PAUSE.into());
+        if self.data.suggestion.replace(Some(end)).is_none() {
+            self.clear_frame();
+            if unsafe { SetTimer(self.wnd, SUGGEST_TIMER, PAUSE, None) } == 0 {
+                self.data.suggestion.set(None);
+            }
+        }
+    }
     pub fn hide(&self) {
+        self.cancel_suggestion();
         self.cancel_notice();
         unsafe {
             self.data.bounds.set(None);
@@ -883,6 +924,10 @@ impl Popup {
         }
     }
     pub fn finish_word(&self) {
+        self.cancel_suggestion();
+        self.clear_frame();
+    }
+    fn clear_frame(&self) {
         self.cancel_notice();
         if self.data.bounds.take().is_some() && !self.wnd.is_null() {
             unsafe {
@@ -891,6 +936,7 @@ impl Popup {
         }
     }
     pub fn show(&self, view: View, anchor: RECT) {
+        self.cancel_suggestion();
         self.cancel_notice();
         if view.items.is_empty() {
             self.hide();
@@ -968,6 +1014,22 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
     Rc::increment_strong_count(raw);
     let data = Rc::from_raw(raw);
     match msg {
+        MODE_CHANGED => {
+            data.button.update(wp == 1);
+            0
+        }
+        WM_TIMER if wp == SUGGEST_TIMER => {
+            KillTimer(hwnd, SUGGEST_TIMER);
+            if let Some(end) = data.suggestion.take() {
+                let left = end.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    (data.reveal)();
+                } else if SetTimer(hwnd, SUGGEST_TIMER, 1 + left.as_millis() as u32, None) != 0 {
+                    data.suggestion.set(Some(end));
+                }
+            }
+            0
+        }
         WM_TIMER if wp == NOTICE_TIMER => {
             KillTimer(hwnd, NOTICE_TIMER);
             if let Some((end, fade)) = data.notice.get() {
@@ -1063,18 +1125,13 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         | WM_DPICHANGED => {
             if msg == WM_SETTINGCHANGE {
                 data.prefs.set(Preferences::load());
+                data.button.apply(data.prefs.get().mode_button);
             }
             if matches!(
                 msg,
                 WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED | WM_SYSCOLORCHANGE
-            ) && !data.target.get().is_null()
-            {
-                PostMessageW(
-                    data.target.get(),
-                    crate::abi::MODE_CHANGED,
-                    crate::abi::REFRESH_ICON,
-                    0,
-                );
+            ) {
+                data.button.refresh();
             }
             data.colors.set(None);
             data.font_stale.set(true);
