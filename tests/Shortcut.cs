@@ -44,6 +44,15 @@ static class ShortcutTest {
                 try {
                     foreach(int language in new[]{1,2,3}) {
                         Lang.Mode=language;
+                        var first=new Preferences(true){FirstRun=true};
+                        var updates=new Settings(first,null,"--updates");
+                        if(Find(updates,"Check for updates")==null)
+                            throw new Exception("Taskbar Updates opens wrong page");
+                        updates.Close();
+                        var settings=new Settings(first,null,"--settings");
+                        if(Find(settings,"Typing")==null)
+                            throw new Exception("Taskbar Settings opens wrong page");
+                        settings.Close();
                         var w=new Settings(new Preferences(true),null);
                         var source=HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle());
                         Click(w,"Typing");
@@ -60,7 +69,7 @@ static class ShortcutTest {
                         Check(w,"Shift",16);
                         w.Close();
                     }
-                    Console.WriteLine("All three languages passed key capture, save, cancel and reset.");
+                    Console.WriteLine("All three languages passed Settings and Updates navigation, key capture, save, cancel and reset.");
                 } finally {
                     if(RegOverridePredefKey(hkcu,IntPtr.Zero)!=0) throw new Exception("Cannot restore registry");
                 }

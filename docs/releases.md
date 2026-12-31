@@ -12,11 +12,14 @@ key is never part of the repository, installer or GitHub Actions.
 ```powershell
 .\scripts\Build.ps1 -Sign
 .\scripts\Test-Release.ps1
+.\scripts\Test-Shortcut.ps1
 ```
 
 3. Push the release commit. Run **Build macOS installer** on the same
    revision. Confirm both app bundles passed the smoke tests. Download
    **Rustype-mac** from that run and place **Rustype.pkg** in **dist**.
+   Check both embedded executables, permissions, translations and dictionary
+   with `python tests/MacPackage.py dist/Rustype.pkg`.
    On the signing machine, use the SHA-256 printed by the build in the run log
    for `.\scripts\Sign-Mac.ps1 -ExpectedSHA256 <digest>`. This produces
    **RustypeMac.update**. The manifest signature authenticates an update
@@ -30,6 +33,10 @@ key is never part of the repository, installer or GitHub Actions.
    against the local installer. Add `-Install` to download, verify and run
    the public installer on the test PC. The offline test without switches
    checks the signature and rejects modified packages and unsafe redirects.
+   To check the actual older client's ability to recognize a new release
+   without applying it, run
+   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.1` in Windows PowerShell
+   with the version you published.
 
 Settings resolves a GitHub repository to the
 [latest release download URLs](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).

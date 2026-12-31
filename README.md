@@ -1,6 +1,6 @@
 # Rustype 全拼
 
-[English](#english) · [简体中文](#简体中文) · [Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe) · [macOS preview](#macos)
+[English](#english) · [简体中文](#简体中文) · [Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe) · [macOS](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)
 
 ![Rustype suggesting 你好 for nihao](docs/nihao.png)
 
@@ -19,7 +19,13 @@ the characters you type. Simplified Chinese is the default output.
 Tap **Shift** on Windows or **Caps Lock** on Mac. Tap again to go back.
 Holding Shift to capitalize a letter keeps the current language. English
 selected with the switch stays on through a pause. The three-second timeout
-only applies when Rustype detects English automatically.
+only applies when Rustype detects English automatically. If Rustype has
+already detected English, one tap returns you to Chinese.
+
+On Windows the **中 / EN** indicator follows your accent color. Right-click
+it for **Rustype Settings** or **Updates**. Windows controls the adjacent
+keyboard picker. A brief notice shows your selection where word suggestions
+normally appear. Turn it off under **Typing → Show language on switch**.
 
 In **Rustype Settings → Typing → Switch Chinese / English**, click the
 current key, then press the single key you want. **Reset** restores the
@@ -51,12 +57,9 @@ certificate. Updates have a separate signature checked by Rustype Settings.
 
 ### macOS
 
-1. **Developer preview for macOS 13+**. [Download the Mac builder](https://github.com/poopsterbate/Rustype/releases/download/v1.2.0/Rustype-Mac-Builder.zip)
-   and unzip it on a Mac with Apple Command Line Tools installed.
-   Open **Install Rustype.command**. It uses the included Apple silicon and Intel
-   Rust libraries, builds the native apps, runs smoke tests and opens
-   `dist/Rustype.pkg`. The Mac interface and installation still need native
-   verification. This preview has no Apple Developer ID or notarization.
+1. [Download and open Rustype.pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg).
+   This universal installer includes both apps for macOS 13 or later on
+   Apple silicon and Intel. It has no Apple Developer ID signature or notarization.
    [macOS may block installation](https://support.apple.com/en-us/102445).
 2. Open **Rustype Settings** in Applications to pick your theme, color and
    Chinese output. Click **Open Keyboard Settings**.
@@ -64,9 +67,9 @@ certificate. Updates have a separate signature checked by Rustype Settings.
    **Chinese, Simplified**. Add it and select it from the input menu.
    If it is missing, log out and back in. Type `nihao` and press **Space**.
 
-The Mac input method uses InputMethodKit and AppKit. Its settings app has
-a manual update check that requires a published Mac update manifest.
-The builder preview has no signed Mac update available yet.
+The Mac input method uses InputMethodKit and AppKit. Open **Updates**
+in Rustype Settings to check for updates. Rustype verifies the signed
+manifest and package before opening Installer.
 After upgrading, log out and back in to reload the
 input method. To remove Rustype, first remove the input source in Keyboard
 settings, then remove `/Library/Input Methods/Rustype.app` and
@@ -79,7 +82,9 @@ settings, then remove `/Library/Input Methods/Rustype.app` and
 | `nih` or `niha` | 你好 appears before you finish typing. |
 | `shi` | Common characters come first. Picking 室 repeatedly moves it up. |
 | `zhongguo` | Choose 中国 in Simplified or 中國 in Traditional. |
-| `hello world` | English passes through when the spelling stops matching Pinyin. Space keeps the letters and inserts a space. |
+| `nihx`, Backspace, `ao` | The typo stays editable. Space selects 你好 after the correction. |
+| `hello world` | Automatic English waits for a recognized word. Space keeps your spelling and inserts a space. |
+| In manual English, type `teh` or `hello,world`, then Tab | Accept the suggested `the` or `hello, world`. Space always keeps your original spelling. |
 | `hello`, pause three seconds, then `nih` and Space | You get hello你好. Pausing during Pinyin keeps your unfinished word. |
 | `meiguo` or `USA` | The word stays first. Press **2** for 🇺🇸. |
 
@@ -87,7 +92,11 @@ Rustype uses full Pinyin without fuzzy matching. Press **1–5** to pick a
 candidate, **Space** or **Enter** to accept the highlighted one, **Page Up**
 or **Page Down** to change pages, and **Esc** to cancel. **Tab** jumps to
 individual characters in Pinyin and accepts a suggested completion in English.
-Use an apostrophe to mark a boundary, as in `xi'an`.
+Use an apostrophe to mark a boundary, as in `xi'an`. Full Pinyin takes priority
+when a word is ambiguous. The offline English dictionary is finite, so use
+manual English for names and unusual spellings. Corrections cover common
+spelling mistakes, contractions and spacing after punctuation. They only
+apply when you select one.
 
 Open **Rustype Settings** from Start or Applications. The highlight follows
 the system accent by default. Choose a preset or enter RGB values with
@@ -126,6 +135,8 @@ and learned words are kept.
 
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。默认的三秒等待时间只适用于自动识别的英文。
 
+自动识别为英文后，轻按一次切换键即可回到中文。Windows 任务栏的 **中 / EN** 图标使用所选主题色，右键可打开「Rustype 设置」或「更新」。切换时，候选框会短暂显示当前模式。可以在「输入 → 切换时显示输入模式」中关闭提示。
+
 在「Rustype 设置 → 输入 → 中英文切换」中，点击当前按键，再按一下想用的键即可。点击「重置」可恢复默认按键。单独按下这个键会切换语言，建议选择平时不常用的键。部分按键可能被系统占用。如果 macOS 已经用 Caps Lock 切换输入法，可以在 Rustype 里另选按键，也可以在系统的键盘设置中更改该选项。
 
 <details>
@@ -145,11 +156,11 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 
 ### macOS 安装
 
-1. **macOS 13 及以上版本的开发预览版**。在已安装 Apple 命令行工具的 Mac 上[下载构建工具包](https://github.com/poopsterbate/Rustype/releases/download/v1.2.0/Rustype-Mac-Builder.zip)并解压。打开 **Install Rustype.command**，它会使用内含的 Apple 芯片和 Intel 两种架构的 Rust 库，在本机构建原生应用，运行基础测试并打开 `dist/Rustype.pkg`。Mac 界面和安装流程仍待真机验证。预览版未使用 Apple 开发者 ID 签名，也未经 Apple 公证，[macOS 可能阻止安装](https://support.apple.com/zh-cn/102445)。
+1. [下载并打开 Rustype.pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)。通用安装包包含输入法和设置程序，支持搭载 Apple 芯片或 Intel 处理器的 Mac，需要 macOS 13 或更高版本。安装包未使用 Apple 开发者 ID 签名，也未经 Apple 公证，[macOS 可能阻止安装](https://support.apple.com/zh-cn/102445)。
 2. 在「应用程序」中打开 **Rustype 设置**，选择主题、颜色和简繁体，再点击「打开键盘设置」。
 3. 前往「键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 **Rustype 全拼**，然后从输入法菜单切换到 Rustype。如果没有看到 Rustype，请注销后重新登录。输入 `nihao` 并按空格即可打出「你好」。
 
-Mac 版使用原生 InputMethodKit 和 AppKit。设置中的手动更新功能需要已发布的 Mac 更新签名文件，当前预览版暂未提供。更新后请注销并重新登录，让新版本生效。卸载时先在键盘设置中移除输入法，注销并重新登录后，再移除 `/Library/Input Methods/Rustype.app` 和 `/Applications/Rustype Settings.app`。
+Mac 版使用原生 InputMethodKit 和 AppKit。在 Rustype 设置的「更新」页面手动检查更新。安装前程序会验证更新签名和安装包。更新后请注销并重新登录，让新版本生效。卸载时先在键盘设置中移除输入法，注销并重新登录后，再移除 `/Library/Input Methods/Rustype.app` 和 `/Applications/Rustype Settings.app`。
 
 ### 试一试
 
@@ -158,13 +169,17 @@ Mac 版使用原生 InputMethodKit 和 AppKit。设置中的手动更新功能�
 | `nih` 或 `niha` | 拼音还没打完，候选框里就有「你好」。 |
 | `shi` | 开始按常用程度排序。如果经常选「室」，它就会往前排。 |
 | `zhongguo` | 简体模式显示「中国」，繁体模式显示「中國」。 |
-| `hello world` | 拼不成拼音时自动转为英文。空格会保留已输入的字母，并正常插入空格。 |
+| 输入 `nihx`，退格后输入 `ao` | 打错时可以继续改拼音，改好后按空格即可打出「你好」。 |
+| `hello world` | 识别出完整英文单词时才切换，空格会保留原文并正常插入空格。 |
+| 手动切到英文，输入 `teh` 或 `hello,world` 后按 Tab | 接受建议，得到 `the` 或 `hello, world`。直接按空格则保留原文。 |
 | 输入 `hello`，停三秒，再打 `nih` 并按空格 | 得到「hello你好」。打拼音时停顿，未完成的拼音会保留。 |
 | `meiguo` 或 `USA` | 文字排在首位，按 **2** 可以选 🇺🇸。 |
 
 Rustype 只用全拼，不做模糊匹配。按 **1–5** 选词，按**空格**或**回车**确认当前候选，按 **Page Up / Page Down** 翻页，按 **Esc** 取消。输入拼音时按 **Tab** 跳到单字候选，输入英文时按 **Tab** 补全单词。可以用单引号分隔音节，例如 `xi'an`。
 
 从开始菜单或「应用程序」打开 **Rustype 设置**。默认主题色跟随系统。可以选择预设颜色，也可以通过 Windows 版的 **RGB** 按钮或 Mac 的系统颜色面板自定义颜色。还可以调整候选字大小、字距、英文自动切换等待时间、英文补全和表情推荐。简繁体共用选词记录。繁体输出采用系统的简繁转换，遇到一简对多繁的字，尤其是人名和地名，建议确认一下。
+
+拼音和英文拼写相同时，全拼优先。离线英文词库有限，遇到人名或生僻词可以手动切换。英文建议包括常见拼写错误、缩写和标点后的空格，选择建议后才会修改原文。
 
 ![候选框外观设置](docs/settings.png)
 

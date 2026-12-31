@@ -1,0 +1,87 @@
+"""Inspect a Rustype productbuild archive in memory, including both Mach-O slices."""
+import gzip
+import plistlib
+import re
+import struct
+import sys
+import xml.etree.ElementTree as ET
+import zlib
+from pathlib import Path
+
+# Read-only inspection on the release host, after comparing the CI digest.
+root = Path(__file__).resolve().parents[1]
+version = re.search(r'^version = "([^"]+)"', (root / "Cargo.toml").read_text(), re.M)[1]
+raw = Path(sys.argv[1]).read_bytes()
+magic, h, v, compressed, expanded, _ = struct.unpack_from(">4sHHQQI", raw)
+assert (magic, v) == (b"xar!", 1)
+base = h + compressed
+xml = zlib.decompress(raw[h:base])
+assert len(xml) == expanded
+
+def contents(parent, prefix=""):
+    for node in parent.findall("file"):
+        name = prefix + node.findtext("name")
+        entry = node.find("data")
+        if entry is None:
+            yield from contents(node,name+"/")
+            continue
+        at = base + int(entry.findtext("offset"))
+        blob = raw[at:at+int(entry.findtext("length"))]
+        style = entry.find("encoding").get("style")
+        if style == "application/x-gzip":
+            blob = zlib.decompress(blob)
+        else:
+            assert style == "application/octet-stream"
+        assert len(blob) == int(entry.findtext("size"))
+        yield name,blob
+
+files = dict(contents(ET.fromstring(xml).find("toc")))
+dist = ET.fromstring(files["Distribution"])
+assert set(dist.find("options").get("hostArchitectures").split(",")) == {"arm64","x86_64"}
+info = ET.fromstring(files["RustypeCore.pkg/PackageInfo"])
+assert info.get("install-location") == "/" and info.get("version") == version
+assert info.get("identifier") == "io.github.poopsterbate.Rustype.pkg"
+for lang in ("en","zh-Hans","zh-Hant"):
+    for page in ("Welcome","Finish"):
+        assert files[f"Resources/{lang}.lproj/{page}.html"].decode("utf-8")
+
+# Old portable ASCII cpio format. Never extract files into a system location.
+data = gzip.decompress(files["RustypeCore.pkg/Payload"])
+pos = 0
+entries = {}
+while True:
+    fields = data[pos:pos+76]
+    assert fields[:6] == b"070707"
+    mode = int(fields[18:24],8)
+    length = int(fields[59:65],8)
+    size = int(fields[65:76],8)
+    pos += 76
+    path = data[pos:pos+length-1].decode("utf-8")
+    if path == "TRAILER!!!":
+        break
+    pos += length
+    entries[path] = (mode, data[pos:pos+size])
+    pos += size
+
+for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype Settings")):
+    bundle = f"./{folder}/{exe}.app/Contents/"
+    meta = plistlib.loads(entries[bundle+"Info.plist"][1])
+    assert meta["CFBundleExecutable"] == exe and meta["CFBundleShortVersionString"] == version
+    assert entries[bundle+"Resources/ui.tsv"][1] == (root/"locales/ui.tsv").read_bytes()
+    assert entries[bundle+"_CodeSignature/CodeResources"][1]
+    mode,binary = entries[bundle+"MacOS/"+exe]
+    assert mode & 0o111 and binary[:8] == bytes.fromhex("cafebabe00000002")
+    cpus = set()
+    for i in range(2):
+        cpu, _, at, n, _ = struct.unpack_from(">5I", binary, 8+i*20)
+        assert at+n <= len(binary)
+        assert struct.unpack_from("<II",binary,at) == (0xfeedfacf,cpu)
+        cpus.add(cpu)
+    assert cpus == {0x01000007,0x0100000c}
+    if exe == "Rustype":
+        assert meta["InputMethodServerControllerClass"] == "RustypeController"
+        assert entries[bundle+"Resources/Rustype.dat"][1] == (root/"dist/Rustype.dat").read_bytes()
+    else:
+        assert entries[bundle+"Resources/publisher.der"][1]
+    print(f"{exe} {version} universal executable, permissions, settings and resources passed")
+print("Mac product archive and localized installer checks passed")
