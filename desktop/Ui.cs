@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -67,6 +68,7 @@ namespace Rustype {
                 var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
                 Icon = decoder.Frames[decoder.Frames.Count - 1];
             }
+            if(!SystemParameters.HighContrast)Resources[typeof(ScrollBar)]=ScrollStyle;
             SourceInitialized += (s,e) => TitleBar();
             Loaded += (s,e) => Reveal(Content as UIElement);
             Colors(IsDark());
@@ -113,6 +115,7 @@ namespace Rustype {
             while(dark ? Light(tone)<.37 : Light(tone)>.115)
                 tone=Blend(tone,dark?0xffffff:0,10);
             Primary=Tint(tone);
+            Resources["Rustype.ScrollAccent"]=Primary;
             Pale=Tint(Blend(dark?0x1b1d21:0xffffff,tone,dark?15:10));
             OnPrimary=Ink(dark?"101921":"FFFFFF");
             Good=Ink(dark?"78DBB3":"096B50");
@@ -183,6 +186,60 @@ namespace Rustype {
             dock.Children.Add(right); dock.Children.Add(left);
             return dock;
         }
+        // Keep WPF's Track, Thumb and routed commands. Only the thumb's ink
+        // is narrow. Its transparent bounds keep the full drag target.
+        static readonly Style ScrollStyle=(Style)XamlReader.Parse(
+          @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+                   xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'>
+              <Style.Triggers>
+                <Trigger Property='Orientation' Value='Vertical'>
+                  <Setter Property='Width' Value='16'/>
+                  <Setter Property='Template'>
+                    <Setter.Value>
+                      <ControlTemplate TargetType='ScrollBar'>
+                        <ControlTemplate.Resources>
+                          <ControlTemplate x:Key='PageArea' TargetType='RepeatButton'>
+                            <Border Background='Transparent'/>
+                          </ControlTemplate>
+                        </ControlTemplate.Resources>
+                        <Grid Background='Transparent' Margin='0,6'>
+                          <Track x:Name='PART_Track' Orientation='Vertical' IsDirectionReversed='True'>
+                            <Track.DecreaseRepeatButton>
+                              <RepeatButton Focusable='False' Command='ScrollBar.PageUpCommand' Template='{StaticResource PageArea}'/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                              <Thumb Focusable='False'>
+                                <Thumb.Template>
+                                  <ControlTemplate TargetType='Thumb'>
+                                    <Grid Background='Transparent'>
+                                      <Border x:Name='Grip' Width='4' CornerRadius='4' Opacity='0.56'
+                                              Background='{DynamicResource Rustype.ScrollAccent}'/>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                      <Trigger Property='IsMouseOver' Value='True'>
+                                        <Setter TargetName='Grip' Property='Width' Value='6'/>
+                                        <Setter TargetName='Grip' Property='Opacity' Value='0.86'/>
+                                      </Trigger>
+                                      <Trigger Property='IsDragging' Value='True'>
+                                        <Setter TargetName='Grip' Property='Width' Value='6'/>
+                                        <Setter TargetName='Grip' Property='Opacity' Value='1'/>
+                                      </Trigger>
+                                    </ControlTemplate.Triggers>
+                                  </ControlTemplate>
+                                </Thumb.Template>
+                              </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                              <RepeatButton Focusable='False' Command='ScrollBar.PageDownCommand' Template='{StaticResource PageArea}'/>
+                            </Track.IncreaseRepeatButton>
+                          </Track>
+                        </Grid>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Trigger>
+              </Style.Triggers>
+            </Style>");
         static readonly ControlTemplate Round = (ControlTemplate)XamlReader.Parse(
           @"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>
             <Border x:Name='Plate' CornerRadius='6' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}'>

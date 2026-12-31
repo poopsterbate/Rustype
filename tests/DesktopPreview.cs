@@ -5,6 +5,9 @@ using Rustype;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
 using System.Windows.Automation;
 using System.Windows.Media;
 
@@ -65,8 +68,50 @@ static class Preview {
         window.Close();
         Console.WriteLine("Same window, background and size, Pinyin filtering and cancel passed for language "+lang);
     }
+    static void Settle(Window window) {
+        window.UpdateLayout();
+        window.Dispatcher.Invoke(DispatcherPriority.Background,new Action(()=>{}));
+        window.UpdateLayout();
+    }
+    static void ScrollCheck(string path){
+        if(SystemParameters.HighContrast)return;
+        Lang.Mode=1;
+        var prefs=new Preferences(true){Theme=2,Accent=0x008577};
+        var ui=new Settings(prefs,null){ShowInTaskbar=false,ShowActivated=false,
+            WindowStartupLocation=WindowStartupLocation.Manual,Left=-30000,Top=-30000};
+        Set(ui,"page",1);Call(ui,"Draw");ui.Show();Settle(ui);
+        Color old=Colors.Transparent;
+        foreach(int theme in new[]{2,1}){
+            if(theme==1){prefs.Theme=1;prefs.Accent=0xbf3678;Call(ui,"Draw");Settle(ui);}
+            var viewer=(ScrollViewer)typeof(Settings).GetField("viewport",Private).GetValue(ui);
+            var bar=(ScrollBar)viewer.Template.FindName("PART_VerticalScrollBar",viewer);
+            var track=(Track)bar.Template.FindName("PART_Track",bar);
+            var thumb=track.Thumb;
+            var grip=(Border)thumb.Template.FindName("Grip",thumb);
+            var ink=((SolidColorBrush)grip.Background).Color;
+            if(ink==old || ink!=((SolidColorBrush)ui.Resources["Rustype.ScrollAccent"]).Color ||
+               grip.Width!=4 || thumb.ActualWidth<15 || track.ViewportSize<=0 || track.Maximum<=0)
+                throw new Exception("Scrollbar colors, range or drag area");
+            old=ink;
+            typeof(Ui).GetMethod("Snapshot",Private).Invoke(ui,new object[]{Path.Combine(path,"scroll-"+theme+".png"),780,656});
+            viewer.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice,0,-120){RoutedEvent=Mouse.MouseWheelEvent});
+            Settle(ui);if(viewer.VerticalOffset<=0)throw new Exception("Wheel did not scroll");
+            viewer.ScrollToTop();Settle(ui);
+            thumb.RaiseEvent(new DragStartedEventArgs(1,1));
+            thumb.RaiseEvent(new DragDeltaEventArgs(0,55));
+            thumb.RaiseEvent(new DragCompletedEventArgs(0,55,false));Settle(ui);
+            if(viewer.VerticalOffset<=0)throw new Exception("Drag did not scroll");
+            ScrollBar.PageDownCommand.Execute(null,track.IncreaseRepeatButton);Settle(ui);
+            if(viewer.VerticalOffset<viewer.ScrollableHeight-1)throw new Exception("Page down failed");
+            ScrollBar.PageUpCommand.Execute(null,track.DecreaseRepeatButton);Settle(ui);
+            if(viewer.VerticalOffset>0)throw new Exception("Page up failed");
+        }
+        ui.Close();
+        Console.WriteLine("Dark/light scrollbars, live accent, full-width drag, wheel and paging passed.");
+    }
     [STAThread]
     static int Main(string[] args){
+        ScrollCheck(args[0]);
         var take=typeof(Ui).GetMethod("Snapshot",Private);
         var release=Release.Verify("https://example.org/",File.ReadAllBytes("dist/Rustype.update"));
         foreach(int lang in new[]{1,2,3}){

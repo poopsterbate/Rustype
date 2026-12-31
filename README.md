@@ -79,6 +79,9 @@ languages while Rustype is active. Some shortcuts are reserved by the
 system. If macOS uses Caps Lock to change input sources, choose a different
 key in Rustype or change that option in Keyboard settings.
 
+The Windows scrollbar follows your theme and accent. Move the pointer over
+the narrow thumb to widen it. High contrast uses the Windows system scrollbar.
+
 <details>
 <summary>See the Windows typing settings</summary>
 
@@ -319,6 +322,8 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 如果连按五次 Shift 弹出粘滞键提示，可以开启「输入 → 禁用连按五次 Shift 快捷键」。此选项对当前 Windows 账户下的所有应用生效，粘滞键本身的开关状态保持不变。关闭此选项即可恢复快捷键。安装 Rustype 或恢复默认设置都不会改动这个 Windows 选项。
 
 在「Rustype 设置 → 输入 → 中英文切换」中，点击当前按键，再按一下想用的键即可。点击「重置」可恢复默认按键。单独按下这个键会切换语言，建议选择平时不常用的键。部分按键可能被系统占用。如果 macOS 已经用 Caps Lock 切换输入法，可以在 Rustype 里另选按键，也可以在系统的键盘设置中更改该选项。
+
+Windows 设置中的滚动条跟随当前主题和强调色。鼠标移到滑块上时会自动加宽。开启高对比度模式时，保留 Windows 系统滚动条。
 
 <details>
 <summary>查看 Windows 版的按键设置界面</summary>
