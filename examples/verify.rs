@@ -498,6 +498,37 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             pause();
             assert!(!popup_visible(), "late English popup after Space");
             println!("English quiet time, complete words and delayed-panel cancellation passed");
+            if std::env::args().any(|arg| arg == "--delay") {
+                enabled.delay(0);
+                for k in b"NUMBE" {
+                    press(&keys, *k)?;
+                }
+                assert!(popup_visible(), "zero delay should show immediately");
+                press(&keys, b' ')?;
+                enabled.delay(650);
+                for k in b"NUMBAR" {
+                    press(&keys, *k)?;
+                }
+                pause();
+                assert!(!popup_visible(), "custom delay ignored");
+                pause();
+                assert!(popup_visible(), "missing delayed correction");
+                press(&keys, b' ')?;
+                enabled.delay(1000);
+                for k in b"NUMBE" {
+                    press(&keys, *k)?;
+                }
+                assert!(!popup_visible());
+                enabled.delay(0);
+                pump();
+                assert!(
+                    popup_visible(),
+                    "pending completion did not pick up new delay"
+                );
+                press(&keys, b' ')?;
+                enabled.delay(300);
+                println!("Immediate, delayed and live-retimed English suggestions passed");
+            }
             if std::env::args().any(|arg| arg == "--corrections") {
                 let before = read(edit).to_ascii_lowercase();
                 for k in b"UNMBER\tNYMBER\t" {

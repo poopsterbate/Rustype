@@ -34,6 +34,22 @@ pub(super) unsafe fn owned(w: HWND) -> bool {
     candidate(w) && !EXISTING.with_borrow(|list| list.contains(&w))
 }
 pub(super) struct TemporaryKey(Vec<u16>, HKEY);
+impl TemporaryKey {
+    pub(super) unsafe fn delay(&self, ms: u32) {
+        assert_eq!(
+            RegSetKeyValueW(
+                self.1,
+                w!("Software\\Rustype"),
+                w!("SuggestionDelayMs"),
+                REG_DWORD,
+                (&ms as *const u32).cast(),
+                4
+            ),
+            0
+        );
+        notify();
+    }
+}
 impl Drop for TemporaryKey {
     fn drop(&mut self) {
         unsafe {

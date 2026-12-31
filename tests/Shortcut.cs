@@ -65,6 +65,16 @@ static class ShortcutTest {
                         var w=new Settings(new Preferences(true),null);
                         var source=HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle());
                         Click(w,"Typing");
+                        const string mode = "Show 中 / EN on the taskbar";
+                        Click(w,Lang.T(mode)+" "+Lang.T("On"));
+                        if(new Preferences(false).ModeButton)throw new Exception("Mode button stayed on");
+                        for(int i=0;i<6;i++)Click(w,"Decrease English suggestion delay");
+                        if(new Preferences(false).SuggestionDelayMs!=0 || Find(w,"Decrease English suggestion delay").IsEnabled)
+                            throw new Exception("Immediate English delay did not persist");
+                        for(int i=0;i<20;i++)Click(w,"Increase English suggestion delay");
+                        var saved=new Preferences(false);
+                        if(saved.SuggestionDelayMs!=1000 || saved.Idle!=3 || Find(w,"Increase English suggestion delay").IsEnabled)
+                            throw new Exception("Delay maximum or separate idle timer is wrong");
                         if(shortcut.HasValue && Find(w,Lang.T("Disable five-Shift shortcut")+" "+Lang.T(shortcut.Value?"On":"Off"))==null)
                             throw new Exception("Incorrect Windows shortcut state");
                         Check(w,"Shift",16);
@@ -81,13 +91,16 @@ static class ShortcutTest {
                         Check(w,"F8",119);
                         Click(w,"Restore appearance and typing defaults");
                         Click(w,"Restore defaults");
+                        if(!new Preferences(false).ModeButton)throw new Exception("Missing default mode button");
+                        if(new Preferences(false).SuggestionDelayMs!=300)
+                            throw new Exception("Expected saved 300 ms delay after reset");
                         Check(w,"Shift",16);
                         Click(w,"Reset");
                         Check(w,"Shift",16);
                         w.Close();
                         if(FiveShift.Disabled()!=shortcut)throw new Exception("Reset modified a Windows setting");
                     }
-                    Console.WriteLine("All three languages passed Settings and Updates navigation, key capture, save, cancel and reset.");
+                    Console.WriteLine("All three languages passed navigation, English suggestion delay, key capture, save, cancel and reset.");
                 } finally {
                     if(RegOverridePredefKey(hkcu,IntPtr.Zero)!=0) throw new Exception("Cannot restore registry");
                 }

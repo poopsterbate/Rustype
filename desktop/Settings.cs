@@ -393,8 +393,8 @@ namespace Rustype {
             body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
             body.Children.Add(Row("Show language on switch","Briefly show 中文 or English near the cursor.",
                 Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
-            body.Children.Add(Row("Extra 中 / EN button","Left-click to switch. Right-click for Settings.",
-                Switch("Extra 中 / EN button",prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));
+            body.Children.Add(Row("Show 中 / EN on the taskbar","Left-click to switch. Right-click for Settings.",
+                Switch("Show 中 / EN on the taskbar",prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));
             const string shortcut="Disable five-Shift shortcut";
             bool? disabled=FiveShift.Disabled();
             FrameworkElement shortcutControl;
@@ -414,6 +414,12 @@ namespace Rustype {
             body.Children.Add(Row("Return to Pinyin after a pause","Keeps your English text. Space ends the word.",idle));
             var complete=Switch("English suggestions",prefs.Completions,()=>{prefs.Completions=!prefs.Completions;Save();});
             body.Children.Add(Row("English suggestions","Tab accepts a completion, spelling or punctuation fix.",complete));
+            int delay=prefs.SuggestionDelayMs;
+            var pause=Step("English suggestion delay",delay+" "+T("ms"),
+                ()=>{prefs.SuggestionDelayMs=Math.Max(0,delay-Preferences.DelayStep);Save();},
+                ()=>{prefs.SuggestionDelayMs=Math.Min(Preferences.MaxDelay,delay+Preferences.DelayStep);Save();},
+                delay>0,delay<Preferences.MaxDelay);
+            body.Children.Add(Row("English suggestion delay","Set to 0 ms for immediate suggestions.",pause));
             body.Children.Add(Row("Emoji suggestions","Show matching emoji alongside words.",
                 Switch("Emoji suggestions",prefs.Emoji,()=>{prefs.Emoji=!prefs.Emoji;Save();})));
         }

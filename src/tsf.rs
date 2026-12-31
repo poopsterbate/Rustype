@@ -713,12 +713,13 @@ impl Session {
                 self.popup().timer(self.timeout.get().as_millis() as u32);
             }
         }
-        if self.engine().borrow().delay_suggestions() {
+        let delay = self.popup().preferences().suggestion_delay_ms;
+        if delay != 0 && self.engine().borrow().delay_suggestions() {
             if self.anchor.get().is_none() {
                 self.anchor
                     .set(Some(checked.caret.unwrap_or_else(popup::caret)));
             }
-            self.popup().defer_suggestion();
+            self.popup().defer_suggestion(delay);
             return true;
         }
         let view = {

@@ -900,15 +900,14 @@ impl Popup {
             }
         }
     }
-    pub fn defer_suggestion(&self) {
+    pub fn defer_suggestion(&self, delay_ms: u32) {
         if self.wnd.is_null() {
             return;
         }
-        const PAUSE: u32 = 300;
-        let end = Instant::now() + Duration::from_millis(PAUSE.into());
+        let end = Instant::now() + Duration::from_millis(delay_ms.into());
         if self.data.suggestion.replace(Some(end)).is_none() {
             self.clear_frame();
-            if unsafe { SetTimer(self.wnd, SUGGEST_TIMER, PAUSE, None) } == 0 {
+            if unsafe { SetTimer(self.wnd, SUGGEST_TIMER, delay_ms, None) } == 0 {
                 self.data.suggestion.set(None);
             }
         }
@@ -1124,7 +1123,18 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         | WM_FONTCHANGE
         | WM_DPICHANGED => {
             if msg == WM_SETTINGCHANGE {
-                data.prefs.set(Preferences::load());
+                let prefs = Preferences::load();
+                let old = data.prefs.replace(prefs);
+                if old.suggestion_delay_ms != prefs.suggestion_delay_ms
+                    && let Some(end) = data.suggestion.get()
+                {
+                    // Retime only an outstanding panel, preserving the last key's time.
+                    let last = end - Duration::from_millis(old.suggestion_delay_ms.into());
+                    data.suggestion.set(Some(
+                        last + Duration::from_millis(prefs.suggestion_delay_ms.into()),
+                    ));
+                    PostMessageW(hwnd, WM_TIMER, SUGGEST_TIMER, 0);
+                }
                 data.button.apply(data.prefs.get().mode_button);
             }
             if matches!(

@@ -63,7 +63,8 @@ namespace Rustype {
 
     sealed class Preferences {
         internal const string Key = @"Software\Rustype";
-        internal int Theme, Accent, Scale, Spacing, Idle, SwitchKey;
+        internal int Theme, Accent, Scale, Spacing, Idle, SwitchKey, SuggestionDelayMs;
+        internal const int DefaultDelay = 300, MaxDelay = 1000, DelayStep = 50;
         internal bool English, Completions, Emoji, Daily, Traditional, FirstRun, SwitchPopup, ModeButton;
         internal string Source;
         public Preferences(bool defaults) {
@@ -82,10 +83,11 @@ namespace Rustype {
                 Scale = Math.Max(80, Math.Min(180, read("Scale",100)));
                 Spacing = Math.Max(0, Math.Min(2, read("Spacing",1)));
                 Idle = Math.Max(0, Math.Min(60, read("IdleSeconds",3)));
+                SuggestionDelayMs = Math.Max(0,Math.Min(MaxDelay,read("SuggestionDelayMs",DefaultDelay)));
                 int key=read("SwitchKey",16);
                 SwitchKey=key>=8 && key<=254 ? key : 16;
                 SwitchPopup=read("SwitchPopup",1)!=0;
-                ModeButton=read("ModeButton",0)!=0;
+                ModeButton=read("ModeButton",1)!=0;
                 English = read("AutoEnglish",1) != 0;
                 Completions = read("Completions",1) != 0;
                 Emoji = read("Emoji",1) != 0;
@@ -95,7 +97,8 @@ namespace Rustype {
         }
         internal void Reset() {
             Theme = 0; Accent = -1; Scale = 100; Spacing = 1; Idle = 3; SwitchKey=16;
-            English = Completions = Emoji = SwitchPopup = true; Traditional = ModeButton = false;
+            SuggestionDelayMs = DefaultDelay;
+            English = Completions = Emoji = SwitchPopup = ModeButton = true; Traditional = false;
         }
         delegate bool EnumProc(IntPtr hwnd, IntPtr unused);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc handler, IntPtr unused);
@@ -110,6 +113,7 @@ namespace Rustype {
                 k.SetValue("ModeButton",ModeButton ? 1 : 0);
                 k.SetValue("Scale", Scale); k.SetValue("Spacing", Spacing);
                 k.SetValue("IdleSeconds", Idle); k.SetValue("AutoEnglish", English ? 1 : 0);
+                k.SetValue("SuggestionDelayMs",SuggestionDelayMs);
                 k.SetValue("Completions", Completions ? 1 : 0); k.SetValue("Emoji", Emoji ? 1 : 0);
             }
             var name = new StringBuilder(128);
