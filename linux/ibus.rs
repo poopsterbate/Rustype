@@ -403,10 +403,10 @@ extern "C" fn attach(engine: Obj, flags: u32) -> Obj {
 }
 extern "C" fn flags(ptr: Obj) -> u32 {
     let s = unsafe { state(ptr) };
-    (s.input.manual as u32) * MANUAL
-        | (s.input.protected as u32) * PRIVATE
-        | ((s.input.busy() || s.aux) as u32) * BUSY
-        | (s.focused as u32) * FOCUSED
+    ((s.input.manual as u32) * MANUAL)
+        | ((s.input.protected as u32) * PRIVATE)
+        | (((s.input.busy() || s.aux) as u32) * BUSY)
+        | ((s.focused as u32) * FOCUSED)
 }
 extern "C" fn detach(ptr: Obj) {
     let mut s = unsafe { Box::from_raw(ptr.cast::<State>()) };

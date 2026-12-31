@@ -2,7 +2,7 @@
 # Only on a disposable CI machine. Never touch a desktop's active keyboard.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && $EUID == 0 ]]
-dpkg -i dist/Rustype-Linux.deb
+bash linux/test-update.sh
 rustype-ibus --version
 ldd /usr/lib/rustype/engine-*.so
 useradd --create-home rustypetest

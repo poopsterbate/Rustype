@@ -39,8 +39,13 @@ def send(s):
         assert key(ord(ch)), ch
     pump()
 def process():
-    return next(d for d in Path('/proc').iterdir() if d.name.isdigit() and
-                os.path.realpath(d/'exe')=='/usr/bin/rustype-ibus')
+    for d in Path('/proc').glob('[0-9]*'):
+        try:
+            if d.stat().st_uid==os.getuid() and (d/'comm').read_text().strip()=='rustype-ibus':
+                return d
+        except (FileNotFoundError, PermissionError):
+            continue
+    raise AssertionError("Rustype did not start")
 def mapped(proc):
     return [s for s in (proc/'maps').read_text().splitlines() if '/usr/lib/rustype/engine-' in s]
 send('nih')
