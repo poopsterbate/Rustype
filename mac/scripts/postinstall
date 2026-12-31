@@ -5,6 +5,15 @@ if [ "$3" = "/" ]; then
     name=io.github.poopsterbate.Rustype.Updater
     if ! /bin/launchctl print "system/$name" >/dev/null 2>&1; then
         /bin/launchctl bootstrap system "/Library/LaunchDaemons/$name.plist"
+        # First interactive install only. Never open a window from a background
+        # update or select an input source in the system/root session.
+        if [ -z "${COMMAND_LINE_INSTALL:-}" ]; then
+            user_id=$(/usr/bin/stat -f %u /dev/console)
+            if [ "$user_id" -ge 501 ]; then
+                /bin/launchctl asuser "$user_id" /usr/bin/sudo -H -u "#$user_id" \
+                    /usr/bin/open "/Applications/Rustype Settings.app" --args --first-install || :
+            fi
+        fi
     fi
 fi
 exit 0

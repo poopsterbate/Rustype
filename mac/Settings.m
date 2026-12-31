@@ -1,6 +1,7 @@
 #import "Common.h"
 #import <Carbon/Carbon.h>
 #import "Release.h"
+#import "Keyboards.h"
 #import <QuartzCore/QuartzCore.h>
 
 
@@ -56,6 +57,10 @@ static NSString *KeyName(NSEvent *event) {
     NSSegmentedControl *_tabs;
     NSInteger _tab,_page,_language,_setupStep;
     BOOL _quick,_busy;
+    BOOL _selected;
+    NSDictionary *_otherKeyboards;
+    NSMutableSet *_removed;
+    NSTextField *_practice;
     BOOL _failure,_success;
     NSString *_status;
     NSData *_expected;
@@ -74,8 +79,15 @@ static NSString *KeyName(NSEvent *event) {
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     _quick=![Prefs() boolForKey:@"Started"];
     [self createWindow];
+    if(_quick){_otherKeyboards=OtherKeyboards();_removed=[NSMutableSet set];}
     [self draw];[_window center];[_window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+    if(_quick)dispatch_async(dispatch_get_main_queue(),^{
+        if(!self->_quick || self->_setupStep || !self->_window.visible)return;
+        self->_selected=SelectRustype();
+        [self draw];
+        [self->_window makeFirstResponder:self->_practice];
+    });
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)application{return YES;}
 - (void)notify {
@@ -241,12 +253,56 @@ static NSString *KeyName(NSEvent *event) {
     [self segments:@"Translations" key:@"Translations" values:@[@"Off",@"Hover only",@"On pause"] y:y];
     if(TranslationDelayMs())[self step:@"Translation delay" key:@"HoverMs" min:100 max:2000 increment:100 y:y-(_quick?52:37)];
 }
+- (void)changeKeyboard:(NSButton *)sender {
+    NSString *key=sender.identifier;
+    if(!_otherKeyboards[key])return;
+    BOOL restore=[_removed containsObject:key];
+    if(!restore) {
+        NSAlert *ask=[NSAlert new];
+        ask.messageText=[NSString stringWithFormat:@"%@ · %@",Tr(@"Remove keyboard"),_otherKeyboards[key]];
+        ask.informativeText=Tr(@"Remove this input source? Its app stays installed. You can add it back in Keyboard Settings.");
+        [ask addButtonWithTitle:Tr(@"Cancel")];
+        [ask addButtonWithTitle:Tr(@"Remove")];
+        if(ask.runModal!=NSAlertSecondButtonReturn)return;
+    }
+    if(!ChangeKeyboard(key,restore)){
+        NSAlert *failure=[NSAlert new];
+        failure.messageText=Tr(@"Keyboard unchanged");
+        failure.informativeText=Tr(@"Select Rustype first, then try again or open Keyboard Settings.");
+        [failure runModal];return;
+    }
+    if(restore)[_removed removeObject:key];else [_removed addObject:key];
+    [self draw];
+}
+- (void)otherKeyboards {
+    NSScrollView *scroll=[[NSScrollView alloc] initWithFrame:NSMakeRect(24,100,500,236)];
+    scroll.hasVerticalScroller=YES;scroll.drawsBackground=NO;
+    CGFloat y=MAX(236,_otherKeyboards.count*48);
+    NSView *rows=[[NSView alloc] initWithFrame:NSMakeRect(0,0,470,y)];
+    for(NSString *key in [_otherKeyboards.allKeys sortedArrayUsingSelector:@selector(compare:)]){
+        y-=48;
+        BOOL removed=[_removed containsObject:key];
+        NSTextField *name=[NSTextField labelWithString:_otherKeyboards[key]];
+        name.frame=NSMakeRect(2,y+12,318,24);
+        if(removed)name.textColor=NSColor.secondaryLabelColor;
+        [rows addSubview:name];
+        NSButton *button=[NSButton buttonWithTitle:Tr(removed?@"Add back":@"Remove") target:self action:@selector(changeKeyboard:)];
+        button.frame=NSMakeRect(325,y+7,140,34);button.identifier=key;
+        [rows addSubview:button];
+    }
+    scroll.documentView=rows;
+    [rows scrollPoint:NSMakePoint(0,NSHeight(rows.frame))];
+    [_body addSubview:scroll];
+    [self label:@"You can add keyboards back in Keyboard Settings." y:82 width:492 size:12 bold:NO];
+}
 - (void)setup {
-    NSArray *titles=@[@"Welcome to Rustype",@"Typing",@"Translations"];
-    NSArray *hints=@[@"Choose your theme and Chinese output. You can change these later in Rustype Settings.",
-        @"Space ends automatic English and returns to Pinyin.",@"Look up words offline before pressing Space."];
+    NSArray *titles=@[@"Welcome to Rustype",@"Typing",@"Translations",@"Other Pinyin keyboards"];
+    NSArray *hints=@[_selected?@"Rustype is active. Try typing below.":@"Choose your theme and Chinese output. You can change these later in Rustype Settings.",
+        @"Space ends automatic English and returns to Pinyin.",@"Look up words offline before pressing Space.",
+        @"Want to use only Rustype? Removing other keyboards is optional."];
+    NSInteger steps=_otherKeyboards.count?4:3;
     [self label:titles[_setupStep] y:405 width:410 size:21 bold:YES];
-    NSTextField *progress=[NSTextField labelWithString:[NSString stringWithFormat:@"%ld / 3",(long)_setupStep+1]];
+    NSTextField *progress=[NSTextField labelWithString:[NSString stringWithFormat:@"%ld / %ld",(long)_setupStep+1,(long)steps]];
     progress.frame=NSMakeRect(446,405,72,22);progress.alignment=NSTextAlignmentRight;
     progress.textColor=NSColor.secondaryLabelColor;[_body addSubview:progress];
     [self label:hints[_setupStep] y:362 width:492 size:12 bold:NO];
@@ -255,9 +311,15 @@ static NSString *KeyName(NSEvent *event) {
         [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:258];
         [self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:206];
         [self colors:154];
-        [self label:@"Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in." y:100 width:490 size:12 bold:NO];
+        if(!_practice)_practice=[NSTextField textFieldWithString:@""];
+        _practice.placeholderString=Tr(@"Try nihao + Space → 你好");
+        _practice.frame=NSMakeRect(26,102,492,30);
+        [_body addSubview:_practice];
+        if(!_selected)[self label:@"Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in." y:82 width:490 size:12 bold:NO];
     }else if(_setupStep==1){
         [self typing:310];
+    }else if(_setupStep==3){
+        [self otherKeyboards];
     }else{
         [self translations:310];
         if(TranslationDelayMs()){
@@ -268,12 +330,15 @@ static NSString *KeyName(NSEvent *event) {
     }
     [self button:@"Open Keyboard Settings" action:@selector(keyboard:) x:20 y:18 width:212];
     if(_setupStep)[self button:@"Back" action:@selector(previous:) x:278 y:18 width:116];
-    if(_setupStep<2)[self button:@"Next" action:@selector(next:) x:407 y:18 width:116];
+    if(_setupStep+1<steps)[self button:@"Next" action:@selector(next:) x:407 y:18 width:116];
     else [self button:@"Done" action:@selector(done:) x:407 y:18 width:116];
 }
 - (void)previous:(id)sender { _window.pick=nil;_setupStep--;[self draw]; }
 - (void)next:(id)sender { _window.pick=nil;_setupStep++;[self draw]; }
-- (void)reopenSetup:(id)sender { _quick=YES;_setupStep=0;[self draw]; }
+- (void)reopenSetup:(id)sender {
+    if(sender){_otherKeyboards=OtherKeyboards();_removed=[NSMutableSet set];_selected=RustypeSelected();}
+    _quick=YES;_setupStep=0;[self draw];
+}
 - (void)project:(NSButton *)sender {
     NSString *address=@"https://github.com/poopsterbate/Rustype";
     if(sender.action==@selector(licenses:))
@@ -374,6 +439,10 @@ static NSString *KeyName(NSEvent *event) {
 }
 - (BOOL)verifyPages {
     [self createWindow];
+    if(!OtherPinyin(@"com.apple.inputmethod.SCIM.ITABC",@"Pinyin",@[]) ||
+       OtherPinyin(RTInputID,@"Pinyin",@[@"zh-Hans"]) ||
+       OtherPinyin(@"other",@"Wubi",@[@"zh-Hans"]) ||
+       OtherPinyin(@"other",@"Pinyin",@[@"zh-Hant"]))return NO;
     if(SuggestionDelayMs()!=0 || TranslationDelayMs()!=700 || !TranslateOnPause())return NO;
     for(_tab=0;_tab<4;_tab++) {
         [self draw];
@@ -399,6 +468,11 @@ static NSString *KeyName(NSEvent *event) {
                     if(i<2)[self next:nil];
                 }
                 [self previous:nil];if(_setupStep!=1)return NO;
+                _otherKeyboards=@{@"example":@"Pinyin"};_setupStep=3;[self draw];
+                BOOL list=NO;
+                for(NSView *view in _body.subviews)if([view isKindOfClass:NSScrollView.class])list=YES;
+                if(!list || !_practice)return NO;
+                _otherKeyboards=nil;
                 _quick=NO;_tab=3;[self draw];
                 BOOL policy=NO,project=NO,licenses=NO,icon=NO;
                 for(NSView *child in _body.subviews) {
@@ -445,6 +519,7 @@ static NSString *KeyName(NSEvent *event) {
     [Prefs() removeObjectForKey:@"Accent"];[self notify];[self draw];
 }
 - (void)done:(id)sender {
+    _practice=nil;_otherKeyboards=nil;_removed=nil;
     [Prefs() setBool:YES forKey:@"Started"];_quick=NO;[self notify];[self draw];
 }
 - (void)keyboard:(id)sender {
@@ -503,11 +578,12 @@ static NSString *KeyName(NSEvent *event) {
 @end
 int main(int argc,const char **argv){
     @autoreleasepool {
+        if(argc==2 && !strcmp(argv[1],"--first-install") && [Prefs() boolForKey:@"Started"])return 0;
         if(argc==2 && !strcmp(argv[1],"--test")){
             if(![NSBundle.mainBundle pathForResource:@"ui" ofType:@"tsv"] || ![NSBundle.mainBundle pathForResource:@"publisher" ofType:@"der"])return 1;
             [NSApplication sharedApplication];
             if(![[Settings new] verifyPages])return 2;
-            puts("Settings bundle resources passed. Quick setup, all tabs and update progress passed.");return 0;
+            puts("Settings bundle resources passed. Quick setup, typing field, optional Pinyin list, all tabs and update progress passed.");return 0;
         }
         [NSApplication sharedApplication]; Settings *delegate=[Settings new];
         NSApp.delegate=delegate;

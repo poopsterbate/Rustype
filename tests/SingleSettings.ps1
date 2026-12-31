@@ -8,7 +8,7 @@ $type=$assembly.GetType('Rustype.Settings',$true)
 $prefs=[Activator]::CreateInstance($assembly.GetType('Rustype.Preferences',$true), [object[]]@($true))
 $open=$type.GetMethod('Open',[Reflection.BindingFlags]'NonPublic,Static')
 $flags=[Reflection.BindingFlags]'NonPublic,Instance'
-$window=$open.Invoke($null,@($prefs,$null,'--settings'))
+$window=$open.Invoke($null,@($prefs,$null,'--settings',$null))
 if(!$window){throw 'Settings is already open'}
 try {
     $jobs=foreach($arg in '--settings','--settings','--updates','--settings'){
@@ -25,12 +25,12 @@ try {
         Start-Sleep -Milliseconds 20
     } while((Get-Date) -lt $until)
     if($page -ne 2){throw 'Updates did not reach the first window'}
-    if($open.Invoke($null,@($prefs,$null,'--settings'))){throw 'Repeated request created a new window'}
+    if($open.Invoke($null,@($prefs,$null,'--settings',$null))){throw 'Repeated request created a new window'}
     'Four simultaneous Settings launches reused the original editor and routed Updates correctly.'
 } finally {
     $window.Close()
 }
-$again=$open.Invoke($null,@($prefs,$null,'--settings'))
+$again=$open.Invoke($null,@($prefs,$null,'--settings',$null))
 if(!$again){throw 'Closing the window did not release the instance'}
 $again.Close()
 'Settings opened again after closing.'

@@ -29,7 +29,8 @@ using System.Reflection;
 namespace Rustype { static class Build { internal const string Feed = "$Source"; } }
 "@
     [IO.File]::WriteAllText("$PWD\artifacts\pack\Build.cs",$config)
-    & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeSettings.exe /resource:desktop\publisher.xml,publisher.xml artifacts\pack\Build.cs desktop\Language.cs desktop\Ui.cs desktop\ColorPicker.cs desktop\Preferences.cs desktop\Settings.cs desktop\Updates.cs
+    $editor=@('artifacts\pack\Build.cs','desktop\Language.cs','desktop\Ui.cs','desktop\ColorPicker.cs','desktop\Preferences.cs','desktop\Keyboards.cs','desktop\Settings.cs','desktop\Updates.cs','/resource:desktop\publisher.xml,publisher.xml')
+    & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeSettings.exe @editor
     if($LASTEXITCODE){throw 'Settings failed to build'}
     if($SettingsOnly){return}
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -42,10 +43,9 @@ namespace Rustype { static class Build { internal const string Feed = "$Source";
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,"$PWD\dist\$name",$name,'Optimal') | Out-Null
         }
     }finally{$archive.Dispose()}
-    $manifest=[IO.File]::ReadAllText("$PWD\desktop\desktop.manifest").Replace('asInvoker','requireAdministrator')
-    [IO.File]::WriteAllText("$PWD\artifacts\pack\setup.manifest",$manifest)
-    & $csc @common @wpf /win32manifest:artifacts\pack\setup.manifest /out:dist\RustypeSetup.exe /resource:artifacts\pack\payload.zip,payload artifacts\pack\Build.cs desktop\Language.cs desktop\Ui.cs desktop\Installer.cs
+    & $csc @common @wpf /unsafe /main:Rustype.Installer /out:artifacts\pack\SetupUI.exe @editor desktop\Installer.cs
     if($LASTEXITCODE){throw 'Installer failed to build'}
+    & .\scripts\SetupHost.ps1 -Version $Version
     if([IO.File]::Exists("$PWD\dist\Rustype.update")){[IO.File]::Delete("$PWD\dist\Rustype.update")}
     if($Sign){
         & .\artifacts\pack\Publisher.exe sign $Version

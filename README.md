@@ -8,12 +8,16 @@ Type Simplified or Traditional Chinese with Pinyin. Learn tones, compare meaning
 
 | Download / 下载 | System / 系统要求 | Saved as / 保存为 |
 | --- | --- | --- |
-| **[Rustype-Windows.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)** | Windows 10 / 11 · x64 | `RustypeSetup.exe` |
+| **[Rustype-Windows.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)** | Windows 10 (1607+) / 11 · x64 | `RustypeSetup.exe` |
 | **[Rustype-macOS.pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)** | macOS 13+ · Apple silicon / Intel | `Rustype.pkg` |
 
 **Download one installer for your system.** Rustype handles the `.update` files automatically. You can skip the source code archives.
 
 **只需下载适合你系统的一个安装包。** Rustype 会自动读取 `.update` 文件，无需手动下载更新文件或源码压缩包。
+
+**Mac installer blocked?** Click **Done** to keep the file, then follow the [Mac instructions](#macos).
+
+**Mac 提示「未打开」？** 点 **完成** 保留安装包，按 [Mac 安装说明](#macos-安装) 操作。
 
 ![Rustype suggesting 你好 for nihao](docs/nihao.png)
 
@@ -68,16 +72,30 @@ key in Rustype or change that option in Keyboard settings.
 
 ### Windows
 
-1. [Download Rustype for Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)
-   for x64 Windows 10 or 11 with .NET Framework 4.8. Run `RustypeSetup.exe` and approve the
-   Windows administrator prompt. Your other keyboards and default stay in place.
-2. Quick setup walks through appearance, typing and translations. It starts
-   with your system language, theme and accent, Simplified Chinese, one-word
-   automatic English, immediate suggestions and emoji. Choose **Traditional**
-   to use the same Pinyin for traditional characters. Reopen the guide from
-   **Rustype Settings → About → Quick setup** on Windows or Mac.
-3. Press **Win + Space**, choose **Rustype 全拼**, type `nihao` and press
-   **Space** for 你好.
+Rustype supports **x64 Windows 10 (version 1607 or newer) and Windows 11**.
+[Earlier Windows versions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi) lack APIs that the input method requires.
+Setup and Settings need [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/versions-and-dependencies).
+Windows 10 version 1903 and later and Windows 11 include it. If needed,
+setup offers to open Microsoft's download page. No separate DirectX,
+Visual C++, Rust or SQLite installation is necessary.
+
+1. [Download Rustype for Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe).
+   Run `RustypeSetup.exe`, click **Install** and approve the administrator prompt.
+2. Quick setup opens in the same window. A fresh install tries to switch to
+   Rustype right away. Type `nihao` in the test box and press **Space** for 你好.
+   If necessary, press **Win + Space** and choose **Rustype 全拼**.
+   Installing leaves your Windows default unchanged. Background updates never switch keyboards.
+3. Choose appearance, typing and translation options. Quick setup follows your
+   system language, theme and accent. Defaults include Simplified Chinese,
+   one-word automatic English, immediate suggestions and emoji.
+   Choose **Traditional** to use the same Pinyin for traditional characters.
+
+On Windows and Mac, **Other Pinyin keyboards** appears when Rustype recognizes
+another enabled Simplified Chinese Pinyin keyboard. Click **Done** to keep all.
+To keep only Rustype for Pinyin, first check that it works, then click **Remove**
+and confirm each keyboard. This changes your input menu and leaves the language
+and apps installed. Use **Add back** before leaving the page, or your system's
+keyboard settings later. Reopen **Rustype Settings → About → Quick setup** at any time.
 
 Windows may show **Unknown publisher** because the installer has no Authenticode
 certificate. Updates have a separate signature checked by Rustype Settings.
@@ -85,14 +103,20 @@ certificate. Updates have a separate signature checked by Rustype Settings.
 ### macOS
 
 1. [Download Rustype for macOS](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg) and open `Rustype.pkg`.
-   This universal installer includes both apps for macOS 13 or later on
-   Apple silicon and Intel. It has no Apple Developer ID signature or notarization.
-   [macOS may block installation](https://support.apple.com/en-us/102445).
-2. Open **Rustype Settings** in Applications and go through Quick setup.
-   Click **Open Keyboard Settings**.
-3. In **Keyboard → Text Input → Edit → +**, find **Rustype 全拼** under
-   **Chinese, Simplified**. Add it and select it from the input menu.
-   If it is missing, log out and back in. Type `nihao` and press **Space**.
+   The universal installer supports macOS 13 or newer on Apple silicon and Intel.
+2. **If Apple can’t verify the package**, click **Done** to keep the file.
+   The package has no Developer ID signature or Apple notarization.
+   Only if you trust the download, open **System Settings → Privacy & Security**,
+   scroll to **Security**, click **Open Anyway** for `Rustype.pkg` and confirm
+   **Open**. If the button is missing, try opening the package again first.
+   Stop if macOS says the package is damaged or contains malware.
+   [Apple’s guide](https://support.apple.com/en-us/102445)
+3. Finish installing. If Quick setup does not appear, open **Applications →
+   Rustype Settings**. It tries to select Rustype on first setup. Type `nihao`
+   in the test box and press **Space**. You can keep all other keyboards.
+4. If Rustype is inactive, click **Open Keyboard Settings**. In **Keyboard →
+   Text Input → Edit → +**, add **Rustype 全拼** under **Chinese, Simplified**
+   and select it in the input menu. If missing, sign out and back in once.
 
 The Mac input method uses InputMethodKit and AppKit. Compatible engine and
 dictionary updates take effect when you finish the current word. Reopen
@@ -259,17 +283,22 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 
 ### Windows 安装
 
-1. [下载 Rustype Windows 版](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)，适用于装有 .NET Framework 4.8 的 x64 版 Windows 10 和 11。运行 `RustypeSetup.exe`，根据 Windows 提示授予管理员权限。安装会保留原有键盘和默认输入法。
-2. 快速设置分为外观、输入和翻译三步。默认跟随系统语言、主题和强调色，使用简体中文，开启单词级自动英文、即时英文建议和表情推荐。选择繁体后仍可用全拼输入。Windows 和 Mac 上都可以从「Rustype 设置 → 关于 → 快速设置」重新打开。
-3. 按 **Win + 空格** 切换到 **Rustype 全拼**，输入 `nihao`，按空格即可打出「你好」。
+支持 **x64 版 Windows 10（1607 或更高版本）和 Windows 11**。[旧版 Windows 缺少必要的系统接口](https://learn.microsoft.com/zh-cn/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi)，安装运行库也无法兼容。安装程序和设置需要 [.NET Framework 4.8 或更高版本](https://learn.microsoft.com/zh-cn/dotnet/framework/install/versions-and-dependencies)。Windows 10 1903 及以后的版本和 Windows 11 已自带。缺少该组件时，安装程序会提示打开微软官方下载页。无需另装 DirectX、Visual C++ 运行库、Rust 或 SQLite。
+
+1. [下载 Rustype Windows 版](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)，运行 `RustypeSetup.exe`，点击「安装」，按提示授予管理员权限。
+2. 安装完成后，同一窗口会进入快速设置。首次安装会尝试切换到 Rustype。在试打框输入 `nihao`，按空格即可打出「你好」。如果没有切换，请按 **Win + 空格** 选择 **Rustype 全拼**。安装不会更改 Windows 默认输入法，后台更新也不会切换键盘。
+3. 设置外观、输入和翻译。默认跟随系统语言、主题和强调色，使用简体中文，开启单词级自动英文、即时英文建议和表情推荐。繁体也可以用全拼输入。
+
+Windows 和 Mac 上，如果检测到其他已启用的简体中文拼音输入法，快速设置会显示「其他拼音输入法」。点击「完成」即可全部保留。若只想用 Rustype 输入拼音，请先试打确认可用，再逐个点击「移除」并确认。此操作只调整输入法列表，会保留语言和应用。离开页面前可点击「重新添加」，以后也可在系统键盘设置中恢复。可从「Rustype 设置 → 关于 → 快速设置」重新打开向导。
 
 安装包没有 Windows Authenticode 证书，系统可能显示「未知发布者」。Rustype 设置程序会单独验证更新签名。
 
 ### macOS 安装
 
-1. [下载 Rustype macOS 版](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)，打开 `Rustype.pkg`。通用安装包包含输入法和设置程序，支持搭载 Apple 芯片或 Intel 处理器的 Mac，需要 macOS 13 或更高版本。安装包未使用 Apple 开发者 ID 签名，也未经 Apple 公证，[macOS 可能阻止安装](https://support.apple.com/zh-cn/102445)。
-2. 在「应用程序」中打开 **Rustype 设置**，按提示完成快速设置，点击「打开键盘设置」。
-3. 前往「键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 **Rustype 全拼**，然后从输入法菜单切换到 Rustype。如果没有看到 Rustype，请注销后重新登录。输入 `nihao` 并按空格即可打出「你好」。
+1. [下载 Rustype macOS 版](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)，打开 `Rustype.pkg`。支持搭载 Apple 芯片或 Intel 处理器的 Mac，需要 macOS 13 或更高版本。
+2. **若提示「未打开 Rustype.pkg」，且 Apple 无法验证安装包**，点 **完成** 保留文件。此安装包尚无 Apple 开发者 ID 签名，也未经 Apple 公证。确认下载来源可信后，打开 **系统设置 → 隐私与安全性**，向下滚动到 **安全性**，在 `Rustype.pkg` 旁点击 **仍要打开**，再点 **打开**。如果找不到按钮，请先尝试重新打开安装包。如果系统明确提示文件已损坏或包含恶意软件，请停止安装。[Apple 官方说明](https://support.apple.com/zh-cn/102445)
+3. 完成安装。若未显示快速设置，请打开 **应用程序 → Rustype 设置**。首次设置会尝试切换到 Rustype。在试打框输入 `nihao`，按空格即可试打「你好」。可保留全部其他输入法。
+4. 若未切换，请点击「打开键盘设置」，前往「键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 **Rustype 全拼**，再从输入法菜单中选择。若未显示，请注销后重新登录一次。
 
 Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后台加载，当前词输入完毕后自动切换。重新打开设置即可使用新版界面。
 
@@ -344,9 +373,12 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 The input engine and Windows TSF loader use Rust. The standalone setup and
 settings windows use WPF. Build on x64 Windows with Rust MSVC (x64 and x86),
-Visual Studio C++ Build Tools, Windows SDK and .NET Framework 4.8.
+Visual Studio 2022 C++ Build Tools, Windows SDK and .NET Framework 4.8.
+The small native setup launcher checks Windows and .NET before loading
+the embedded Windows interface. Use `tests/WindowsPackage.ps1` to verify it
+without installing or changing keyboards.
 
-输入引擎和 Windows TSF 加载器用 Rust 编写，安装和设置界面使用 WPF。请在 x64 Windows 上安装 Rust MSVC 的 x64 和 x86 目标、Visual Studio C++ 生成工具、Windows SDK 和 .NET Framework 4.8，在项目根目录执行以下命令。
+输入引擎和 Windows TSF 加载器用 Rust 编写，安装和设置界面使用 WPF。原生启动程序在加载界面前检查系统版本和 .NET 环境。请在 x64 Windows 上安装 Rust MSVC 的 x64 和 x86 目标、Visual Studio 2022 C++ 生成工具、Windows SDK 和 .NET Framework 4.8，在项目根目录执行以下命令。
 
 ```powershell
 cargo test --workspace --locked --release --lib -- --include-ignored

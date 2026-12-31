@@ -69,6 +69,7 @@ static class ShortcutTest {
                         Click(wizard,"Back");
                         Click(wizard,"Next");
                         Click(wizard,"Increase Translation delay");
+                        if(Find(wizard,"Next")!=null)Click(wizard,"Next");
                         Click(wizard,"Done");
                         var result=new Preferences(false);
                         if(result.HoverMs!=800 || result.SuggestionDelayMs!=50 || result.FirstRun)
@@ -128,7 +129,9 @@ static class ShortcutTest {
                         Check(w,"Shift",16);
                         Click(w,"About");
                         Click(w,"Quick setup");
-                        Click(w,"Next");Click(w,"Next");Click(w,"Done");
+                        Click(w,"Next");Click(w,"Next");
+                        if(Find(w,"Next")!=null)Click(w,"Next");
+                        Click(w,"Done");
                         if(Find(w,"Typing")==null)throw new Exception("Cannot return to settings");
                         w.Close();
                         if(FiveShift.Disabled()!=shortcut)throw new Exception("Reset modified a Windows setting");

@@ -8,11 +8,11 @@ using System.ComponentModel;
 using System.Threading.Tasks;
 
 namespace Rustype {
-    sealed class Settings : Ui {
+    class Settings : Ui {
         // One settings editor per interactive Windows session.
         System.Threading.EventWaitHandle bringForward,showUpdates;
         System.Threading.RegisteredWaitHandle bringWait,updateWait;
-        internal static Settings Open(Preferences prefs,Release release,string startPage) {
+        internal static Settings Open(Preferences prefs,Release release,string startPage,Settings existing=null) {
             string name=@"Local\Rustype.Settings."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
             bool primary;
             var updates=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,name+".Updates");
@@ -22,7 +22,8 @@ namespace Rustype {
                 front.Dispose();updates.Dispose();
                 return null;
             }
-            var ui=new Settings(prefs,release,startPage);
+            var ui=existing??new Settings(prefs,release,startPage);
+            if(existing!=null)ui.InitializeSettings(prefs,release,startPage);
             ui.bringForward=front;ui.showUpdates=updates;
             ui.bringWait=ui.Listen(front,false);
             ui.updateWait=ui.Listen(updates,true);
@@ -47,7 +48,7 @@ namespace Rustype {
             bringWait.Unregister(null);updateWait.Unregister(null);
             bringForward.Dispose();showUpdates.Dispose();bringForward=null;
         }
-        readonly Preferences prefs;
+        Preferences prefs;
         int page;
         readonly string[] pages = { "Appearance", "Typing", "Updates", "About" };
         readonly string[] icons = { "\uE790", "\uE765", "\uE895", "\uE946" };
@@ -73,23 +74,47 @@ namespace Rustype {
         bool quick, reopened;
         int setupStep;
         bool picking;
-        public Settings(Preferences p, Release release, string startPage = null) : base("Rustype Settings", 796, 695) {
+        System.Collections.Generic.List<Keyboards.Choice> keyboards;
+        TextBox practice;
+        bool selected;
+        protected const int SetupWidth=550, SetupHeight=594;
+        protected Settings(string name,int width,int height) : base(name,width,height) {}
+        public Settings(Preferences p, Release release, string startPage = null) : this("Rustype Settings",796,695) {
+            InitializeSettings(p,release,startPage);
+        }
+        void InitializeSettings(Preferences p,Release release,string startPage) {
             prefs = p;
             PreviewKeyDown+=CaptureKey;
             Deactivated+=(s,e)=>{ if(picking) SetPicking(false); };
             quick = p.FirstRun && release==null && startPage==null;
             if (startPage=="--updates") page=2;
             if (quick) SizeForSetup();
+            else if(IsVisible)SizeForSettings();
             else {MinWidth = 748; MinHeight = 560;}
-            SourceInitialized += (sender,e) => {
-                var source = System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-                source.AddHook(ThemeChanged);
-            };
+            if(IsVisible)WatchTheme();
+            else SourceInitialized += (sender,e) => WatchTheme();
             if (release != null) {
                 available = release; page = 2;
                 state=UpdateState.Available;
             }
             Draw();
+        }
+        void WatchTheme() {
+            var source=System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            source.AddHook(ThemeChanged);
+        }
+        protected async void BeginTyping() {
+            // Activation can be delivered by TSF after the next message pump.
+            // Never take the language back if the user switches while testing.
+            if(!quick || setupStep!=0)return;
+            if(practice!=null)practice.Focus();
+            if(!selected) {
+                for(int i=0;i<6;i++){
+                    await Task.Delay(90);
+                    if(!IsVisible || !quick || setupStep!=0 || selected)return;
+                    if(Keyboards.Active()){selected=true;Draw();practice.Focus();return;}
+                }
+            }
         }
         IntPtr ThemeChanged(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled) {
             if (((msg==0x1a || msg==0x31a) && prefs.Theme==0 && IsDark()!=Dark) || (msg==0x320 && prefs.Accent<0))
@@ -98,8 +123,10 @@ namespace Rustype {
         }
         void SizeForSetup() {
             Title = "Rustype · Quick setup";
-            MinWidth=0; MinHeight=0; Width=550; Height=594;
+            MinWidth=0; MinHeight=0; Width=SetupWidth; Height=SetupHeight;
             ResizeMode=ResizeMode.CanMinimize;
+            selected=Keyboards.Active();
+            keyboards=Keyboards.Others();
         }
         FrameworkElement ThemePicker() {
             return Choices("Theme",new[]{"System","Light","Dark"},prefs.Theme,i=>prefs.Theme=i);
@@ -113,12 +140,16 @@ namespace Rustype {
             picking=false;
             System.Windows.Input.InputMethod.SetIsInputMethodEnabled(this,true);
             quick=false; Title="Rustype Settings";
+            practice=null;
+            SizeForSettings();
+            Draw();
+            Reveal(Content as UIElement);
+        }
+        void SizeForSettings() {
             var area=SystemParameters.WorkArea;
             ResizeMode=ResizeMode.CanResize;
             Width=796; Height=695; MinWidth=748; MinHeight=560;
             Left=area.Left+(area.Width-Width)/2; Top=area.Top+Math.Max(0,(area.Height-Height)/2);
-            Draw();
-            Reveal(Content as UIElement);
         }
         void SetupPage(int index) {
             picking=false;
@@ -127,12 +158,30 @@ namespace Rustype {
             Draw();
             Reveal(Content as UIElement);
         }
+        int Steps { get {return keyboards!=null && keyboards.Count>0?4:3;} }
+        void OtherKeyboards(Panel body) {
+            foreach(var item in keyboards) {
+                var action=Command(item.Removed?"Add back":"Remove",()=>{
+                    Action change=()=>{
+                        if(!Keyboards.Change(item)){
+                            Prompt("Keyboard unchanged","Select Rustype first, then try again or use Windows language settings.");
+                            return;
+                        }
+                        Draw();
+                    };
+                    if(item.Removed)change();
+                    else Prompt("Remove keyboard",item.Name+"\n\n"+T("Remove this keyboard from your input menu? The language and app stay installed. You can add it back in Windows language settings."),change);
+                },false);
+                body.Children.Add(Row(item.Name,item.Removed?"Removed from input menu":null,action));
+            }
+            body.Children.Add(Space(Text("Keep any keyboards you still use. You can add them back in Windows language settings.",13,Muted,Normal),2,8,2,0));
+        }
         void QuickSetup() {
-            var headings=new[]{"Welcome to Rustype","Typing","Translations"};
-            var hints=new[]{"Press Win + Space and choose Rustype 全拼.",
+            var headings=new[]{"Welcome to Rustype","Typing","Translations","Other Pinyin keyboards"};
+            var hints=new[]{selected?"Rustype is active. Try typing below.":"Press Win + Space and choose Rustype 全拼.",
                 "Space ends automatic English and returns to Pinyin.",
-                "Look up words offline before pressing Space."};
-            var badge=Box(Text((setupStep+1)+" / 3",13,Primary,Bold),Pale,6,10,5);
+                "Look up words offline before pressing Space.","Want to use only Rustype? Removing other keyboards is optional."};
+            var badge=Box(Text((setupStep+1)+" / "+Steps,13,Primary,Bold),Pale,6,10,5);
             badge.VerticalAlignment=VerticalAlignment.Center;
             var heading=Stack(false,Text(headings[setupStep],22,TextInk,Bold),Space(Text(hints[setupStep],13,Muted,Normal),0,3,0,0));
             var header=Pair(Space(heading,14,0,8,0),badge);
@@ -143,12 +192,19 @@ namespace Rustype {
                 body.Children.Add(Row("Theme",null,ThemePicker()));
                 body.Children.Add(AccentRow());
                 body.Children.Add(Row("Chinese output",null,ScriptPicker()));
-                body.Children.Add(Space(Text("Try typing nihao and press Space for 你好. You can change these options anytime in Rustype Settings.",13,Muted,Normal),2,6,2,0));
+                var value=practice==null?"":practice.Text;
+                practice=new TextBox {Text=value,FontSize=16,FontFamily=Chinese,Background=Panel,Foreground=TextInk,CaretBrush=TextInk,
+                    BorderThickness=new Thickness(0),VerticalContentAlignment=VerticalAlignment.Center,MaxLength=120,MinHeight=28};
+                const string tip="Try nihao + Space → 你好";
+                AutomationProperties.SetName(practice,T(tip));
+                var field=Box(practice,Panel,8,11,5,Primary);field.Width=242;
+                body.Children.Add(Space(Pair(Text(tip,13,Muted,Normal),field),2,4,2,0));
             } else if(setupStep==1) Typing(body);
-            else Translations(body);
+            else if(setupStep==2) Translations(body);
+            else OtherKeyboards(body);
             var buttons=Stack(true);
             if(setupStep>0) buttons.Children.Add(Space(Command("Back",()=>SetupPage(setupStep-1),false),0,0,9,0));
-            if(setupStep<2) buttons.Children.Add(Command("Next",()=>SetupPage(setupStep+1),true));
+            if(setupStep+1<Steps) buttons.Children.Add(Command("Next",()=>SetupPage(setupStep+1),true));
             else buttons.Children.Add(Command("Done",()=>FinishSetup(reopened),true));
             var settings=ButtonOf(Text("More settings",13,Primary,Bold),"More settings",()=>FinishSetup(true),Brushes.Transparent,2,6);
             settings.HorizontalAlignment=HorizontalAlignment.Left;
@@ -581,7 +637,7 @@ namespace Rustype {
             if(state==UpdateState.Complete) {
                 try {
                     ReleaseWindow();
-                    System.Diagnostics.Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"RustypeSettings.exe"),"--updates");
+                    System.Diagnostics.Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"Rustype\RustypeSettings.exe"),"--updates");
                     Close();
                 } catch(Exception ex){Prompt("Reopen Settings",Lang.Error(ex));}
                 return;

@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# Inspect the final installer without running either executable or extracting it.
+# Inspect the payload, then run the native host's non-installing startup check.
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
@@ -16,16 +16,40 @@ try {
         if($row.Length -ne 3 -or $row -contains '' -or $keys.ContainsKey($row[0])){throw "Invalid translation $line"}
         $keys[$row[0]]=$true
     }
-    $setup=$null
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class SetupResources {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string name,IntPtr file,int flags);
+    [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
+    [DllImport("kernel32.dll",EntryPoint="FindResourceW")] static extern IntPtr FindResource(IntPtr module,IntPtr id,IntPtr type);
+    [DllImport("kernel32.dll")] static extern uint SizeofResource(IntPtr module,IntPtr id);
+    [DllImport("kernel32.dll")] static extern IntPtr LoadResource(IntPtr module,IntPtr id);
+    [DllImport("kernel32.dll")] static extern IntPtr LockResource(IntPtr data);
+    public static byte[] Read(string path,int id){
+        IntPtr module=LoadLibraryEx(path,IntPtr.Zero,0x22);
+        if(module==IntPtr.Zero)throw new Exception("Missing setup");
+        try{
+            IntPtr entry=FindResource(module,(IntPtr)id,(IntPtr)10);
+            if(entry==IntPtr.Zero)throw new Exception("Missing resource "+id);
+            var bytes=new byte[SizeofResource(module,entry)];
+            Marshal.Copy(LockResource(LoadResource(module,entry)),bytes,0,bytes.Length);
+            return bytes;
+        }finally{FreeLibrary(module);}
+    }
+}
+'@
+    $setup="$PWD\dist\RustypeSetup.exe"
     foreach($file in 'RustypeSettings.exe','RustypeSetup.exe'){
-        $app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PWD\dist\$file"))
+        if($file -eq 'RustypeSetup.exe'){$app=[Reflection.Assembly]::Load([SetupResources]::Read($setup,101))}
+        else{$app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PWD\dist\$file"))}
+        if($app.GetName().Version.ToString() -ne (Get-Item $setup).VersionInfo.FileVersion){throw 'Setup version mismatch'}
         $table=$app.GetManifestResourceStream('ui.tsv')
         try {
             if((Get-FileHash -InputStream $table).Hash -ne (Get-FileHash 'locales\ui.tsv').Hash){throw "Incorrect translations in $file"}
         }finally{$table.Dispose()}
-        $setup=$app
     }
-    $archive=[IO.Compression.ZipArchive]::new($setup.GetManifestResourceStream('payload'),[IO.Compression.ZipArchiveMode]::Read)
+    $archive=[IO.Compression.ZipArchive]::new([IO.MemoryStream]::new([SetupResources]::Read($setup,102)),[IO.Compression.ZipArchiveMode]::Read)
     try {
         foreach($entry in $archive.Entries){
             $name=$entry.FullName
@@ -41,4 +65,7 @@ try {
         if($seen.Count -ne $expected.Count){throw 'Incomplete installer'}
         "Windows installer verified. $($seen.Count) files, $($keys.Count) UTF-8 translation rows."
     }finally{$archive.Dispose()}
+    $p=Start-Process -FilePath $setup -ArgumentList '--check' -WindowStyle Hidden -PassThru
+    if(!$p.WaitForExit(15000) -or $p.ExitCode){throw 'Bundled installer could not start.'}
+    'Native OS and Framework check, WPF startup and embedded ZIP passed.'
 }finally{Pop-Location}

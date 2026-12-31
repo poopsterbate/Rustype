@@ -89,7 +89,13 @@ namespace Rustype {
         void TitleBar() {
             var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             int dark = Dark ? 1 : 0;
-            if (hwnd != IntPtr.Zero) DwmSetWindowAttribute(hwnd, 20, ref dark, 4);
+            if(hwnd==IntPtr.Zero)return;
+            // WPF otherwise clears a new native surface to white before its
+            // first visual tree arrives, including during dark mode startup.
+            var source=System.Windows.Interop.HwndSource.FromHwnd(hwnd);
+            if(source!=null && source.CompositionTarget!=null)
+                source.CompositionTarget.BackgroundColor=((SolidColorBrush)Bg).Color;
+            DwmSetWindowAttribute(hwnd, 20, ref dark, 4);
         }
         protected void Colors(bool dark,int selected=-1) {
             int tone=selected<0?SystemAccent():selected;

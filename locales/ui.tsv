@@ -185,3 +185,21 @@ Disable five-Shift shortcut	禁用连按五次 Shift 快捷键	停用連按五�
 Stops the Windows Sticky Keys prompt in all apps.	所有应用中都不再弹出 Windows 粘滞键提示。	所有應用程式都不再顯示 Windows 相黏鍵提示。
 Windows couldn’t change the Sticky Keys shortcut.	Windows 无法更改粘滞键快捷键。	Windows 無法變更相黏鍵快速鍵。
 Unavailable	不可用	無法使用
+Setup will switch to Rustype so you can try it. Your Windows default stays the same.	安装完成后将切换到 Rustype，方便你试打。Windows 默认输入法保持不变。	安裝完成後將切換至 Rustype，方便你試打。Windows 預設輸入法保持不變。
+Waiting for administrator approval…	正在等待管理员授权…	正在等候管理員授權…
+Rustype is active. Try typing below.	已切换到 Rustype。试试在下方输入。	已切換至 Rustype。試試在下方輸入。
+Try nihao + Space → 你好	试试 nihao + 空格 → 你好	試試 nihao + 空白鍵 → 你好
+Other Pinyin keyboards	其他拼音输入法	其他拼音輸入法
+Want to use only Rustype? Removing other keyboards is optional.	想只用 Rustype？可以移除其他拼音输入法，也可以全部保留。	想只用 Rustype？可移除其他拼音輸入法，也可全部保留。
+Microsoft Pinyin	微软拼音	微軟拼音
+Remove	移除	移除
+Add back	重新添加	重新加入
+Removed from input menu	已从输入法列表移除	已從輸入法選單移除
+Remove keyboard	移除输入法	移除輸入法
+Keyboard unchanged	输入法未更改	輸入法未變更
+Remove this keyboard from your input menu? The language and app stay installed. You can add it back in Windows language settings.	要从输入法列表中移除此键盘吗？语言和应用仍会保留。可在 Windows 语言设置中重新添加。	要從輸入法選單移除此鍵盤嗎？語言和應用程式仍會保留。可在 Windows 語言設定中重新加入。
+Keep any keyboards you still use. You can add them back in Windows language settings.	保留仍在用的输入法。移除后可在 Windows 语言设置中重新添加。	保留仍在用的輸入法。移除後可在 Windows 語言設定中重新加入。
+Select Rustype first, then try again or use Windows language settings.	请先切换到 Rustype 后重试，或在 Windows 语言设置中操作。	請先切換至 Rustype 後再試一次，或在 Windows 語言設定中操作。
+Remove this input source? Its app stays installed. You can add it back in Keyboard Settings.	要从输入法列表中移除此输入法吗？应用仍会保留。可在键盘设置中重新添加。	要從輸入法選單移除此輸入法嗎？應用程式仍會保留。可在鍵盤設定中重新加入。
+Select Rustype first, then try again or open Keyboard Settings.	请先切换到 Rustype 后重试，或打开键盘设置。	請先切換至 Rustype 後再試一次，或開啟鍵盤設定。
+You can add keyboards back in Keyboard Settings.	可在键盘设置中重新添加已移除的输入法。	可在鍵盤設定中重新加入已移除的輸入法。

@@ -49,11 +49,13 @@ Keep the four filenames stable. Installed versions request them directly.
 GitHub displays the text after `#` as the label. Browsers save the original
 filename. Each manual install needs just the installer for its platform.
 
-Start `artifacts/release-notes.md` with the download table and the two short
+For packages without Apple notarization, include the manual Mac installation
+instructions in English and Chinese above the download links. Include the
+Apple support link in each language. Follow with the download table and the two short
 instructions from the [README](../README.md). In that table, change
 `/releases/latest/download/` to `/releases/download/v<version>/` for the
 specific tag so older releases keep pointing to their own installers.
-Add the changes in English and Chinese below the table. From the verified
+Add the changes in English and Chinese below the table in `artifacts/release-notes.md`. From the verified
 commit, use the following PowerShell commands to create the draft.
 
 ```powershell
