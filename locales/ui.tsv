@@ -83,6 +83,11 @@ On	开	開
 Off	关	關
 sec	秒	秒
 English suggestions	英文建议	英文建議
+English suggestion delay	英文建议延迟	英文建議延遲
+Set to 0 ms for immediate suggestions.	设为 0 毫秒可即时显示建议。	設為 0 毫秒可即時顯示建議。
+Increase English suggestion delay	增加英文建议延迟	增加英文建議延遲
+Decrease English suggestion delay	减少英文建议延迟	減少英文建議延遲
+ms	毫秒	毫秒
 Press Tab to complete an English word.	按 Tab 键补全英文单词。	按 Tab 鍵補全英文單字。
 Emoji suggestions	表情推荐	表情符號建議
 Show matching emoji alongside words.	在候选词旁显示相关表情。	在候選詞旁顯示相關表情符號。

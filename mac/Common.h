@@ -2,14 +2,20 @@
 
 static NSString *const RTDomain = @"io.github.poopsterbate.Rustype";
 static NSString *const RTChange = @"io.github.poopsterbate.Rustype.PreferencesChanged";
+static NSString *const RTDelayKey = @"SuggestionDelayMs";
+enum { RTDefaultDelay = 300, RTMaxDelay = 1000, RTDelayStep = 50 };
 static NSUserDefaults *Prefs(void) {
     static NSUserDefaults *p;
     if (!p) {
         p=[[NSUserDefaults alloc] initWithSuiteName:RTDomain];
-        [p registerDefaults:@{@"Scale":@100,@"Spacing":@1,@"IdleSeconds":@3,
+        [p registerDefaults:@{@"Scale":@100,@"Spacing":@1,@"IdleSeconds":@3,RTDelayKey:@(RTDefaultDelay),
           @"AutoEnglish":@YES,@"Completions":@YES,@"Emoji":@YES,@"SwitchKey":@57,@"SwitchPopup":@YES}];
     }
     return p;
+}
+static NSInteger SuggestionDelayMs(void) {
+    NSInteger value=[Prefs() integerForKey:RTDelayKey];
+    return MAX(0,MIN(RTMaxDelay,value));
 }
 static unsigned short SingleKey(unsigned short code) {
     switch(code) {case 60:return 56;case 61:return 58;case 62:return 59;case 54:return 55;default:return code;}

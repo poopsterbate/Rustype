@@ -196,10 +196,13 @@ static NSString *KeyName(NSEvent *event) {
     [self label:title y:y width:350 size:13 bold:NO];
     NSStepper *step=[[NSStepper alloc]initWithFrame:NSMakeRect(498,y-3,22,28)];
     step.minValue=min;step.maxValue=max;step.increment=by;step.valueWraps=NO;
-    step.integerValue=[Prefs() integerForKey:key];step.identifier=key;
+    BOOL delay=[key isEqual:RTDelayKey];
+    step.integerValue=delay?SuggestionDelayMs():[Prefs() integerForKey:key];step.identifier=key;
+    [step setAccessibilityLabel:Tr(title)];
+    if(delay)step.toolTip=Tr(@"Set to 0 ms for immediate suggestions.");
     step.target=self;step.action=@selector(setOption:);
-    NSString *suffix=min==0?Tr(@"sec"):@"%";
-    NSTextField *value=[NSTextField labelWithString:step.integerValue?[NSString stringWithFormat:@"%ld %@",(long)step.integerValue,suffix]:Tr(@"Off")];
+    NSString *suffix=delay?Tr(@"ms"):min==0?Tr(@"sec"):@"%";
+    NSTextField *value=[NSTextField labelWithString:(delay || step.integerValue)?[NSString stringWithFormat:@"%ld %@",(long)step.integerValue,suffix]:Tr(@"Off")];
     value.frame=NSMakeRect(395,y,94,20);value.alignment=NSTextAlignmentRight;
     [_body addSubview:step];[_body addSubview:value];
 }
@@ -243,12 +246,13 @@ static NSString *KeyName(NSEvent *event) {
         [self label:@"Switch Chinese / English" y:296 width:258 size:13 bold:NO];
         [self button:_window.pick?@"Press a key…":([Prefs() stringForKey:@"SwitchLabel"]?:@"Caps Lock") action:@selector(chooseKey:) x:269 y:289 width:158];
         [self button:_window.pick?@"Cancel":@"Reset" action:@selector(defaultKey:) x:433 y:289 width:90];
-        [self toggle:@"Show language on switch" key:@"SwitchPopup" y:248];
-        [self toggle:@"Automatic English" key:@"AutoEnglish" y:208];
-        [self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:166];
-        [self toggle:@"English suggestions" key:@"Completions" y:121];
-        [self toggle:@"Emoji suggestions" key:@"Emoji" y:80];
-        [self label:@"Only completed Chinese selections are learned. Your history stays on this PC." y:52 width:490 size:12 bold:NO];
+        [self toggle:@"Show language on switch" key:@"SwitchPopup" y:254];
+        [self toggle:@"Automatic English" key:@"AutoEnglish" y:216];
+        [self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:180];
+        [self toggle:@"English suggestions" key:@"Completions" y:140];
+        [self step:@"English suggestion delay" key:RTDelayKey min:0 max:RTMaxDelay increment:RTDelayStep y:104];
+        [self toggle:@"Emoji suggestions" key:@"Emoji" y:64];
+        [self label:@"Only completed Chinese selections are learned. Your history stays on this PC." y:36 width:490 size:12 bold:NO];
     }else {
         [self updates];
     }
@@ -316,6 +320,30 @@ static NSString *KeyName(NSEvent *event) {
         [self draw];
         if(!_tabs || _tabs.selectedSegment!=_tab || !_body.subviews.count)return NO;
     }
+    // Test the real controls with process-local defaults. Do not write to
+    // the builder's preferences or send a system-wide change notification.
+    _tab=1;
+    for(NSNumber *language in @[@1,@2,@3]){
+        for(NSNumber *ms in @[@0,@300,@650,@1000]){
+            [Prefs() removeVolatileDomainForName:NSArgumentDomain];
+            [Prefs() setVolatileDomain:@{RTDelayKey:ms,@"Language":language,@"IdleSeconds":@3} forName:NSArgumentDomain];
+            [self draw];
+            BOOL valid=NO,readout=NO;
+            NSString *expected=[NSString stringWithFormat:@"%@ %@",ms,Tr(@"ms")];
+            for(NSView *child in _body.subviews){
+                if([child isKindOfClass:NSStepper.class] && [child.identifier isEqual:RTDelayKey]){
+                    NSStepper *step=(NSStepper *)child;
+                    valid=step.minValue==0 && step.maxValue==1000 && step.increment==50 &&
+                        step.integerValue==ms.integerValue && !step.valueWraps && step.action==@selector(setOption:);
+                }
+                if([child isKindOfClass:NSTextField.class] && [[(NSTextField *)child stringValue] isEqual:expected])
+                    readout=YES;
+            }
+            if(!valid || !readout || [Prefs() integerForKey:@"IdleSeconds"]!=3)return NO;
+        }
+    }
+    [Prefs() removeVolatileDomainForName:NSArgumentDomain];
+    puts("English suggestion delay controls passed in all three languages, including immediate and maximum.");
     _tab=2;_busy=YES;_expected=[NSData data];_length=100;[self draw];
     return _progress && !_progress.indeterminate;
 }

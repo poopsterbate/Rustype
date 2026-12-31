@@ -90,6 +90,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     BOOL _manualEnglish, _alone;
     unsigned short _switchKey;
     NSTimeInterval _deadline;
+    NSTimeInterval _suggestionDelay, _lastSuggestionKey;
     NSRect _anchor;
 }
 - (id)initWithServer:(IMKServer *)server delegate:(id)delegate client:(id)client {
@@ -115,6 +116,11 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     _switchPopup=[Prefs() boolForKey:@"SwitchPopup"];
     _traditional=[Prefs() boolForKey:@"Traditional"];
     _seconds=[Prefs() integerForKey:@"IdleSeconds"];
+    _suggestionDelay=SuggestionDelayMs()/1000.0;
+    if(_suggestionTimer) {
+        NSTimeInterval left=_lastSuggestionKey+_suggestionDelay-NSProcessInfo.processInfo.systemUptime;
+        _suggestionTimer.fireDate=[NSDate dateWithTimeIntervalSinceNow:MAX(0,left)];
+    }
     CGFloat scale=MAX(0.8,MIN(1.8,[Prefs() integerForKey:@"Scale"]/100.0));
     _font=[NSFont systemFontOfSize:round(NSFont.systemFontSize*scale)];
     _gap=MAX(0,MIN(2,[Prefs() integerForKey:@"Spacing"]))*_font.pointSize*0.1;
@@ -254,11 +260,12 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
         [client setMarkedText:@"" selectionRange:NSMakeRange(0,0) replacementRange:here()];
     }
     if(!page.count){ [self hide];return; }
-    if(page.english || page.unnumbered) {
+    if(_suggestionDelay>0 && (page.english || page.unnumbered)) {
         // English is already inserted or marked. Only defer the panel.
         [self hide];
         __weak RustypeController *weakSelf=self;
-        _suggestionTimer=[NSTimer scheduledTimerWithTimeInterval:0.30 repeats:NO block:^(NSTimer *timer){
+        _lastSuggestionKey=NSProcessInfo.processInfo.systemUptime;
+        _suggestionTimer=[NSTimer scheduledTimerWithTimeInterval:_suggestionDelay repeats:NO block:^(NSTimer *timer){
             RustypeController *owner=weakSelf;
             if(!owner || owner->_suggestionTimer!=timer)return;
             owner->_suggestionTimer=nil;
