@@ -58,7 +58,7 @@ for bundle in "$ime" "$settings"; do
     plutil -lint "$bundle/Contents/Info.plist"
     exe=$(plutil -extract CFBundleExecutable raw "$bundle/Contents/Info.plist")
     binary="$bundle/Contents/MacOS/$exe"
-    lipo -verify_arch arm64 x86_64 "$binary"
+    lipo "$binary" -verify_arch arm64 x86_64
     strip -x "$binary"
     codesign --force --sign "${MAC_APP_IDENTITY:--}" "$bundle"
     codesign --verify --strict "$bundle"
