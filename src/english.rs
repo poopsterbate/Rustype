@@ -34,8 +34,7 @@ pub fn known(key: &str) -> bool {
         && bucket(key).lines().any(|w| w == key)
 }
 
-// Each bucket is ordered by frequency. Look at a single two-letter
-// bucket for a near match only when there is no exact word or completion.
+// One missing, extra or substituted letter, or a pair typed out of order.
 fn one_edit(a: &[u8], b: &[u8]) -> bool {
     if a.len().abs_diff(b.len()) > 1 {
         return false;
@@ -174,8 +173,18 @@ impl Word {
                 }
             }
             if !exact && word.items.is_empty() && (4..=24).contains(&key.len()) {
+                // For an early typo (e.g. "unmber"), reuse the small list
+                // of common words. Keep the normal two-letter lookup for
+                // everything else. Neither path influences mode detection.
+                let common = if (5..=8).contains(&key.len()) {
+                    COMMON
+                } else {
+                    ""
+                };
+                let early = common.lines().filter(|s| !s.starts_with(&key[..2]));
                 for candidate in bucket
                     .lines()
+                    .chain(early)
                     .filter(|s| one_edit(key.as_bytes(), s.as_bytes()))
                     .take(3)
                 {
@@ -221,5 +230,31 @@ impl Word {
             pages: 1,
             english: self.symbol.is_none(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completions_and_spelling_suggestions() {
+        let w = Word::suggest("numbe", true, true);
+        assert_eq!(w.suffix(0), Some("r"));
+        for text in [
+            "numbar", "numbr", "numbber", "numbre", "unmber", "nymber", "nmber",
+        ] {
+            let w = Word::suggest(text, true, true);
+            assert_eq!(w.replacement(0), Some("number"), "{text}: {:?}", w.items);
+            assert!(!known(text));
+            assert!(!Word::suggest(text, false, false).visible());
+        }
+        for (text, expected) in [("Numbar", "Number"), ("NUMBAR", "NUMBER")] {
+            assert_eq!(
+                Word::suggest(text, true, true).replacement(0),
+                Some(expected)
+            );
+        }
+        assert_eq!(Word::suggest("number", true, true).replacement(0), None);
     }
 }

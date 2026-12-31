@@ -24,8 +24,14 @@ already detected English, one tap returns you to Chinese.
 
 On Windows the **中 / EN** indicator follows your accent color. Right-click
 it for **Rustype Settings** or **Updates**. Windows controls the adjacent
-keyboard picker. A brief notice shows your selection where word suggestions
-normally appear. Turn it off under **Typing → Show language on switch**.
+keyboard picker. A brief **中文** or **English** notice appears by the cursor.
+Start typing to dismiss it immediately. You can also turn it off under
+**Typing → Show language on switch**.
+
+If tapping Shift five times brings up Sticky Keys, turn on **Typing → Disable
+five-Shift shortcut**. This changes the Windows shortcut for your account
+across all apps. Sticky Keys itself keeps its current state. Turn the option
+off to restore the shortcut. Installing or resetting Rustype leaves it alone.
 
 In **Rustype Settings → Typing → Switch Chinese / English**, click the
 current key, then press the single key you want. **Reset** restores the
@@ -85,6 +91,7 @@ settings, then remove `/Library/Input Methods/Rustype.app` and
 | `nihx`, Backspace, `ao` | The typo stays editable. Space selects 你好 after the correction. |
 | `hello world` | Automatic English waits for a recognized word. Space keeps your spelling and inserts a space. |
 | In manual English, type `teh` or `hello,world`, then Tab | Accept the suggested `the` or `hello, world`. Space always keeps your original spelling. |
+| `numbe` or `numbar`, then Tab | Both suggest `number`. Space keeps exactly what you typed. |
 | `hello`, pause three seconds, then `nih` and Space | You get hello你好. Pausing during Pinyin keeps your unfinished word. |
 | `meiguo` or `USA` | The word stays first. Press **2** for 🇺🇸. |
 
@@ -116,7 +123,9 @@ Typing and learning work offline. Your selections stay in
 are learned. Rustype bypasses protected fields when the app or system
 identifies them.
 
-Open **Updates → Check for updates** or enable **Check daily** on Windows. Only the
+Open **Updates → Check for updates** or enable **Check daily** on Windows.
+Daily checks show a small alert when a release is available. Click **Updates**
+to review it. You can keep typing and let the alert dismiss itself. Only the
 separate settings app contacts the release host. No typed text is sent.
 Rustype verifies the signed manifest and installer hash before asking Windows
 to install an update. Compatible engines switch between words, so you can
@@ -135,7 +144,9 @@ and learned words are kept.
 
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。默认的三秒等待时间只适用于自动识别的英文。
 
-自动识别为英文后，轻按一次切换键即可回到中文。Windows 任务栏的 **中 / EN** 图标使用所选主题色，右键可打开「Rustype 设置」或「更新」。切换时，候选框会短暂显示当前模式。可以在「输入 → 切换时显示输入模式」中关闭提示。
+自动识别为英文后，轻按一次切换键即可回到中文。Windows 任务栏的 **中 / EN** 图标使用所选主题色，右键可打开「Rustype 设置」或「更新」。切换时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可以在「输入 → 切换时显示输入模式」中关闭提示。
+
+如果连按五次 Shift 弹出粘滞键提示，可以开启「输入 → 禁用连按五次 Shift 快捷键」。此选项对当前 Windows 账户下的所有应用生效，粘滞键本身的开关状态保持不变。关闭此选项即可恢复快捷键。安装 Rustype 或恢复默认设置都不会改动这个 Windows 选项。
 
 在「Rustype 设置 → 输入 → 中英文切换」中，点击当前按键，再按一下想用的键即可。点击「重置」可恢复默认按键。单独按下这个键会切换语言，建议选择平时不常用的键。部分按键可能被系统占用。如果 macOS 已经用 Caps Lock 切换输入法，可以在 Rustype 里另选按键，也可以在系统的键盘设置中更改该选项。
 
@@ -172,6 +183,7 @@ Mac 版使用原生 InputMethodKit 和 AppKit。在 Rustype 设置的「更新�
 | 输入 `nihx`，退格后输入 `ao` | 打错时可以继续改拼音，改好后按空格即可打出「你好」。 |
 | `hello world` | 识别出完整英文单词时才切换，空格会保留原文并正常插入空格。 |
 | 手动切到英文，输入 `teh` 或 `hello,world` 后按 Tab | 接受建议，得到 `the` 或 `hello, world`。直接按空格则保留原文。 |
+| 输入 `numbe` 或 `numbar` 后按 Tab | 两种写法都会推荐 `number`。按空格保留原文。 |
 | 输入 `hello`，停三秒，再打 `nih` 并按空格 | 得到「hello你好」。打拼音时停顿，未完成的拼音会保留。 |
 | `meiguo` 或 `USA` | 文字排在首位，按 **2** 可以选 🇺🇸。 |
 
@@ -187,7 +199,7 @@ Rustype 只用全拼，不做模糊匹配。按 **1–5** 选词，按**空格**
 
 打字和选词学习都能离线使用。Rustype 只学习已经确认的中文选词。Windows 版记录保存在 `%LOCALAPPDATA%\Rustype\choices.sqlite3`，Mac 版保存在 `~/Library/Application Support/Rustype/choices.sqlite3`。如果应用或系统将输入框标记为密码框等受保护区域，Rustype 会跳过该输入框。
 
-在「更新」页面点击「检查更新」。Windows 版还可以开启「每天检查更新」。只有独立的设置程序会连接更新服务器，输入内容不会上传。安装更新前，程序会验证更新签名和安装包哈希值。Windows 版兼容的输入引擎会在当前词输入完毕后自动切换。加载器变更或应用本身有限制时，可能需要重新打开应用。
+在「更新」页面点击「检查更新」。Windows 版还可以开启「每天检查更新」。发现新版本时会显示一条小通知，点击「更新」即可查看详情。也可以继续打字，通知会自动消失。只有独立的设置程序会连接更新服务器，输入内容不会上传。安装更新前，程序会验证更新签名和安装包哈希值。Windows 版兼容的输入引擎会在当前词输入完毕后自动切换。加载器变更或应用本身有限制时，可能需要重新打开应用。
 
 可以在 Windows 的「设置 → 应用」中卸载 Rustype，卸载后会保留偏好设置和选词记录。
 

@@ -8,6 +8,46 @@ using System.ComponentModel;
 using System.Threading.Tasks;
 
 namespace Rustype {
+    // One short-lived window for the optional daily check. Never open the
+    // settings editor in front of someone who is typing.
+    sealed class UpdateNotice : Ui {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool SystemParametersInfoW(uint action,uint param,out uint value,uint flags);
+        internal UpdateNotice(Preferences prefs,Release release) : base("Rustype",380,136) {
+            Colors(prefs.Theme==0?IsDark():prefs.Theme==2,prefs.Accent);
+            ShowInTaskbar=false;ShowActivated=false;Topmost=true;
+            WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+            WindowStartupLocation=WindowStartupLocation.Manual;
+            var area=SystemParameters.WorkArea;
+            Left=Math.Max(area.Left,area.Right-Width-16);
+            Top=Math.Max(area.Top,area.Bottom-Height-16);
+            var dismiss=ButtonOf(Glyph("\uE711",12,Muted),"Close",Close,Brushes.Transparent,8,8);
+            dismiss.IsCancel=true;
+            var label=String.Format(T("Version {0} is available."),release.Version.ToString(3));
+            var header=Pair(Stack(true,Logo(30),Space(Text("Rustype",16,TextInk,Bold),11,0,0,0)),dismiss);
+            var open=ButtonOf(Stack(true,Text("Updates",13,OnPrimary,Bold),Space(Glyph("\uE72A",13,OnPrimary),10,0,0,0)),
+                "Updates",()=>{
+                    var settings=new Settings(prefs,release);
+                    Application.Current.MainWindow=settings;
+                    settings.Show();Close();
+                },Primary,14,9);
+            var row=Pair(Space(Text(label,14,TextInk,Normal),0,0,12,0),open);
+            Content=Box(Stack(false,header,Space(row,0,19,0,0)),Panel,8,20,20,Line);
+            uint seconds;
+            if(!SystemParametersInfoW(0x2016,0,out seconds,0))seconds=12; // SPI_GETMESSAGEDURATION
+            var timer=new System.Windows.Threading.DispatcherTimer {
+                Interval=TimeSpan.FromSeconds(Math.Max(12,Math.Min(3600,seconds)))
+            };
+            timer.Tick+=(s,e)=>{timer.Stop();Close();};
+            Loaded+=(s,e)=>{if(!IsMouseOver)timer.Start();};
+            MouseEnter+=(s,e)=>timer.Stop();
+            MouseLeave+=(s,e)=>{if(!IsKeyboardFocusWithin)timer.Start();};
+            GotKeyboardFocus+=(s,e)=>timer.Stop();
+            Deactivated+=(s,e)=>{if(!IsMouseOver)timer.Start();};
+            Closed+=(s,e)=>timer.Stop();
+        }
+    }
+
     sealed class Settings : Ui {
         readonly Preferences prefs;
         int page;
@@ -17,11 +57,21 @@ namespace Rustype {
         readonly string[] swatches = { "Windows", "Blue", "Teal", "Violet", "Rose", "Orange" };
         Release available;
         bool busy;
-        string status = "";
+        enum UpdateState { Ready, Checking, Available, Current, Downloading, Complete, Canceled, Failed, Saved, Invalid }
+        UpdateState state;
+        string error, updated;
+        int percent;
+        DockPanel sidebar;
+        StackPanel nav;
+        ScrollViewer viewport;
+        int lastPage=-1, language;
         bool? sample;
         Button check;
         TextBox source;
-        TextBlock message;
+        Border statusCard;
+        StackPanel updateOptions;
+        TextBlock progressText, statusTitle, statusDetail;
+        ScaleTransform meter;
         bool quick;
         bool picking;
         public Settings(Preferences p, Release release, string startPage = null) : base("Rustype Settings", 796, 695) {
@@ -38,13 +88,13 @@ namespace Rustype {
             };
             if (release != null) {
                 available = release; page = 2;
-                status = String.Format(T("Version {0} is ready to install."),release.Version.ToString(3));
+                state=UpdateState.Available;
             }
             Draw();
         }
         IntPtr ThemeChanged(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled) {
-            if ((msg==0x1a || msg==0x31a) && prefs.Theme==0 && IsDark()!=Dark)
-                Dispatcher.BeginInvoke(new Action(()=>{ if(prefs.Theme==0 && IsDark()!=Dark) Draw(); }));
+            if (((msg==0x1a || msg==0x31a) && prefs.Theme==0 && IsDark()!=Dark) || (msg==0x320 && prefs.Accent<0))
+                Dispatcher.BeginInvoke(new Action(Draw));
             return IntPtr.Zero;
         }
         void SizeForSetup() {
@@ -59,7 +109,7 @@ namespace Rustype {
             return Choices("Chinese output",new[]{"简体  Simplified","繁體  Traditional"},prefs.Traditional?1:0,i=>prefs.Traditional=i==1);
         }
         void FinishSetup(bool more) {
-            prefs.Save();
+            try {prefs.Save();}catch(Exception ex){Prompt("Settings couldn’t be saved",Lang.Error(ex));return;}
             if(!more){ Close();return; }
             quick=false; Title="Rustype Settings";
             var area=SystemParameters.WorkArea;
@@ -67,6 +117,7 @@ namespace Rustype {
             Width=796; Height=695; MinWidth=748; MinHeight=560;
             Left=area.Left+(area.Width-Width)/2; Top=area.Top+Math.Max(0,(area.Height-Height)/2);
             Draw();
+            Reveal(Content as UIElement);
         }
         void QuickSetup() {
             var header = Stack(true,Logo(44),Space(Stack(false,Text("Welcome to Rustype",22,TextInk,Bold),
@@ -83,32 +134,55 @@ namespace Rustype {
             var layout=new DockPanel();
             DockPanel.SetDock(buttons,Dock.Bottom);
             layout.Children.Add(buttons); layout.Children.Add(body);
-            Content=Box(layout,Bg,0,24,24);
+            ScreenContent(Box(layout,Bg,0,24,24));
         }
-        void Draw() {
-            Title=T(quick?"Rustype · Quick setup":"Rustype Settings");
-            Colors(sample ?? (prefs.Theme == 0 ? IsDark() : prefs.Theme == 2));
-            if (quick) {QuickSetup();return;}
+        void BuildShell() {
+            language=Lang.Mode;
             var root = new DockPanel { Background = Bg };
-            var left = new DockPanel { Width = 174, Background = Side, LastChildFill = true };
+            sidebar = new DockPanel { Width = 174, Background = Side, LastChildFill = true };
             var brand = Space(Stack(true, Logo(38), Space(Stack(false,Text("Rustype",18,TextInk,Bold),
                 Text("全拼",12,Muted,Normal)),12,0,0,0)),20,26,8,31);
-            DockPanel.SetDock(brand,Dock.Top); left.Children.Add(brand);
+            DockPanel.SetDock(brand,Dock.Top); sidebar.Children.Add(brand);
             var info = Space(Stack(false,Text("Win + Space",13,TextInk,Bold),
                 Space(Text("Switch keyboards",12,Muted,Normal),0,2,0,15),
                 Text("Rustype  " + Release.Current,12,Muted,Normal)),22,0,0,23);
-            DockPanel.SetDock(info,Dock.Bottom); left.Children.Add(info);
-            var nav = new StackPanel();
+            DockPanel.SetDock(info,Dock.Bottom); sidebar.Children.Add(info);
+            nav = new StackPanel();
             for (int i=0;i<pages.Length;i++) {
-                int index = i; bool on = page == i;
-                var mark = Box(null, on ? Primary : Brushes.Transparent,2,0,0); mark.Width=3; mark.Height=18;
-                var label = Stack(true,mark,Space(Glyph(icons[i],16,on?Primary:Muted),12,0,12,0),
-                    Text(pages[i],14,TextInk,on ? Bold : Normal));
-                var btn = ButtonOf(label,pages[i], () => { page=index; SetPicking(false); }, on?Pale:Brushes.Transparent,0,11);
-                btn.IsEnabled = !busy; btn.HorizontalContentAlignment = HorizontalAlignment.Left;
+                int index = i;
+                var btn = ButtonOf(null,pages[i], () => {
+                    if (page==index || busy)return;
+                    page=index;
+                    if(picking)SetPicking(false);else Draw();
+                },Brushes.Transparent,0,11);
+                btn.HorizontalContentAlignment = HorizontalAlignment.Left;
                 nav.Children.Add(Space(btn,12,0,12,4));
+                Highlight(i);
             }
-            left.Children.Add(nav); DockPanel.SetDock(left,Dock.Left); root.Children.Add(left);
+            sidebar.Children.Add(nav); DockPanel.SetDock(sidebar,Dock.Left); root.Children.Add(sidebar);
+            viewport=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled };
+            root.Children.Add(viewport);ScreenContent(root);
+        }
+        void Highlight(int i) {
+            bool on=page==i;
+            var btn=(Button)nav.Children[i];
+            btn.Background=on?Pale:Brushes.Transparent;
+            var mark=Box(null,on?Primary:Brushes.Transparent,2,0,0); mark.Width=3;mark.Height=18;
+            btn.Content=Stack(true,mark,Space(Glyph(icons[i],16,on?Primary:Muted),12,0,12,0),
+                Text(pages[i],14,TextInk,on?Bold:Normal));
+        }
+        void Draw() {
+            Title=T(quick?"Rustype · Quick setup":"Rustype Settings");
+            Colors(sample ?? (prefs.Theme == 0 ? IsDark() : prefs.Theme == 2),prefs.Accent);
+            if (quick) {sidebar=null;QuickSetup();return;}
+            bool changed=lastPage!=page;
+            if(sidebar==null || sidebar.Background!=Side || Lang.Mode!=language)BuildShell();
+            else if(changed) { Highlight(lastPage);Highlight(page); }
+            lastPage=page;
+            // References to a previous control keep its entire visual tree alive.
+            source=null;check=null;statusCard=null;updateOptions=null;progressText=null;meter=null;
+            statusTitle=null;statusDetail=null;
             var body = new StackPanel { MaxWidth=780 };
             body.Children.Add(Space(Text(pages[page],27,TextInk,Bold),0,0,0,20));
             if (page == 0) Appearance(body);
@@ -116,20 +190,19 @@ namespace Rustype {
             if (page == 2) Updates(body);
             if (page != 2) {
                 var reset = ButtonOf(Text("Restore defaults",13,Primary,Bold),"Restore appearance and typing defaults",()=> {
-                    if (MessageBox.Show(this,T("Reset appearance and typing preferences? Your learned words and update settings will stay in place."),
-                        T("Restore defaults"), MessageBoxButton.OKCancel,MessageBoxImage.Question) == MessageBoxResult.OK) {
-                        prefs.Reset(); Save();
-                    }
+                    Prompt("Restore defaults","Reset appearance and typing preferences? Your learned words and update settings will stay in place.",
+                        ()=>{prefs.Reset();Save();});
                 },Brushes.Transparent,5,6);
-                body.Children.Add(Space(Pair(Text("Changes apply to your next word.",12,Muted,Normal),reset),0,12,0,0));
+                var hint=page==1?"Only completed Chinese selections are learned. Your history stays on this PC."
+                    :"Changes apply to your next word.";
+                body.Children.Add(Space(Pair(Space(Text(hint,12,Muted,Normal),0,0,8,0),reset),0,9,0,0));
             }
-            root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = Space(body,30,22,30,12) });
-            Content = root;
+            viewport.Content=Space(body,30,22,30,12);
+            if(changed){ viewport.ScrollToTop();Reveal(body); }
         }
         void Save() {
             try { prefs.Save(); } catch(Exception ex) {
-                MessageBox.Show(this,ex.Message,Title,MessageBoxButton.OK,MessageBoxImage.Warning);
+                Prompt("Settings couldn’t be saved",Lang.Error(ex));return;
             }
             Draw();
         }
@@ -184,9 +257,12 @@ namespace Rustype {
             var dots = new StackPanel { Orientation = Orientation.Horizontal };
             for (int i=0;i<accents.Length;i++) {
                 int index=i; bool active = prefs.Accent==accents[i];
-                var windows = new System.Windows.Controls.Primitives.UniformGrid { Rows=2,Columns=2 };
-                for(int tile=0;tile<4;tile++) windows.Children.Add(Space(Box(null,TextInk,0,0,0),0,0,1,1));
-                var dot = Box(i==0 ? windows : null,i==0 ? Side : Tint(accents[i]),15,6,6);
+                System.Windows.Controls.Primitives.UniformGrid windows=null;
+                if(i==0){
+                    windows=new System.Windows.Controls.Primitives.UniformGrid { Rows=2,Columns=2 };
+                    for(int tile=0;tile<4;tile++) windows.Children.Add(Space(Box(null,TextInk,0,0,0),0,0,1,1));
+                }
+                var dot = Box(windows,i==0 ? Side : Tint(accents[i]),15,6,6);
                 dot.Width=dot.Height=26;
                 var ring=Box(dot,Panel,18,2,2,active?Primary:Brushes.Transparent);
                 ring.BorderThickness = new Thickness(2);
@@ -273,8 +349,19 @@ namespace Rustype {
                 prefs.SwitchKey=16; Save();
             },Brushes.Transparent,7,7);
             body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
-            body.Children.Add(Row("Show language on switch","Briefly show 中 or EN near the cursor.",
+            body.Children.Add(Row("Show language on switch","Briefly show 中文 or English near the cursor.",
                 Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
+            const string shortcut="Disable five-Shift shortcut";
+            bool? disabled=FiveShift.Disabled();
+            FrameworkElement shortcutControl;
+            if(disabled.HasValue) {
+                shortcutControl=Switch(shortcut,disabled.Value,()=>{
+                    bool ok=FiveShift.SetDisabled(!disabled.Value);
+                    Draw();
+                    if(!ok)Prompt(shortcut,"Windows couldn’t change the Sticky Keys shortcut.");
+                });
+            }else shortcutControl=Text("Unavailable",13,Muted,Normal);
+            body.Children.Add(Row(shortcut,"Stops the Windows Sticky Keys prompt in all apps.",shortcutControl));
             body.Children.Add(Row("Automatic English","Switch only for a recognized English word.",
                 Switch("Automatic English",prefs.English,()=>{prefs.English=!prefs.English;Save();})));
             var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" "+T("sec"),
@@ -285,11 +372,19 @@ namespace Rustype {
             body.Children.Add(Row("English suggestions","Tab accepts a completion, spelling or punctuation fix.",complete));
             body.Children.Add(Row("Emoji suggestions","Show matching emoji alongside words.",
                 Switch("Emoji suggestions",prefs.Emoji,()=>{prefs.Emoji=!prefs.Emoji;Save();})));
-            body.Children.Add(Space(Box(Text("Only completed Chinese selections are learned. Your history stays on this PC.",13,Muted,Normal),Side,9,16,12),0,5,0,0));
         }
         void Updates(Panel body) {
-            var details=Stack(false,Text("Rustype  "+Release.Current,18,TextInk,Bold),Space(Text("Windows  ·  Stable",13,Muted,Normal),0,4,0,0));
-            body.Children.Add(Space(Box(Stack(true,Logo(44),Space(details,14,0,0,0)),Panel,10,18,18,Line),0,0,0,12));
+            statusCard=Box(null,Panel,12,20,18,Line);
+            statusCard.MinHeight=142;
+            body.Children.Add(Space(statusCard,0,0,0,16));
+            updateOptions=Stack(false);
+            body.Children.Add(updateOptions);
+            var daily=Switch("Daily update check",prefs.Daily,()=>{
+                try { prefs.Schedule(!prefs.Daily);Draw(); }
+                catch(Exception ex){Prompt("Settings couldn’t be saved",Lang.Error(ex));}
+            });
+            daily.IsEnabled=prefs.Source.Length>0 || prefs.Daily;
+            updateOptions.Children.Add(Row("Check daily","Show an update when one is available.",daily));
             var container=Stack(false,Text("Release source",14,TextInk,Bold),
                 Space(Text("Enter a GitHub owner/repository or an HTTPS folder.",13,Muted,Normal),0,4,0,12));
             source = new TextBox { Text=prefs.Source,FontSize=14,Foreground=TextInk,Background=Side,BorderThickness=new Thickness(0),
@@ -298,50 +393,132 @@ namespace Rustype {
             var save=Command("Save",()=>{
                 try {
                     prefs.SetSource(source.Text);
-                    available=null;
-                    status=prefs.Source.Length==0 ? "No release source configured." : "Release source saved.";
-                    Draw();
-                } catch(Exception ex){message.Text=Lang.Error(ex);}
+                    available=null; state=UpdateState.Saved;Draw();
+                } catch(Exception ex){
+                    error=Lang.Error(ex);state=UpdateState.Invalid;available=null;ShowStatus(true);
+                }
             },false);
             container.Children.Add(Pair(Space(Box(source,Side,6,9,8,Line),0,0,10,0),save));
-            var sourceBox=Box(container,Panel,9,16,14,Line); sourceBox.IsEnabled=!busy;
-            body.Children.Add(Space(sourceBox,0,0,0,10));
-            var daily=Switch("Daily update check",prefs.Daily,()=>{
-                try { prefs.Schedule(!prefs.Daily); Draw(); } catch(Exception ex){message.Text=Lang.Error(ex);}
-            });
-            daily.IsEnabled=!busy && (prefs.Source.Length>0 || prefs.Daily);
-            body.Children.Add(Row("Check daily","Show an update when one is available.",daily));
-            message=Text(status.Length>0?status:prefs.Source.Length==0?"Save a source to enable updates.":"Ready to check for updates.",13,Muted,Normal);
-            check=Command(available==null?"Check for updates":"Install update",RunUpdate,true);
-            check.IsEnabled=!busy && prefs.Source.Length>0;
-            source.TextChanged+=(s,e)=>{check.IsEnabled=!busy && prefs.Source.Length>0 && source.Text.Trim()==prefs.Source;};
-            body.Children.Add(Space(Pair(Space(message,0,0,12,0),check),0,16,0,0));
-            body.Children.Add(Space(Text("Rustype verifies the publisher signature and installer before installation. Windows will ask for permission to update.",12.5,Muted,Normal),0,19,0,0));
+            updateOptions.Children.Add(Box(container,Panel,9,16,14,Line));
+            source.TextChanged+=(s,e)=>{
+                if(check!=null && s==source)check.IsEnabled=CanCheck();
+            };
+            body.Children.Add(Space(StackNote(),3,18,3,0));
+            ShowStatus(false);
+        }
+        DockPanel StackNote() {
+            var row=new DockPanel();
+            var shield=Glyph("\uEA18",16,Muted);shield.VerticalAlignment=VerticalAlignment.Top;
+            row.Children.Add(Space(shield,0,2,10,0));
+            row.Children.Add(Text("Rustype verifies the publisher signature and installer before installation. Windows will ask for permission to update.",12.5,Muted,Normal));
+            return row;
+        }
+        bool CanCheck() {
+            return !busy && (state==UpdateState.Complete || prefs.Source.Length>0 && source.Text.Trim()==prefs.Source);
+        }
+        void ShowStatus(bool animate) {
+            string heading="Rustype  全拼";
+            string subtitle=prefs.Source.Length==0?"Save a source to enable updates.":"Windows  ·  Stable";
+            string icon="\uE895",action="Check for updates";
+            Brush ink=Primary;
+            bool done=state==UpdateState.Complete;
+            switch(state) {
+                case UpdateState.Checking: heading="Checking for updates…"; break;
+                case UpdateState.Current: heading="You're up to date.";icon="\uE73E";ink=Good;break;
+                case UpdateState.Available:
+                    heading=String.Format(T("Version {0} is available."),available.Version.ToString(3));
+                    icon="\uE896";action="Install update";break;
+                case UpdateState.Downloading:
+                    heading="Downloading…";icon="\uE896";subtitle="Keep typing while the update downloads.";break;
+                case UpdateState.Complete:
+                    heading="Update installed";icon="\uE73E";ink=Good;action="Reopen Settings";
+                    subtitle="You can leave your apps open.";break;
+                case UpdateState.Canceled:
+                    heading="Update canceled";action="Retry";break;
+                case UpdateState.Invalid:
+                case UpdateState.Failed:
+                    heading=state==UpdateState.Invalid?"Check the release source":"Update failed";
+                    icon="\uE7BA";ink=Warning;subtitle=error;
+                    if(state==UpdateState.Failed)action="Retry";break;
+                case UpdateState.Saved:
+                    heading=prefs.Source.Length>0?"Release source saved.":"No release source configured.";break;
+            }
+            nav.IsEnabled=!busy && !done;
+            updateOptions.IsEnabled=!busy && !done;
+            statusTitle=Text(heading,19,TextInk,Bold);
+            statusDetail=Text(subtitle,13,Muted,Normal);
+            var labels=Stack(false,statusTitle,Space(statusDetail,0,4,0,0));
+            var row=new DockPanel();
+            row.Children.Add(Space(Emblem(icon,ink),0,0,14,0));row.Children.Add(labels);
+            var box=Stack(false,row);
+            box.VerticalAlignment=VerticalAlignment.Center;
+            check=null;meter=null;progressText=null;
+            if(state==UpdateState.Downloading) {
+                meter=new ScaleTransform(0,1);
+                var fill=Box(null,Primary,2,0,0);fill.RenderTransform=meter;
+                var rail=Box(fill,Side,2,0,0);rail.Height=5;rail.VerticalAlignment=VerticalAlignment.Center;
+                progressText=Text("",13,Primary,Bold);
+                progressText.Width=47;progressText.TextAlignment=TextAlignment.Right;
+                var track=Pair(rail,progressText);track.Height=37;
+                box.Children.Add(Space(track,0,14,0,0));
+                ProgressChanged(percent);
+            } else {
+                check=Command(action,RunUpdate,true);
+                check.IsEnabled=CanCheck();
+                string version=done?updated:Release.Current;
+                box.Children.Add(Space(Pair(Text(T("Installed version")+"   "+version,13,Muted,Normal),check),0,14,0,0));
+            }
+            AutomationProperties.SetName(statusCard,T(heading)+" "+T(subtitle));
+            statusCard.Child=box;
+            if(animate)Reveal(row);
+        }
+        void ProgressChanged(int value) {
+            if(state!=UpdateState.Downloading || meter==null)return;
+            percent=value;
+            meter.ScaleX=value/100.0;
+            progressText.Text=value+"%";
+            if(value==100) {
+                // Change status once, leaving the progress bar in place.
+                statusTitle.Text=T("Verifying and installing…");
+                statusDetail.Text=T("Approve the Windows prompt to finish updating.");
+                AutomationProperties.SetName(statusCard,T("Verifying and installing…"));
+            }
         }
         async void RunUpdate() {
-            if (busy) return;
-            busy=true;
+            if(!CanCheck())return;
+            if(state==UpdateState.Complete) {
+                try {
+                    System.Diagnostics.Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"RustypeSettings.exe"),"--updates");
+                    Close();
+                } catch(Exception ex){Prompt("Reopen Settings",Lang.Error(ex));}
+                return;
+            }
             var release=available;
-            status=release==null?"Checking for updates…":"Downloading…";
-            Draw();
+            busy=true;percent=0;
+            state=release==null?UpdateState.Checking:UpdateState.Downloading;
+            ShowStatus(false);
             try {
-                if (release==null) {
+                if(release==null) {
                     var next=await Release.Check(prefs.Source);
-                    if (next.Version>Release.Installed) {
-                        available=next;
-                        status=String.Format(T("Version {0} is available."),next.Version.ToString(3));
-                    } else status="You're up to date.";
-                } else {
-                    var progress = new Progress<int>(i=>{ if (busy) message.Text=i<100?T("Downloading")+"  "+i+"%":T("Verifying and installing…"); });
+                    if(next.Version>Release.Installed) {
+                        available=next;state=UpdateState.Available;
+                    }else state=UpdateState.Current;
+                }else {
+                    var progress=new Progress<int>(ProgressChanged);
                     await Task.Run(()=>release.Install(progress));
-                    MessageBox.Show(this,T("Rustype has been updated. Reopen Settings to see the new version."),Title);
-                    busy=false; Close();return;
+                    updated=release.Version.ToString(3);
+                    state=UpdateState.Complete;available=null;
                 }
-            } catch (Exception ex) {
-                status=ex is TaskCanceledException?"The update check timed out.":Lang.Error(ex);
-                available=null;
-            } finally { busy=false; }
-            Draw();
+            } catch(Exception ex) {
+                var win=ex as Win32Exception;
+                if(win!=null && win.NativeErrorCode==1223) state=UpdateState.Canceled;
+                else {
+                    state=UpdateState.Failed;
+                    error=ex is TaskCanceledException?"The update check timed out.":Lang.Error(ex);
+                    available=null;
+                }
+            } finally {busy=false;}
+            ShowStatus(true);
         }
         protected override void OnClosing(CancelEventArgs e) {
             if (busy && available!=null) e.Cancel=true;
@@ -376,7 +553,8 @@ namespace Rustype {
                 }
                 var app = new Application();
                 string page=args.Length==1 && (args[0]=="--updates" || args[0]=="--settings") ? args[0] : null;
-                return app.Run(new Settings(prefs,next,page));
+                if(next!=null)return app.Run(new UpdateNotice(prefs,next));
+                return app.Run(new Settings(prefs,null,page));
             } catch (Exception ex) {
                 if (args.Length==2 && args[0]=="--preview") File.WriteAllText(Path.Combine(args[1],"preview-error.txt"),ex.ToString());
                 if (args.Length==0) MessageBox.Show(Lang.Error(ex),T("Rustype Settings"),MessageBoxButton.OK,MessageBoxImage.Error);

@@ -265,5 +265,17 @@ fn themes_and_scaling() {
             false,
             "world-completion",
         );
+        render(
+            crate::english::Word::suggest("numbe", true, true).view(),
+            144,
+            false,
+            "number-completion",
+        );
+        render(
+            crate::english::Word::suggest("numbar", true, true).view(),
+            144,
+            true,
+            "number-correction",
+        );
     }
 }

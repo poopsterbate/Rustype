@@ -12,7 +12,7 @@ key is never part of the repository, installer or GitHub Actions.
 ```powershell
 .\scripts\Build.ps1 -Sign
 .\scripts\Test-Release.ps1
-.\scripts\Test-Shortcut.ps1
+.\scripts\Test-Shortcut.ps1 -Preview -Measure
 ```
 
 3. Push the release commit. Run **Build macOS installer** on the same
@@ -35,8 +35,22 @@ key is never part of the repository, installer or GitHub Actions.
    checks the signature and rejects modified packages and unsafe redirects.
    To check the actual older client's ability to recognize a new release
    without applying it, run
-   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.1` in Windows PowerShell
+   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.2` in Windows PowerShell
    with the version you published.
+
+The desktop checks render the installer, alerts and update states under
+`artifacts` in all three languages. The navigation test measures 30 page
+changes offscreen and checks rapid transitions using the Windows motion
+preference. Forced garbage collection is confined to the measurement tool.
+The shortcut tests use isolated Rustype preferences and only read the
+Windows five-Shift setting.
+
+To compare the typing footprint of two local builds, run
+`cargo run --example verify -- --reload --switch --dist <release-directory>`
+for each build on the same PC with the same active keyboard. The test
+uses a private RichEdit window and a temporary history. Compare private
+bytes after mixed input against the sample before activation. Resident
+memory also counts shared code and mapped dictionary pages.
 
 Settings resolves a GitHub repository to the
 [latest release download URLs](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).

@@ -443,8 +443,34 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
                 format!("{before}nihnihao hello the hello, world ")
             );
             assert_eq!(mode()?, "EN");
+            let number_test = || -> Result<()> {
+                let before = read(edit).to_ascii_lowercase();
+                for k in b"NUMBE\tNUMBAR\tNUMBAR " {
+                    press(&keys, *k)?;
+                }
+                assert_eq!(
+                    read(edit).to_ascii_lowercase(),
+                    format!("{before}numbernumbernumbar ")
+                );
+                Ok(())
+            };
+            number_test()?;
+            if std::env::args().any(|arg| arg == "--corrections") {
+                let before = read(edit).to_ascii_lowercase();
+                for k in b"UNMBER\tNYMBER\t" {
+                    press(&keys, *k)?;
+                }
+                assert_eq!(
+                    read(edit).to_ascii_lowercase(),
+                    format!("{before}numbernumber")
+                );
+            }
             tap()?;
             assert_eq!(mode()?, "中");
+            number_test()?;
+            println!(
+                "numbe and numbar → number via Tab, original spelling via Space in manual and automatic English passed"
+            );
             let before = read(edit).to_ascii_lowercase();
             for k in b"NIHX" {
                 press(&keys, *k)?;

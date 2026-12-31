@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Automation;
 
@@ -22,10 +23,28 @@ namespace Rustype {
             return object.Equals(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1),0);
         }
         protected static SolidColorBrush Ink(string hex) {
-            return new SolidColorBrush((Color)ColorConverter.ConvertFromString("#" + hex));
+            return Tint(Convert.ToInt32(hex,16));
         }
-        protected static Brush Tint(int color) { return Ink((color & 0xffffff).ToString("X6")); }
+        protected static SolidColorBrush Tint(int color) {
+            var brush=new SolidColorBrush(Color.FromRgb((byte)(color>>16),(byte)(color>>8),(byte)color));
+            brush.Freeze(); return brush;
+        }
+        static int Blend(int a,int b,int percent) {
+            int result=0;
+            for(int i=0;i<=16;i+=8)
+                result|=((((a>>i)&255)*(100-percent)+((b>>i)&255)*percent)/100)<<i;
+            return result;
+        }
+        static double Linear(int value) {
+            double c=(value&255)/255.0;
+            return c<=0.04045?c/12.92:Math.Pow((c+0.055)/1.055,2.4);
+        }
+        static double Light(int value) {
+            return .2126*Linear(value>>16)+.7152*Linear(value>>8)+.0722*Linear(value);
+        }
+        int accent;
         protected Brush Bg, Panel, Side, TextInk, Muted, Line, Primary, Pale, OnPrimary;
+        protected Brush Good, Warning;
         protected bool Dark;
         protected static readonly FontWeight Bold = FontWeights.SemiBold;
         protected static readonly FontWeight Normal = FontWeights.Normal;
@@ -44,14 +63,33 @@ namespace Rustype {
                 Icon = decoder.Frames[decoder.Frames.Count - 1];
             }
             SourceInitialized += (s,e) => TitleBar();
+            Loaded += (s,e) => Reveal(Content as UIElement);
             Colors(IsDark());
+        }
+        // Only move the incoming content. Don't hold a bitmap or an outgoing
+        // page, animate layout, or leave an idle animation running.
+        static readonly DoubleAnimation Entry = EntryMotion();
+        static DoubleAnimation EntryMotion() {
+            var slide=new DoubleAnimation(7,0,TimeSpan.FromMilliseconds(135)) {
+                EasingFunction=new CubicEase { EasingMode=EasingMode.EaseOut }, FillBehavior=FillBehavior.Stop
+            };
+            slide.Freeze(); return slide;
+        }
+        protected void Reveal(UIElement item) {
+            if(!IsVisible || item==null || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast) return;
+            var offset=new TranslateTransform();
+            item.RenderTransform=offset;
+            offset.BeginAnimation(TranslateTransform.YProperty,Entry);
         }
         void TitleBar() {
             var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
             int dark = Dark ? 1 : 0;
             if (hwnd != IntPtr.Zero) DwmSetWindowAttribute(hwnd, 20, ref dark, 4);
         }
-        protected void Colors(bool dark) {
+        protected void Colors(bool dark,int selected=-1) {
+            int tone=selected<0?SystemAccent():selected;
+            if(Bg!=null && Dark==dark && accent==tone)return;
+            accent=tone;
             Dark = dark;
             Bg = Ink(dark ? "1B1D21" : "F6F7F9");
             Panel = Ink(dark ? "26292E" : "FFFFFF");
@@ -59,9 +97,15 @@ namespace Rustype {
             TextInk = Ink(dark ? "F5F6F8" : "192230");
             Muted = Ink(dark ? "B0B8C2" : "5C6675");
             Line = Ink(dark ? "393C43" : "DEE3EA");
-            Primary = Ink(dark ? "73C7FF" : "0764AF");
-            Pale = Ink(dark ? "193D58" : "DDEDFC");
-            OnPrimary = Ink(dark ? "102431" : "FFFFFF");
+            // Preserve the chosen hue, keeping even white or black accents
+            // readable as small labels on both the panel and its tinted fill.
+            while(dark ? Light(tone)<.37 : Light(tone)>.115)
+                tone=Blend(tone,dark?0xffffff:0,10);
+            Primary=Tint(tone);
+            Pale=Tint(Blend(dark?0x1b1d21:0xffffff,tone,dark?15:10));
+            OnPrimary=Ink(dark?"101921":"FFFFFF");
+            Good=Ink(dark?"78DBB3":"096B50");
+            Warning=Ink(dark?"FFB794":"A03918");
             Background = Bg; Foreground = TextInk;
             TitleBar();
         }
@@ -74,6 +118,41 @@ namespace Rustype {
         }
         protected TextBlock Glyph(string icon, double size, Brush color) {
             var glyph = Text(icon, size, color, Normal); glyph.FontFamily = Icons; return glyph;
+        }
+        protected Border Emblem(string icon,Brush ink) {
+            var mark=Glyph(icon,19,ink);
+            mark.HorizontalAlignment=HorizontalAlignment.Center;
+            var tint=((SolidColorBrush)ink).Color; tint.A=Dark?(byte)37:(byte)22;
+            var disc=Box(mark,new SolidColorBrush(tint),22,0,0);
+            disc.Width=disc.Height=42;disc.VerticalAlignment=VerticalAlignment.Center;
+            return disc;
+        }
+        protected void Prompt(string title,string description,Action accept=null) {
+            var root=Content as Grid;
+            if(root==null || root.Children.Count!=1)return;
+            var prior=System.Windows.Input.Keyboard.FocusedElement;
+            var original=root.Children[0];
+            var layer=new Border { Background=new SolidColorBrush(Color.FromArgb(88,0,0,0)) };
+            Action dismiss=()=>{
+                root.Children.Remove(layer);original.IsEnabled=true;
+                if(prior!=null)System.Windows.Input.Keyboard.Focus(prior);
+            };
+            var cancel=Command(accept==null?"Close":"Cancel",dismiss,accept==null);
+            var actions=Stack(true,cancel);actions.HorizontalAlignment=HorizontalAlignment.Right;
+            if(accept!=null)actions.Children.Add(Space(Command(title,()=>{dismiss();accept();},true),8,0,0,0));
+            var header=Stack(true,Emblem(accept==null?"\uE7BA":"\uE777",accept==null?Warning:Primary),
+                Space(Text(title,18,TextInk,Bold),13,0,0,0));
+            var detail=new ScrollViewer {Content=Text(description,14,Muted,Normal),MaxHeight=124,
+                VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            var card=Box(Stack(false,header,Space(detail,0,15,0,22),actions),Panel,13,22,20,Line);
+            card.Width=414;card.VerticalAlignment=VerticalAlignment.Center;
+            layer.Child=card;
+            layer.PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Escape){e.Handled=true;dismiss();}};
+            original.IsEnabled=false;root.Children.Add(layer);cancel.Focus();Reveal(card);
+        }
+        protected void ScreenContent(UIElement content) {
+            var grid=new Grid { Background=Bg };
+            grid.Children.Add(content);Content=grid;
         }
         protected static StackPanel Stack(bool horizontal, params UIElement[] children) {
             var stack = new StackPanel { Orientation = horizontal ? Orientation.Horizontal : Orientation.Vertical };
@@ -126,7 +205,7 @@ namespace Rustype {
                 var label=Text(name,13,active?Primary:TextInk,active?Bold:Normal);
                 bar.Children.Add(ButtonOf(label,name,()=>{
                     try {Lang.Choose(index);redraw();}
-                    catch(Exception e){MessageBox.Show(this,Lang.Error(e),Title);}
+                    catch(Exception e){Prompt("Settings couldn’t be saved",Lang.Error(e));}
                 },active?Panel:Brushes.Transparent,9,5,active?Line:Brushes.Transparent));
             }
             return Box(bar,Side,8,3,3);

@@ -3,6 +3,7 @@ param([switch]$Loader,[switch]$Sign,[string]$Source='poopsterbate/Rustype')
 $ErrorActionPreference='Stop'
 $oldFlags=$env:CARGO_ENCODED_RUSTFLAGS
 $oldRes=$env:RUSTYPE_ICON_RES
+$oldOpt=$env:CARGO_PROFILE_RELEASE_OPT_LEVEL
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     if(Test-Path -LiteralPath '.tools\cargo\bin\cargo.exe'){
@@ -15,6 +16,10 @@ try {
     $env:CARGO_ENCODED_RUSTFLAGS=(@('-C','target-feature=+crt-static',
         "--remap-path-prefix=$env:USERPROFILE=/home/builder",
         "--remap-path-prefix=$PWD=/rustype") -join [char]31)
+    # Optimize bundled libraries for size and the typing engine for speed.
+    $env:CARGO_PROFILE_RELEASE_OPT_LEVEL='s'
+    $opt=@('--config','profile.release.package.rustype.opt-level=3',
+        '--config','profile.release.package.rustype-loader.opt-level=3')
     New-Item -ItemType Directory -Path dist -Force | Out-Null
     if(!(Test-Path -LiteralPath 'dist\RustypeEngine-x64.dll') -or !(Test-Path -LiteralPath 'dist\Rustype-x86.dll') -or !(Test-Path -LiteralPath 'dist\Rustype-x64.dll')){
         $Loader=$true
@@ -40,7 +45,7 @@ try {
         $packages=@('-p','rustype')
         if($Loader){$packages=@('--workspace')}
         $pack=$null
-        cargo build --locked --release --features rustype/shared-data --message-format json-render-diagnostics @packages @flags |
+        cargo build --locked --release @opt --features rustype/shared-data --message-format json-render-diagnostics @packages @flags |
             ForEach-Object {
                 if($_ -match '"reason":"build-script-executed"'){
                     $out=($_ | ConvertFrom-Json).out_dir
@@ -61,4 +66,9 @@ try {
     Copy-Item -LiteralPath scripts\Setup.ps1,scripts\Install.cmd,scripts\Uninstall.cmd,data\LICENSE,data\ENGLISH.md,data\CC-BY-SA-4.0.txt,data\EMOJI.md,data\UNICODE-LICENSE.txt,data\TWEMOJI-LICENSE.txt -Destination dist
     $version=(Select-String -Path Cargo.toml -Pattern '^version = "(\d+\.\d+\.\d+)"$').Matches[0].Groups[1].Value
     & .\scripts\Package.ps1 -Version $version -Sign:$Sign -Source $Source
-} finally { $env:CARGO_ENCODED_RUSTFLAGS=$oldFlags; $env:RUSTYPE_ICON_RES=$oldRes; Pop-Location }
+} finally {
+    $env:CARGO_ENCODED_RUSTFLAGS=$oldFlags
+    $env:RUSTYPE_ICON_RES=$oldRes
+    $env:CARGO_PROFILE_RELEASE_OPT_LEVEL=$oldOpt
+    Pop-Location
+}

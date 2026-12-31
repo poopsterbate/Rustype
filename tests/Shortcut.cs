@@ -35,6 +35,15 @@ static class ShortcutTest {
     }
     [STAThread]
     static int Main() {
+        // No Windows setting is changed by this test. The shortcut bit is
+        // independent of the on/off bit and all latched and locked modifiers.
+        for(uint flags=0;flags<512;flags++){
+            uint original=flags|0xA5A50000;
+            if(FiveShift.UpdatedFlags(original,true)!=(original&~4u) ||
+               FiveShift.UpdatedFlags(original,false)!=(original|4u))
+                throw new Exception("Unexpected Sticky Keys change");
+        }
+        bool? shortcut=FiveShift.Disabled();
         var hkcu=new IntPtr(unchecked((int)0x80000001));
         string path=@"Software\Rustype-Test-"+Guid.NewGuid().ToString("N");
         try {
@@ -56,6 +65,8 @@ static class ShortcutTest {
                         var w=new Settings(new Preferences(true),null);
                         var source=HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle());
                         Click(w,"Typing");
+                        if(shortcut.HasValue && Find(w,Lang.T("Disable five-Shift shortcut")+" "+Lang.T(shortcut.Value?"On":"Off"))==null)
+                            throw new Exception("Incorrect Windows shortcut state");
                         Check(w,"Shift",16);
                         Click(w,"Shift");
                         if(Find(w,"Press a key…")==null)throw new Exception("Not recording");
@@ -65,9 +76,16 @@ static class ShortcutTest {
                         Click(w,"F8");
                         Click(w,"Reset"); // Cancel while listening
                         Check(w,"F8",119);
+                        Click(w,"Restore appearance and typing defaults");
+                        Click(w,"Cancel");
+                        Check(w,"F8",119);
+                        Click(w,"Restore appearance and typing defaults");
+                        Click(w,"Restore defaults");
+                        Check(w,"Shift",16);
                         Click(w,"Reset");
                         Check(w,"Shift",16);
                         w.Close();
+                        if(FiveShift.Disabled()!=shortcut)throw new Exception("Reset modified a Windows setting");
                     }
                     Console.WriteLine("All three languages passed Settings and Updates navigation, key capture, save, cancel and reset.");
                 } finally {

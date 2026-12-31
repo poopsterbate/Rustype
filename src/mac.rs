@@ -242,6 +242,10 @@ mod tests {
         assert_eq!(send(&mut s, "hello,world\t"), "hello, world");
         assert_eq!(send(&mut s, "hello.there\t"), "hello. There");
         assert_eq!(send(&mut s, "recieve\t"), "receive");
+        assert_eq!(send(&mut s, "numbe\t"), "number");
+        assert_eq!(send(&mut s, "numbar\t"), "number");
+        assert_eq!(send(&mut s, "unmber\t"), "number");
+        assert_eq!(send(&mut s, "numbar "), "numbar ");
         assert_eq!(send(&mut s, "dont\t"), "don't");
         assert_eq!(send(&mut s, "teh "), "teh ");
     }

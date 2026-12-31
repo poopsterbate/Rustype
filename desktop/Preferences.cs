@@ -9,6 +9,58 @@ using System.Security.Principal;
 using System.Globalization;
 
 namespace Rustype {
+    // This is a Windows account preference, not an engine preference.
+    // Only an explicit click writes it. No hook, polling or startup changes.
+    static class FiveShift {
+        const uint GetStickyKeys=58,SetStickyKeys=59,HotkeyActive=4;
+        const uint UpdateProfile=1,SendChange=2;
+        [StructLayout(LayoutKind.Sequential)]
+        struct StickyKeys { internal uint Size, Flags; }
+        [DllImport("user32.dll", SetLastError=true)]
+        static extern bool SystemParametersInfoW(uint action,uint size,ref StickyKeys keys,uint options);
+        static bool Read(out StickyKeys keys) {
+            keys=new StickyKeys { Size=(uint)Marshal.SizeOf(typeof(StickyKeys)) };
+            return SystemParametersInfoW(GetStickyKeys,keys.Size,ref keys,0);
+        }
+        internal static bool? Disabled() {
+            StickyKeys keys;
+            if(!Read(out keys))return null;
+            return (keys.Flags&HotkeyActive)==0;
+        }
+        internal static uint UpdatedFlags(uint flags,bool disable) {
+            return disable?flags&~HotkeyActive:flags|HotkeyActive;
+        }
+        const string Profile=@"HKEY_CURRENT_USER\Control Panel\Accessibility\StickyKeys";
+        static uint? SavedFlags() {
+            uint saved;
+            return uint.TryParse(Registry.GetValue(Profile,"Flags",null) as string,out saved)
+                ?(uint?)saved:null;
+        }
+        internal static bool SetDisabled(bool disable) {
+            StickyKeys keys;
+            if(!Read(out keys))return false;
+            uint desired=UpdatedFlags(keys.Flags,disable);
+            try {
+                var saved=SavedFlags();
+                if(desired==keys.Flags && (!saved.HasValue || UpdatedFlags(saved.Value,disable)==saved))return true;
+                keys.Flags=desired;
+                if(!SystemParametersInfoW(SetStickyKeys,keys.Size,ref keys,UpdateProfile|SendChange))return false;
+                // Windows persists the entire runtime flags word. A session can
+                // have a different Sticky Keys on/off state than the profile.
+                // Preserve that difference, but never overwrite a concurrent edit.
+                if(saved.HasValue) {
+                    uint expected=UpdatedFlags(saved.Value,disable);
+                    if(expected!=desired && SavedFlags()==desired)
+                        Registry.SetValue(Profile,"Flags",expected.ToString(CultureInfo.InvariantCulture));
+                    if(SavedFlags()!=expected)return false;
+                }
+                return Disabled()==disable;
+            } catch(UnauthorizedAccessException){return false;}
+              catch(System.Security.SecurityException){return false;}
+              catch(IOException){return false;}
+        }
+    }
+
     sealed class Preferences {
         internal const string Key = @"Software\Rustype";
         internal int Theme, Accent, Scale, Spacing, Idle, SwitchKey;
