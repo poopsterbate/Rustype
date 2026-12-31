@@ -14,6 +14,7 @@ unsafe extern "C" {
 }
 #[link(name = "dl")]
 unsafe extern "C" {
+    fn dlerror() -> *const c_char;
     fn dlopen(file: *const c_char, flags: i32) -> Obj;
     fn dlsym(handle: Obj, symbol: *const c_char) -> Obj;
     fn dlclose(handle: Obj) -> i32;
@@ -59,6 +60,13 @@ impl Module {
         unsafe {
             let lib = dlopen(path.as_ptr(), 2); // RTLD_NOW | RTLD_LOCAL
             if lib.is_null() {
+                let error = dlerror();
+                if !error.is_null() {
+                    eprintln!(
+                        "Rustype module load failed: {}",
+                        CStr::from_ptr(error).to_string_lossy()
+                    );
+                }
                 return None;
             }
             let module = Self {

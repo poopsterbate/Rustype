@@ -30,11 +30,19 @@ key is never part of the repository, installer or GitHub Actions.
    **RustypeMac.update**. The manifest signature authenticates an update
    inside Rustype. Distributing a notarized installer also requires Apple
    Developer ID signing and notarization before calculating this digest.
-4. Create a draft targeting the verified commit. Use the
-   [download labels below](#release-downloads) and put the two installer links
-   at the top of the bilingual notes. Check all four uploaded digests against
+4. Run **Build Linux IBus package** on the same commit. Confirm that the
+   isolated Ubuntu installation, signed test upgrade, IBus live reload,
+   protected fields, personal dictionary, removal and shared tests pass.
+   Download **Rustype-Linux** and place **Rustype-Linux.deb** in **dist**.
+   Run `.\scripts\Sign-Linux.ps1 -ExpectedSHA256 <digest>` using the package
+   digest printed by the workflow. This produces **RustypeLinux.update**.
+   The Linux updater verifies the same publisher identity with a distinct
+   platform header. Keep the three-part release version synchronized.
+5. Create a draft targeting the verified commit. Use the
+   [download labels below](#release-downloads) and put the three installer links
+   at the top of the bilingual notes. Check all six uploaded digests against
    the local files before publishing the draft as the latest stable release.
-5. Run `.\scripts\Test-Release.ps1 -Published` to verify the public manifest
+6. Run `.\scripts\Test-Release.ps1 -Published` to verify the public manifest
    against the local installer. Add `-Install` to download, verify and run
    the public installer on the test PC. The offline test without switches
    checks the signature and rejects modified packages and unsafe redirects.
@@ -45,7 +53,7 @@ key is never part of the repository, installer or GitHub Actions.
 
 ## Release downloads
 
-Keep the four filenames stable. Installed versions request them directly.
+Keep the six filenames stable. Installed versions request them directly.
 GitHub displays the text after `#` as the label. Browsers save the original
 filename. Each manual install needs just the installer for its platform.
 
@@ -63,6 +71,8 @@ $version = (Select-String -Path Cargo.toml -Pattern '^version = "(\d+\.\d+\.\d+)
 $assets = @(
     'dist/RustypeSetup.exe#Rustype-Windows.exe'
     'dist/Rustype.pkg#Rustype-macOS.pkg'
+    'dist/Rustype-Linux.deb#Rustype-Linux.deb'
+    'dist/RustypeLinux.update#Linux · Auto-update only / 仅供自动更新'
     'dist/Rustype.update#Windows · Auto-update only / 仅供自动更新'
     'dist/RustypeMac.update#macOS · Auto-update only / 仅供自动更新'
 )

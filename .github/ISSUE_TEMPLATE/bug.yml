@@ -8,7 +8,7 @@ body:
     id: version
     attributes:
       label: Rustype version and OS / 版本与操作系统
-      placeholder: Rustype 1.3.0, Windows 11 or macOS 15
+      placeholder: Rustype 1.4.2 on Windows 11, macOS 15 or Ubuntu 22.04 with IBus
     validations:
       required: true
   - type: textarea

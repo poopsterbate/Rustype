@@ -13,9 +13,10 @@ doc="$root/usr/share/doc/rustype-ibus"
 mkdir -p "$lib" "$root/DEBIAN" "$doc" "$root/usr/share/ibus/component" "$root/lib/systemd/system"
 # Two engines overlap during a live handoff. Share one set of SQLite file
 # locks and WAL state, including when the old connection closes.
-export LIBSQLITE3_SYS_USE_PKG_CONFIG=1
 cargo build --release --locked -p rustype --features ibus --lib --bin rustype-ibus
-ldd target/release/librustype.so | grep 'libsqlite3.so'
+ldd -r target/release/librustype.so > "$work/links"
+grep 'libsqlite3.so' "$work/links"
+if grep 'undefined symbol\|not found' "$work/links"; then exit 1; fi
 cargo run --release --locked -p rustype --example artwork --features ibus -- "$work"
 install -Dm644 "$work/rustype.png" "$root/usr/share/icons/hicolor/128x128/apps/rustype.png"
 install -Dm755 target/release/rustype-ibus "$root/usr/bin/rustype-ibus"

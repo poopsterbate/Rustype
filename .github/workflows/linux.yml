@@ -14,7 +14,6 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
       LANG: C.UTF-8
-      LIBSQLITE3_SYS_USE_PKG_CONFIG: "1"
       CARGO_TERM_COLOR: never
     steps:
       - name: Install IBus, OpenCC and build tools
