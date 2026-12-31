@@ -1,6 +1,6 @@
 # Help improve Rustype / 参与 Rustype
 
-[Report an issue / 反馈问题](https://github.com/poopsterbate/Rustype/issues/new/choose) · [Build / 构建](README.md#build--构建) · [Privacy / 隐私](PRIVACY.md)
+[Report an issue / 反馈问题](https://github.com/poopsterbate/Rustype/issues/new/choose) · [Build / 构建](docs/guide.md#build--构建) · [Privacy / 隐私](PRIVACY.md)
 
 Use a short invented example. Include the operating system, Rustype version, language packs, keys, expected suggestion and actual result. Keep personal dictionaries, settings exports and private text out of public reports.
 

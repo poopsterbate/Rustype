@@ -59,8 +59,10 @@ filename. Each manual install needs just the installer for its platform.
 
 For packages without Apple notarization, include the manual Mac installation
 instructions in English and Chinese above the download links. Include the
-Apple support link in each language. Follow with the download table and the two short
-instructions from the [README](../README.md). In that table, change
+Apple support link in each language. Use the download table from the
+[README](../README.md), with absolute links to the setup guides. Remind readers in
+both languages to download just their installer and skip the update files.
+In the installer links, change
 `/releases/latest/download/` to `/releases/download/v<version>/` for the
 specific tag so older releases keep pointing to their own installers.
 Add the changes in English and Chinese below the table in `artifacts/release-notes.md`. From the verified
