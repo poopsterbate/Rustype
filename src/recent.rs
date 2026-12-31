@@ -8,7 +8,7 @@ use std::{
     hash::{BuildHasher, RandomState},
 };
 
-const BYTES: usize = 40 * 1024;
+const BYTES: usize = 36 * 1024;
 const COUNT: usize = 512;
 
 #[derive(Default)]

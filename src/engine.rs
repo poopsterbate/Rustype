@@ -1874,6 +1874,43 @@ mod tests {
         assert_eq!(e.choices.iter().filter(|c| c.text == "室").count(), 1);
     }
     #[test]
+    fn every_replayed_keystroke_matches_uncached_with_and_without_learning() {
+        let mut cached = fresh();
+        let mut direct = fresh();
+        let cases: Vec<_> = include_str!("../docs/benchmark-cases.txt")
+            .lines()
+            .map(|line| line.split_whitespace().nth(1).unwrap())
+            .collect();
+        for pass in 0..=10 {
+            for i in 0..cases.len() {
+                let code = cases[(i * 17 + 7 * pass) % cases.len()];
+                cached.reset();
+                direct.reset();
+                for letter in code.chars() {
+                    direct.recent = Default::default();
+                    let a = cached.handle(Action::Letter(letter));
+                    let b = direct.handle(Action::Letter(letter));
+                    assert_eq!(a.as_ref().map(|c| &c.text), b.as_ref().map(|c| &c.text));
+                    if let (Some(a), Some(b)) = (a, b) {
+                        cached.advance(&a);
+                        direct.advance(&b);
+                    }
+                    assert_eq!(cached.view(), direct.view(), "{code} pass {pass}");
+                }
+                if pass >= 8 {
+                    let a = cached.handle(Action::Accept);
+                    let b = direct.handle(Action::Accept);
+                    assert_eq!(a.as_ref().map(|c| &c.text), b.as_ref().map(|c| &c.text));
+                    if let (Some(a), Some(b)) = (a, b) {
+                        cached.inserted(a);
+                        direct.inserted(b);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn repeated_pages_match_fresh_lookups_and_navigation() {
         let mut cached = fresh();
         for code in [
