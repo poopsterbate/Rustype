@@ -30,7 +30,7 @@ namespace Rustype { static class Build { internal const string Feed = "$Source";
 "@
     [IO.File]::WriteAllText("$PWD\artifacts\pack\Build.cs",$config)
     $editor=@('artifacts\pack\Build.cs','desktop\Language.cs','desktop\Ui.cs','desktop\ColorPicker.cs','desktop\Preferences.cs','desktop\Keyboards.cs','desktop\Settings.cs','desktop\Updates.cs','/resource:desktop\publisher.xml,publisher.xml')
-    & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeSettings.exe @editor
+    & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeSettings.exe @editor desktop\Removal.cs desktop\ExplorerRestart.cs
     if($LASTEXITCODE){throw 'Settings failed to build'}
     if($SettingsOnly){return}
     Add-Type -AssemblyName System.IO.Compression.FileSystem

@@ -42,13 +42,21 @@ public static class SetupResources {
     $setup="$PWD\dist\RustypeSetup.exe"
     foreach($file in 'RustypeSettings.exe','RustypeSetup.exe'){
         if($file -eq 'RustypeSetup.exe'){$app=[Reflection.Assembly]::Load([SetupResources]::Read($setup,101))}
-        else{$app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PWD\dist\$file"))}
+        else{
+            $app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PWD\dist\$file"))
+            $removal=$app.GetType('Rustype.Removal',$true)
+            if(!$removal.GetMethod('Confirm') -or !$removal.GetMethod('Complete')){throw 'Missing uninstall dialogs'}
+        }
         if($app.GetName().Version.ToString() -ne (Get-Item $setup).VersionInfo.FileVersion){throw 'Setup version mismatch'}
         $table=$app.GetManifestResourceStream('ui.tsv')
         try {
             if((Get-FileHash -InputStream $table).Hash -ne (Get-FileHash 'locales\ui.tsv').Hash){throw "Incorrect translations in $file"}
         }finally{$table.Dispose()}
     }
+    if((Get-FileHash scripts\Setup.ps1).Hash -ne (Get-FileHash dist\Setup.ps1).Hash){throw 'Stale setup script'}
+    $errors=$null
+    [void][Management.Automation.Language.Parser]::ParseFile("$PWD\dist\Setup.ps1",[ref]$null,[ref]$errors)
+    if($errors.Count){throw ($errors|Out-String)}
     $archive=[IO.Compression.ZipArchive]::new([IO.MemoryStream]::new([SetupResources]::Read($setup,102)),[IO.Compression.ZipArchiveMode]::Read)
     try {
         foreach($entry in $archive.Entries){

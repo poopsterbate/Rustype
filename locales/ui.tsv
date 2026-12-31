@@ -2,6 +2,19 @@ Language	界面语言	介面語言
 System	跟随系统	跟隨系統
 Setup	安装	安裝
 Rustype Setup	安装 Rustype	安裝 Rustype
+Uninstall Rustype	卸载 Rustype	解除安裝 Rustype
+Remove Rustype from Windows?	要从 Windows 卸载 Rustype 吗？	要從 Windows 解除安裝 Rustype 嗎？
+Finish typing before you continue. Your preferences and learned words will be kept.	请先完成当前输入。卸载后会保留偏好设置和选词记录。	請先完成目前的輸入。解除安裝後會保留偏好設定和選字記錄。
+Uninstall	卸载	解除安裝
+Rustype has been removed	已卸载 Rustype	已解除安裝 Rustype
+Your preferences and learned words are still on this PC.	偏好设置和选词记录仍保留在这台电脑上。	偏好設定和選字記錄仍保留在這台電腦上。
+If suggestions are missing	如果候选框没有显示	如果候選字視窗沒有顯示
+Restarting Windows Explorer may bring back your keyboard suggestions. The taskbar will briefly disappear. Folder windows may close and file transfers may be interrupted.	重启 Windows 资源管理器可能会恢复候选框。任务栏会短暂消失，文件夹窗口可能会关闭，文件传输也可能中断。	重新啟動 Windows 檔案總管可能會恢復候選字視窗。工作列會短暫消失，資料夾視窗可能會關閉，檔案傳輸也可能中斷。
+Restart Explorer	重启资源管理器	重新啟動檔案總管
+Finish	完成	完成
+Restarting Windows Explorer…	正在重启 Windows 资源管理器…	正在重新啟動 Windows 檔案總管…
+Windows Explorer could not restart	未能重启 Windows 资源管理器	無法重新啟動 Windows 檔案總管
+Save your work and sign out of Windows, then sign back in. If the taskbar is missing, press Ctrl + Shift + Esc and run explorer.exe from Task Manager.	请保存工作，注销并重新登录 Windows。如果任务栏没有显示，请按 Ctrl + Shift + Esc 打开任务管理器，运行 explorer.exe。	請儲存工作，登出並重新登入 Windows。如果工作列沒有顯示，請按 Ctrl + Shift + Esc 開啟工作管理員，執行 explorer.exe。
 Rustype Settings	Rustype 设置	Rustype 設定
 Rustype · Quick setup	Rustype · 快速设置	Rustype · 快速設定
 Install Rustype	安装 Rustype	安裝 Rustype

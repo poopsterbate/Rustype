@@ -13,6 +13,10 @@ try {
     if($LASTEXITCODE){throw 'Could not build the settings test. Run Build.ps1 first.'}
     & .\artifacts\pack\TestShortcut.exe
     if($LASTEXITCODE){throw 'Settings shortcut test failed.'}
+    & "$fx\csc.exe" /nologo /codepage:65001 /platform:x64 /main:RemovalTest @refs /out:artifacts\pack\TestRemoval.exe tests\Removal.cs desktop\Removal.cs desktop\ExplorerRestart.cs @sources
+    if($LASTEXITCODE){throw 'Could not build the removal test.'}
+    & .\artifacts\pack\TestRemoval.exe artifacts
+    if($LASTEXITCODE){throw 'Removal test failed.'}
     if($Preview) {
         & "$fx\csc.exe" /nologo /unsafe /codepage:65001 /platform:x64 /main:Preview @refs /r:System.IO.Compression.dll /out:artifacts\pack\Preview.exe tests\DesktopPreview.cs desktop\Installer.cs @sources
         if($LASTEXITCODE){throw 'Could not build desktop previews.'}

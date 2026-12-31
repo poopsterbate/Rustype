@@ -2,21 +2,46 @@
 param([switch]$Uninstall,[switch]$ConfirmRemove)
 $ErrorActionPreference='Stop'
 if(![Environment]::Is64BitProcess){throw "Run from a 64-bit PowerShell window."}
+$root=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Rustype'
+$program=Join-Path $root 'RustypeSettings.exe'
+function Test-RustypePath([string]$path) {
+    if((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Unexpected reparse point at $path"
+    }
+}
+# Keep dialogs in the original desktop session. Loading the installed UI from
+# bytes lets the removal step delete both this script and the Settings binary.
+$removal=$null
+if($Uninstall -and $ConfirmRemove){
+    Test-RustypePath $root
+    Test-RustypePath $program
+    if([IO.File]::Exists($program)){
+        try {
+            Add-Type -AssemblyName PresentationFramework
+            $removal=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($program)).GetType('Rustype.Removal')
+        } catch {Write-Warning 'Could not load Rustype Settings.'}
+    }
+    if($removal){
+        if(!$removal::Confirm()){return}
+    } else {
+        # A damaged or older installation can still be removed.
+        Add-Type -AssemblyName System.Windows.Forms
+        if([Windows.Forms.MessageBox]::Show('Remove Rustype from Windows? Learned words and preferences will be kept.','Uninstall Rustype','YesNo','Question','Button2') -ne 'Yes'){return}
+    }
+}
 if(!(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
     $params='-NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'"'
     if ($Uninstall) {$params+=' -Uninstall'}
-    if ($ConfirmRemove) {$params+=' -ConfirmRemove'}
     $elevated=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -WindowStyle Hidden -Verb RunAs -ArgumentList $params -Wait -PassThru
     if($elevated.ExitCode){throw 'Setup failed. Run Setup.ps1 in an elevated PowerShell for details.'}
+    if($removal){$removal::Complete()}
     return
 }
-$root=Join-Path $env:ProgramFiles 'Rustype'
 $loaderFiles=@('Rustype-x86.dll','Rustype-x64.dll','Rustype.ico')
 $engineFiles=@('RustypeEngine-x86.dll','RustypeEngine-x64.dll','LICENSE','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')
 $engineFiles+='Rustype.dat'
 $channel=Join-Path $root 'channel-v1'
 $marker=Join-Path $channel 'current.txt'
-$program=Join-Path $root 'RustypeSettings.exe'
 $shortcut=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Rustype Settings.lnk'
 $removeKey='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Rustype'
 $installedScript=Join-Path $root 'Setup.ps1'
@@ -94,11 +119,6 @@ function Get-RustypeDll([string]$arch) {
     }
     $reg.Dispose()
 }
-function Test-RustypePath([string]$path) {
-    if((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-        throw "Unexpected reparse point at $path"
-    }
-}
 function Copy-RustypeRelease([string]$destination,[string[]]$names) {
     Test-RustypePath $destination
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
@@ -156,7 +176,7 @@ function Install-RustypeDesktop {
     $link.Description='Adjust Rustype appearance, typing and updates'
     $link.Save()
     $version=[Reflection.AssemblyName]::GetAssemblyName($program).Version.ToString(3)
-    $uninstall='"'+$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$installedScript+'" -Uninstall -ConfirmRemove'
+    $uninstall='"'+$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$installedScript+'" -Uninstall -ConfirmRemove'
     New-Item -Path $removeKey -Force | Out-Null
     $props=@{ DisplayName='Rustype'; DisplayVersion=$version; Publisher='Rustype'; DisplayIcon=$program; InstallLocation=$root; UninstallString=$uninstall }
     foreach($p in $props.GetEnumerator()){New-ItemProperty -LiteralPath $removeKey -Name $p.Key -PropertyType String -Value $p.Value -Force | Out-Null}
@@ -254,10 +274,6 @@ Test-RustypePath $marker
 $previous=@{}
 foreach($arch in 'x86','x64') {$previous[$arch]=Get-RustypeDll $arch}
 if($Uninstall) {
-    if($ConfirmRemove){
-        Add-Type -AssemblyName System.Windows.Forms
-        if([Windows.Forms.MessageBox]::Show('Remove Rustype from Windows? Learned words and preferences will be kept.','Uninstall Rustype','YesNo','Question') -ne 'Yes'){return}
-    }
     try {if([Rustype.Installer]::Detach() -lt 0){Write-Warning 'Windows could not release all Rustype input sessions.'}}
     catch {Write-Warning "Windows could not release Rustype. $($_.Exception.Message)"}
     if($previous.x86 -or $previous.x64) {
@@ -290,6 +306,7 @@ if($Uninstall) {
         if(!(Get-ChildItem -LiteralPath $root -Force)){Remove-Item -LiteralPath $root}
     }
     Write-Output 'Rustype removed. Learned choices were kept.'
+    if($removal){$removal::Complete()}
     return
 }
 $hostBuild='h'+(Get-FileHash "$PSScriptRoot\Rustype-x64.dll").Hash.Substring(0,8)+(Get-FileHash "$PSScriptRoot\Rustype-x86.dll").Hash.Substring(0,8)

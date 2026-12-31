@@ -295,6 +295,12 @@ If Rustype is selected, setup tries to return to Microsoft Pinyin when
 it is already enabled. Windows removes any cached copies it is still using
 on its next restart.
 
+After removal, **Finish** is selected by default. Press Enter, press Esc
+or close the window to leave Explorer running. If Microsoft Pinyin or
+another keyboard stops showing suggestions, you can choose **Restart Explorer**.
+Let file transfers finish first. The taskbar briefly disappears and folder
+windows may close. This does not restart the PC.
+
 ## 简体中文
 
 我在杭州生活，学中文已经十年了。Windows 自带的拼音输入法我用过，其他输入法也试了不少，总有些地方不合我的打字习惯。于是我自己做了 Rustype。
@@ -436,6 +442,8 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 可在「Rustype 设置 → 更新」中关闭自动更新或点击「检查更新」。Mac 更改自动更新设置需要管理员授权。Windows 的「手动更新来源」只用于手动检查。兼容的引擎会在当前词输入完毕后切换。若 Windows 加载器或 Mac 输入法主程序发生变化，可能需要重新打开相关应用或重新加载输入法。
 
 可以在 Windows 的「设置 → 应用」中卸载 Rustype。卸载时会通知已打开的应用停用 Rustype，并保留偏好设置和选词记录。如果当前选中 Rustype 且已启用微软拼音，卸载程序会尝试切回微软拼音。Windows 仍在使用的缓存文件会在下次重启时清理。
+
+卸载后默认选中**「完成」**。按回车、按 Esc 或关闭窗口，资源管理器都会继续运行。如果微软拼音或其他输入法的候选框消失，可以选择**「重启资源管理器」**。请先等待文件传输完成。任务栏会短暂消失，文件夹窗口可能会关闭，电脑不会重启。
 
 ## Build / 构建
 
