@@ -60,8 +60,6 @@ fn mix(a: u32, b: u32, p: u32) -> u32 {
 
 #[derive(Clone, Copy)]
 struct Palette {
-    badge: u32,
-    badge_text: u32,
     bg: u32,
     fg: u32,
     sub: u32,
@@ -106,8 +104,6 @@ impl Palette {
                 sub: fg,
                 line: fg,
                 active: GetSysColor(COLOR_HIGHLIGHT),
-                badge: GetSysColor(COLOR_HIGHLIGHT),
-                badge_text: GetSysColor(COLOR_HIGHLIGHTTEXT),
                 on_active: GetSysColor(COLOR_HIGHLIGHTTEXT),
                 hover: bg,
                 accent: fg,
@@ -120,16 +116,12 @@ impl Palette {
         } else {
             (rgb(0xfafafa), rgb(0x191919))
         };
-        let badge = rgb(custom.unwrap_or(color));
-        let light = (badge & 255) * 299 + ((badge >> 8) & 255) * 587 + (badge >> 16) * 114 > 156000;
         let accent = mix(
-            badge,
+            rgb(custom.unwrap_or(color)),
             if dark { 0xffffff } else { 0 },
             if dark { 48 } else { 23 },
         );
         Self {
-            badge,
-            badge_text: if light { 0x101010 } else { 0xffffff },
             bg,
             fg,
             sub: mix(bg, fg, 69),
@@ -318,14 +310,13 @@ impl Frame {
         let gap = (u + 1) / 2;
         let mid = font.height + 3 * u;
         if view.items.is_empty() {
-            let half = measure(dc, "EN").max(font.hanzi) + 4 * u;
-            let w = (2 * half + 2 * u).min(max_width);
+            let w = (measure(dc, "English").max(2 * font.hanzi) + 4 * u).min(max_width);
             SelectObject(dc, before);
             return Self {
                 view,
                 font,
                 w,
-                h: mid + u,
+                h: mid,
                 unit: u,
                 mid,
                 buttons: Vec::new(),
@@ -413,26 +404,11 @@ impl Frame {
         SetBkMode(dc, TRANSPARENT as i32);
         fill(dc, rect(0, 0, w, h), p.bg, 0);
         if v.items.is_empty() {
-            // A single compact mode indicator, at exactly the pre-edit anchor.
-            // Keep both labels stationary when switching back and forth.
-            let inset = (u * 3 / 4).max(2);
-            fill(dc, rect(0, 0, w, h), p.line, 0);
-            fill(dc, rect(1, 1, w, h), p.bg, 2 * u);
-            for (i, text) in ["中", "EN"].iter().enumerate() {
-                let active = (i == 1) == v.english;
-                let x = if i == 0 { inset } else { w / 2 };
-                let r = rect(x, inset, x + w / 2 - inset, h - inset);
-                if active {
-                    fill(dc, r, p.badge, u + 1);
-                }
-                label(
-                    dc,
-                    text,
-                    r,
-                    DT_CENTER,
-                    if active { p.badge_text } else { p.sub },
-                );
-            }
+            // Only the active language, at the composition anchor.
+            fill(dc, rect(0, 0, w, h), mix(p.active, p.on_active, 22), 0);
+            fill(dc, rect(1, 1, w, h), p.active, 2 * u);
+            let text = if v.english { "English" } else { "中文" };
+            label(dc, text, rect(0, 0, w, h), DT_CENTER, p.on_active);
             SelectObject(dc, oldpen);
             SelectObject(dc, prev);
             return;
