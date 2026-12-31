@@ -26,7 +26,9 @@ On Windows the system keyboard picker is the only icon by default. For
 mouse controls, open **Rustype Settings → Typing → Extra 中 / EN button**.
 Left-click this accent-colored button to switch languages. Right-click it
 to open Settings or bring the existing window forward. Windows controls
-the separate keyboard picker and its clicks.
+the separate keyboard picker and its clicks. If Windows keeps the old icon
+after an update, use **Win + Space** to select another keyboard and then
+select Rustype again.
 On both platforms, a brief **中文** or **English** notice appears by the cursor.
 Start typing to dismiss it immediately. You can also turn it off under
 **Typing → Show language on switch**.
@@ -169,7 +171,7 @@ and learned words are kept.
 
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。自动英文只持续一个单词，按空格、输入标点、接受建议或停顿三秒后就会回到拼音。
 
-自动识别为英文后，轻按一次切换键即可回到中文。Windows 默认只保留系统键盘切换图标。在「Rustype 设置 → 输入 → 额外显示中 / EN 按钮」中可开启第二个按钮。左键切换中英文，右键打开设置或将已打开的设置窗口移到前台。系统图标的点击行为由 Windows 控制。切换时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可以在「输入 → 切换时显示输入模式」中关闭提示。
+自动识别为英文后，轻按一次切换键即可回到中文。Windows 默认只保留系统键盘切换图标。在「Rustype 设置 → 输入 → 额外显示中 / EN 按钮」中可开启第二个按钮。左键切换中英文，右键打开设置或将已打开的设置窗口移到前台。系统图标的点击行为由 Windows 控制。如果更新后仍显示旧图标，请按 **Win + Space** 切换到其他键盘，再切回 Rustype。切换时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可以在「输入 → 切换时显示输入模式」中关闭提示。
 
 如果连按五次 Shift 弹出粘滞键提示，可以开启「输入 → 禁用连按五次 Shift 快捷键」。此选项对当前 Windows 账户下的所有应用生效，粘滞键本身的开关状态保持不变。关闭此选项即可恢复快捷键。安装 Rustype 或恢复默认设置都不会改动这个 Windows 选项。
 
