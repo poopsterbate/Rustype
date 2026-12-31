@@ -4,6 +4,8 @@ pub(super) struct Canvas<'a> {
     pub app: &'a mut App,
     pub dc: HDC,
 }
+// Drawing primitives take logical bounds and explicit typography or paint.
+#[allow(clippy::too_many_arguments)]
 impl Canvas<'_> {
     fn panel(&self, x: i32, y: i32, w: i32, h: i32, r: i32, color: u32, line: u32) {
         let b = self.app.rect(x, y, w, h);

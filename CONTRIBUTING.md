@@ -1,40 +1,41 @@
 # Help improve Rustype / 参与 Rustype
 
-[Report a bug or suggest a word / 反馈问题或建议词条](https://github.com/poopsterbate/Rustype/issues/new/choose) · [Build instructions / 构建说明](README.md#build--构建) · [Privacy / 隐私](PRIVACY.md)
+[Report an issue / 反馈问题](https://github.com/poopsterbate/Rustype/issues/new/choose) · [Build / 构建](README.md#build--构建) · [Privacy / 隐私](PRIVACY.md)
 
-Try a short example in a blank editor. Tell us the OS, Rustype version, active packs, keys pressed, expected suggestion and actual result. Invent examples. Never upload an actual personal dictionary, preferences file, private text or an unredacted desktop screenshot.
+Use a short invented example. Include the operating system, Rustype version, language packs, keys, expected suggestion and actual result. Keep personal dictionaries, settings exports and private text out of public reports.
 
 请在空白编辑器里用虚构的例子复现问题，注明系统、Rustype 版本、启用的语言包、按键顺序、期望结果和实际结果。请勿上传个人词库、设置文件、私人文字或未经遮挡的桌面截图。
 
-## Add a language pack / 添加语言包
+## Publish an independent language pack / 发布独立语言包
 
-Packs add word suggestions, spelling help and two-way Chinese glosses to Chinese and English. Each pack can be enabled separately in **Settings → Typing**. Version 1 supports Latin-script words typed with A–Z and letter mappings for accents. Additional scripts, keyboard layouts and sentence translation would need engine work. Packs are reviewed data built into the app. There is no plugin executable, download service or access to private input.
+1. Create a public GitHub repository. Include your source data, build instructions, provenance and licenses. Choose a two-letter lowercase language code other than `en` or `zh`.
+2. Create a UTF-8 file named **Rustype.rtlang** with LF line endings, real tabs, no byte order mark and a maximum size of 2 MiB. Use plain text only. Release the file as an asset of your latest stable GitHub release. Leave the filename unchanged.
+3. In **Settings → Language packs**, add the repository URL and review the confirmation. Test in a blank editor with Chinese and English enabled. Verify accent repair, completions, spelling corrections, completed words, both directions of translation and removal.
+4. Users can enable up to 32 installed packs independently under **Typing**. A pack uses Latin-script input. It cannot add a keyboard layout, run code, change the updater or access a user's history. Pack updates are manual. Only install packs from trusted authors, since they provide user-visible text.
 
-1. Fork the repository. Copy the structure of [Turkish](plugins/tr/), replacing its data with your own. Choose an unused two-letter lowercase code. Register it in [languages.tsv](plugins/languages.tsv) in ascending code order, separated from the native display name by a real tab. English is built in.
-2. Create `plugins/<code>/letters.tsv`. Each line contains a lower/uppercase pair, a tab and one ASCII search letter. For example `çÇ` maps to `c`. Leave the file empty for plain ASCII. Give every letter one mapping. For Turkish, dotted and dotless i have different uppercase partners.
-3. In `words.tsv`, use UTF-8, real tabs, one sense per line. The three columns are the word as displayed, a Simplified Chinese equivalent and tone-marked Pinyin. Put high-priority entries first. The compiler accepts 2–32 letters per word and up to 16 Han characters. Repeated headwords may have distinct senses.
-4. Optionally add `frequency.txt` with one word per line in priority order. Include the source, license, version, edits and a reproducible conversion method. Do not paste content from proprietary dictionaries. Include license notices in the installer when necessary.
-5. Run `cargo test --locked --release -p rustype --lib`. Run the [desktop build](README.md#build--构建) on the OS you use. Verify a completion, a typo, an exact word that should stay quiet, a two-way translation and a Chinese phrase with your pack on and off. Include the examples and any limitations in your pull request.
+创建独立的公开 GitHub 仓库，注明来源、处理方法与授权。使用两个小写字母的语言代码，避开 `en` 和 `zh`。把 **Rustype.rtlang** 作为附件上传至最新的正式发布版本。文件须为 UTF-8 纯文本，使用 LF 换行和制表符，不带 BOM，最大 2 MiB。在「设置 → 语言包」粘贴仓库地址并确认，测试补全、纠错、双向释义、界面和移除功能。最多可安装 32 个语言包，在「输入」单独开关。仅支持拉丁字母输入。语言包可提供界面文字，请仅使用可信来源。更新需手动进行。
 
-Example from the Turkish pack
+### Minimal example / 最小示例
 
-```tsv
-merhaba	你好	nǐ hǎo
-dünya	世界	shì jiè
+```text
+Rustype language 1	xx	Sample
+L	éÉ	e
+U	Appearance	Apparence
+G	cafe	café	咖啡	kā fēi
+W	cafe	café
+W	salut	salut
 ```
 
-语言包会在保留中英文输入的同时增加补全、拼写建议和双向中文释义。各语言包在「设置 → 输入」中独立开关。第一版支持用 A–Z 输入的拉丁字母语言，可映射带附加符号的字母。语言包经审核后随应用编译发布，不会在输入时运行第三方代码。
+| Row / 行 | Fields after the tag, separated by tabs / 制表符分隔 |
+| --- | --- |
+| Rustype language 1 | Code and display name, up to 20 characters / 代码和名称，最多 20 字符 |
+| L | Lowercase and uppercase pair, then one ASCII fold letter / 小写与大写字母对、对应的 ASCII 小写字母 |
+| U | Exact English key from [ui.tsv](locales/ui.tsv) and translated Settings label. Preserve placeholders. / 英文原文及设置界面译文，保留占位符 |
+| G | Folded spelling, suggested word, Simplified Chinese and Pinyin with tones / 归一化拼写、词语、简体中文和带声调拼音 |
+| W | Folded spelling and word, 2–32 letters. Sort by the first two folded letters, then order by frequency within each group. / 归一化拼写和单词，2–32 个字母。按归一化拼写的前两个字母排序，组内按词频排列 |
 
-1. 派生仓库，参考 [土耳其语示例](plugins/tr/)。按代码升序在 [languages.tsv](plugins/languages.tsv) 中登记两位小写语言代码和本地名称，使用制表符分隔。
-2. 在 `plugins/<代码>/letters.tsv` 中填写大小写字母对、制表符和对应的单个小写英文字母。纯 ASCII 语言可留空。
-3. 在 `words.tsv` 中用制表符分隔单词、简体中文释义和带声调的拼音。每行一个义项，常用词优先。每个单词 2–32 个字母，中文最多 16 字。
-4. 可选的 `frequency.txt` 按常用程度排序，每行一个单词。注明数据来源、许可证、版本和处理方法。请勿复制未经授权的词典。
-5. 运行上面的测试并构建应用，测试补全、错拼、完整单词、双向释义，以及打开和关闭语言包后的中文输入。提交合并请求时请附上例子和已知限制。
+Include at least one W row. Optional limits are 96 mappings, 1,500 interface labels and 5,000 glossary rows. See [the format reader](native/languages.rs) and [the lookup engine](src/packs.rs). Use `RUSTYPE_TEST_PACK` with the path to your file and run `cargo test --locked --release -p rustype --lib external_pack_smoke` to check every spelling and lookup.
 
-## Interface translations / 界面翻译
+至少包含一条 W 记录。最多 96 条映射、1,500 条界面翻译和 5,000 条词义。可把环境变量 `RUSTYPE_TEST_PACK` 设为文件路径后运行上面的测试命令。
 
-The interface is independent of word packs. [ui.tsv](locales/ui.tsv) contains English, Simplified Chinese, Traditional Chinese and Turkish in that order. Keep placeholders such as `{0}` and use real tabs. A new interface language also needs native language selection, installer resources and layout tests.
-
-界面语言和词库相互独立。界面翻译表依次为英文、简体中文、繁体中文和土耳其语。保留 `{0}` 等占位符。增加界面语言还需要更新系统语言选择、安装资源和布局测试。
-
-Submit only work you have the right to share. Original contributions use [GPL-3.0-only](LICENSE). Third-party data retains its documented terms. / 请仅提交有权分享的内容。原创贡献采用 GPL-3.0-only，第三方数据保留各自的许可。
+Original contributions to Rustype use [GPL-3.0-only](LICENSE). Third-party data retains its documented terms. / 请仅提交有权分享的内容。原创贡献采用 GPL-3.0-only，第三方数据保留各自的许可。

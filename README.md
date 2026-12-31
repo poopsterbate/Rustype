@@ -2,7 +2,7 @@
 
 [![Stable version](https://img.shields.io/github/v/release/poopsterbate/Rustype?label=Download)](https://github.com/poopsterbate/Rustype/releases/latest) [![Shared engine](https://github.com/poopsterbate/Rustype/actions/workflows/engine.yml/badge.svg)](https://github.com/poopsterbate/Rustype/actions/workflows/engine.yml) [![macOS](https://github.com/poopsterbate/Rustype/actions/workflows/macos.yml/badge.svg)](https://github.com/poopsterbate/Rustype/actions/workflows/macos.yml) [![License GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](LICENSE)
 
-[English](#english) · [简体中文](#简体中文) · [Türkçe](#türkçe) · [Privacy / 隐私](PRIVACY.md) · [Contribute / 参与](CONTRIBUTING.md) · [Feedback / 反馈](https://github.com/poopsterbate/Rustype/issues/new/choose)
+[English](#english) · [简体中文](#简体中文) · [Privacy / 隐私](PRIVACY.md) · [Contribute / 参与](CONTRIBUTING.md) · [Feedback / 反馈](https://github.com/poopsterbate/Rustype/issues/new/choose)
 
 Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings without leaving your editor. Full Pinyin for Windows and macOS with Simplified and Traditional Chinese output.
 
@@ -21,6 +21,12 @@ Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings with
 
 **Mac 提示「未打开」？** 点 **完成** 保留安装包，按 [Mac 安装说明](#macos-安装) 操作。
 
+### 0.066 ms per key · 3.7 MiB private memory · 23 MB Windows installer
+
+**Fastest median response and lowest private memory of four offline Pinyin engines** on our 735-passage Windows test. The next fastest took **8.8× as long** to return candidates. Rustype used **65% less private memory** than the next lightest. [Results, repeat typing and test code](#benchmarks--性能实测)
+
+在 Windows 的 735 段全拼测试中，Rustype 在四款离线引擎里**响应中位耗时最短，私有内存占用最低**。第二快的引擎耗时是它的 **8.8 倍**。与私有内存占用第二低的引擎相比，Rustype 少用 **65%**。[查看数据与复测方法](#benchmarks--性能实测)
+
 ![Rustype suggesting 你好 for nihao](docs/nihao.png)
 
 ### Try it in a blank document / 打开空白文档试一试
@@ -31,7 +37,7 @@ Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings with
 | `sjb` or `shenjinbing` → 神经病 | Initials or a missed final g / 首字母简拼或漏打 g |
 | `moyu` → 摸鱼 | Use the arrows to compare senses / 点击箭头切换词义 |
 | `numbar` → number | In English, press Tab to accept a correction / 英文模式下按 Tab 接受纠错 |
-| `tesekkurler` → teşekkürler | Enable Türkçe under Typing, use Latin mode and press Tab / 开启土耳其语后切到西文模式，按 Tab 补上附加符号 |
+| Ctrl + Shift + P / D / F | Pin, lower or forget the highlighted Chinese choice / 置顶、降权或忘记当前中文候选词 |
 
 **Privacy / 隐私** · No account. Keystrokes, learned words and translations stay local. The updater contacts GitHub by default. [What is stored and how to disable checks](PRIVACY.md). 无需账号。按键、个人词库和翻译留在本机。自动更新默认会连接 GitHub，[查看存储位置和关闭方式](PRIVACY.md)。
 
@@ -42,14 +48,24 @@ Pinyin keyboard built into Windows and plenty of other input methods. None of
 them quite worked the way I wanted, so I made Rustype.
 
 The installer and Settings follow the system language. You can choose **English**,
-**简体中文**, **繁體中文** or **Türkçe** in **Appearance → Language**. This is independent of
+**简体中文** or **繁體中文** in **Appearance → Language**. This is independent of
 the characters you type. Simplified Chinese is the default output.
+
+### Sentence suggestions and personal ranking
+
+Type a whole phrase in Pinyin. The shared Rust engine scores adjacent words locally and keeps several plausible readings. The first page still offers shorter words so you can build your own phrase. Rustype remembers your selections on this device.
+
+While a Chinese candidate is highlighted, hold **Ctrl + Shift** (Control + Shift on Mac) and press **P** to pin it, **D** to move it down or **F** to forget its learned ranking. The command applies to the current spelling. Built-in entries can appear again after forgetting. Complete a prediction's spelling first. Personal dictionary backups include manual rankings.
 
 ### Languages and backups
 
-**Settings → Typing → Türkçe** adds Turkish alongside Chinese and English. Toggle each installed pack separately. Shift on Windows or Caps Lock on Mac switches between Pinyin and the combined Latin suggestions. Valid Pinyin gets priority. Use Latin mode for ambiguous spellings. Turkish includes accent repair, completions from a 15,000-word list and a starter dictionary with 275 entries. Try `merhaba` ↔ 你好. English definitions remain available. These are word lookups, not full-sentence translation.
+Chinese and English are built in. To add a language, open **Settings → Language packs**, paste a public GitHub repository link, choose **Add from GitHub**, verify the source and confirm. Only install packs from authors you trust. A pack may translate Settings as well as suggest words.
 
-**Settings → Backup** lets you transfer files between Windows and Mac.
+Use **Typing** to enable packs together or separately. Use **Appearance → Language** to choose an interface. Shift on Windows or Caps Lock on Mac switches between Pinyin and combined Latin suggestions. Valid Pinyin takes priority. Use Latin mode for ambiguous spellings.
+
+Remove packs in **Language packs**. To replace an existing pack, remove it and add the new release. Reopen an editor if it still uses an earlier copy. App updates and personal backups do not download pack files. [Publish your own pack](CONTRIBUTING.md).
+
+**Settings → Backup** lets you transfer files between Windows and Mac. Use version 1.4 or newer on both devices to transfer manual rankings.
 
 | File | What import does |
 | --- | --- |
@@ -59,11 +75,11 @@ the characters you type. Simplified Chinese is the default output.
 These files are plain text. Store them privately. Keep your own copy before importing someone else's settings.
 
 <details>
-<summary>See Backup and the Turkish interface / 备份和土耳其语界面</summary>
+<summary>Backup and language packs / 备份与语言包</summary>
 
-| Backup | Türkçe |
+| Backup | Language packs |
 | --- | --- |
-| ![Separate import and export for words and preferences](docs/backup.png) | ![Turkish navigation and typing controls](docs/turkish.png) |
+| ![Import or export words and settings](docs/backup.png) | ![Install a pack from a GitHub repository](docs/packs.png) |
 
 </details>
 
@@ -116,7 +132,7 @@ system. If macOS uses Caps Lock to change input sources, choose a different
 key in Rustype or change that option in Keyboard settings.
 
 The Windows scrollbar follows your theme and accent. Move the pointer over
-the narrow thumb to widen it. High contrast uses the Windows system scrollbar.
+the page and scroll, or drag along the right edge.
 
 <details>
 <summary>See the Windows typing settings</summary>
@@ -131,7 +147,7 @@ Rustype supports **x64 Windows 10 (version 1607 or newer) and Windows 11**.
 [Earlier Windows versions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi) lack APIs that the input method requires.
 Setup and Settings need [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/versions-and-dependencies).
 Windows 10 version 1903 and later and Windows 11 include it. If needed,
-setup offers to open Microsoft's download page. No separate DirectX,
+install the framework first. Optional GitHub pack downloads use the system copy of curl. No separate DirectX,
 Visual C++, Rust or SQLite installation is necessary.
 
 1. [Download Rustype for Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe).
@@ -145,12 +161,7 @@ Visual C++, Rust or SQLite installation is necessary.
    one-word automatic English, immediate suggestions and emoji.
    Choose **Traditional** to use the same Pinyin for traditional characters.
 
-On Windows and Mac, **Other Pinyin keyboards** appears when Rustype recognizes
-another enabled Simplified Chinese Pinyin keyboard. Click **Done** to keep all.
-To keep only Rustype for Pinyin, first check that it works, then click **Remove**
-and confirm each keyboard. This changes your input menu and leaves the language
-and apps installed. Use **Add back** before leaving the page, or your system's
-keyboard settings later. Reopen **Rustype Settings → About → Quick setup** at any time.
+Removing another keyboard is optional. Choose **Done** to keep all keyboards. To manage other Pinyin keyboards, open **Keyboard Settings** on the translation step on Windows or use the extra step on Mac when other Pinyin keyboards are present. Confirm each change individually. You can add a keyboard back in system settings. Reopen **Rustype Settings → About → Quick setup** at any time.
 
 Windows may show **Unknown publisher** because the installer has no Authenticode
 certificate. Updates have a separate signature checked by Rustype Settings.
@@ -343,13 +354,23 @@ windows may close. This does not restart the PC.
 
 我在杭州生活，学中文已经十年了。Windows 自带的拼音输入法我用过，其他输入法也试了不少，总有些地方不合我的打字习惯。于是我自己做了 Rustype。
 
-安装程序和设置界面默认跟随系统语言。可以在「外观 → 界面语言」中选择 **English、简体中文、繁體中文或 Türkçe**。界面语言和输入的简繁体可以分别设置，默认输出简体中文。
+安装程序和设置界面默认跟随系统语言。可以在「外观 → 界面语言」中选择 **English、简体中文、繁體中文**。界面语言和输入的简繁体可以分别设置，默认输出简体中文。
+
+### 整句候选与个人排序
+
+直接输入完整拼音。两端共用 Rust 引擎，根据相邻词语在本机计算多种可能的组合。也可以选择较短的词，逐步组成新词。输入法会在本机记住你的选择。
+
+选中中文候选词时，按住 **Ctrl + Shift**（Mac 用 Control + Shift），按 **P** 置顶、**D** 降权或 **F** 忘记当前拼音下的学习记录。忘记后内置词条仍可能出现。请先补全预测词的拼音。个人词库备份包含手动排序。
 
 ### 多语言输入与备份
 
-在「设置 → 输入」开启 **Türkçe**，即可同时使用中文、英文和土耳其语。已内置的语言包可以分别开关。Windows 按 Shift、Mac 按 Caps Lock，在拼音和多语言西文输入之间切换。遇到拼写重合时优先拼音，可手动切换。土耳其语包含 15,000 个补全词、附加符号纠正和 275 条中土双向释义。试试 `merhaba` 和「你好」。英文释义仍可查看。目前支持词语查找，不支持整句翻译。
+内置中文和英文。打开「设置 → 语言包」，粘贴公开的 GitHub 仓库链接，选择「从 GitHub 添加」，核对来源后确认。语言包还可以提供设置界面翻译，请只安装可信作者发布的语言包。
 
-在「设置 → 备份」中分别导入、导出个人词库和偏好设置，Windows 和 Mac 通用。
+在「输入」中分别开关各语言包，在「外观 → 界面语言」选择界面。Windows 按 Shift、Mac 按 Caps Lock 切换拼音和多语言西文输入。拼写重合时优先拼音，可以手动切换。
+
+可在「语言包」中移除。更新词库时，移除后重新添加。若编辑器仍用旧版本，请重新打开编辑器。应用更新和备份不会自动下载语言包。[发布自己的语言包](CONTRIBUTING.md)。
+
+在「设置 → 备份」中分别导入、导出个人词库和偏好设置，Windows 和 Mac 通用。迁移手动排序时，请确保两端均为 1.4 或更高版本。
 
 - **个人词库**（`.rtwords`）合并词语、拼音和排序信息。相同词条取较高的使用次数，重复导入不会叠加。
 - **偏好设置**（`.rtprefs`）确认后替换外观、界面语言、语言包开关和通用输入选项。切换键、系统键盘和更新设置保持不变。
@@ -384,7 +405,7 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 
 在「Rustype 设置 → 输入 → 中英文切换」中，点击当前按键，再按一下想用的键即可。点击「重置」可恢复默认按键。单独按下这个键会切换语言，建议选择平时不常用的键。部分按键可能被系统占用。如果 macOS 已经用 Caps Lock 切换输入法，可以在 Rustype 里另选按键，也可以在系统的键盘设置中更改该选项。
 
-Windows 设置中的滚动条跟随当前主题和强调色。鼠标移到滑块上时会自动加宽。开启高对比度模式时，保留 Windows 系统滚动条。
+Windows 设置中的滚动条跟随当前主题和强调色。可以用滚轮或拖动右侧滑块。
 
 <details>
 <summary>查看 Windows 版的按键设置界面</summary>
@@ -395,13 +416,13 @@ Windows 设置中的滚动条跟随当前主题和强调色。鼠标移到滑块
 
 ### Windows 安装
 
-支持 **x64 版 Windows 10（1607 或更高版本）和 Windows 11**。[旧版 Windows 缺少必要的系统接口](https://learn.microsoft.com/zh-cn/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi)，安装运行库也无法兼容。安装程序和设置需要 [.NET Framework 4.8 或更高版本](https://learn.microsoft.com/zh-cn/dotnet/framework/install/versions-and-dependencies)。Windows 10 1903 及以后的版本和 Windows 11 已自带。缺少该组件时，安装程序会提示打开微软官方下载页。无需另装 DirectX、Visual C++ 运行库、Rust 或 SQLite。
+支持 **x64 版 Windows 10（1607 或更高版本）和 Windows 11**。[旧版 Windows 缺少必要的系统接口](https://learn.microsoft.com/zh-cn/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi)，安装运行库也无法兼容。安装程序和设置需要 [.NET Framework 4.8 或更高版本](https://learn.microsoft.com/zh-cn/dotnet/framework/install/versions-and-dependencies)。Windows 10 1903 及以后的版本和 Windows 11 已自带。如缺少该组件，请先安装。可选的 GitHub 语言包下载使用系统自带的 curl。无需另装 DirectX、Visual C++ 运行库、Rust 或 SQLite。
 
 1. [下载 Rustype Windows 版](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)，运行 `RustypeSetup.exe`，点击「安装」，按提示授予管理员权限。
 2. 安装完成后，同一窗口会进入快速设置。首次安装会尝试切换到 Rustype。在试打框输入 `nihao`，按空格即可打出「你好」。如果没有切换，请按 **Win + 空格** 选择 **Rustype 全拼**。安装不会更改 Windows 默认输入法，后台更新也不会切换键盘。
 3. 设置外观、输入和翻译。默认跟随系统语言、主题和强调色，使用简体中文，开启单词级自动英文、即时英文建议和表情推荐。繁体也可以用全拼输入。
 
-Windows 和 Mac 上，如果检测到其他已启用的简体中文拼音输入法，快速设置会显示「其他拼音输入法」。点击「完成」即可全部保留。若只想用 Rustype 输入拼音，请先试打确认可用，再逐个点击「移除」并确认。此操作只调整输入法列表，会保留语言和应用。离开页面前可点击「重新添加」，以后也可在系统键盘设置中恢复。可从「Rustype 设置 → 关于 → 快速设置」重新打开向导。
+可以选择保留或移除其他拼音输入法。点击「完成」即可全部保留。Windows 可在翻译步骤打开「键盘设置」，Mac 检测到其他拼音输入法时会显示额外步骤。逐个确认后才会移除，以后可以在系统键盘设置中重新添加。可从「Rustype 设置 → 关于 → 快速设置」重新打开向导。
 
 安装包没有 Windows Authenticode 证书，系统可能显示「未知发布者」。Rustype 设置程序会单独验证更新签名。
 
@@ -496,30 +517,42 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 卸载后默认选中**「完成」**。按回车、按 Esc 或关闭窗口，资源管理器都会继续运行。如果微软拼音或其他输入法的候选框消失，可以选择**「重启资源管理器」**。请先等待文件传输完成。任务栏会短暂消失，文件夹窗口可能会关闭，电脑不会重启。
 
-## Türkçe
+## Benchmarks / 性能实测
 
-[Güncel sürüm](https://github.com/poopsterbate/Rustype/releases/latest) · [Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe) · [macOS](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)
+We typed 735 public Chinese passages, one letter at a time, on the same Windows PC. Each engine processed 16,717 keystrokes per run. These are medians of three runs. A match requires the entire passage, character for character.
 
-**Görünüm → Dil → Türkçe** arayüzü değiştirir. **Yazma → Türkçe** ise Çince ve İngilizceye Türkçe öneriler ekler. Windows’ta Shift, Mac’te Caps Lock ile Pinyin ve Latin harfleri arasında geçiş yapın. `tesekkurler` yazıp Tab’a basarak **teşekkürler** yazabilirsiniz. **你好** üzerinde bekleyerek **nǐ hǎo · merhaba** karşılığını görün.
+在同一台 Windows 电脑上逐字母输入 735 段公开中文文本。每轮每款引擎处理 16,717 次按键，下表取三轮的中位数。候选必须与原文整段完全一致才算命中。
 
-**Yedekleme** bölümünden kişisel sözlüğünüzü ve tercihlerinizi ayrı ayrı aktarabilirsiniz. Dosyalar düz metindir. Özel bir klasörde saklayın. Rustype yazdıklarınızı göndermez. Otomatik güncelleme denetimleri GitHub’a bağlanır ve **Güncellemeler** bölümünden kapatılabilir.
+| Engine / 引擎 | Median / 中位耗时 | P95 | First / 首选 | Top 5 / 前五 | Private / 私有内存 | Resident / 驻留内存 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Rustype 1.4** | 66.0 µs | 136.0 µs | 57.3% | 71.3% | 3.7 MiB | 38.0 MiB |
+| A | 982.9 µs | 2637.7 µs | 56.9% | 66.7% | 27.0 MiB | 179.9 MiB |
+| B | 594.9 µs | 1892.9 µs | 66.3% | 66.7% | 36.5 MiB | 195.6 MiB |
+| C | 580.5 µs | 3556.0 µs | 41.8% | 51.7% | 10.6 MiB | 26.8 MiB |
+
+Rustype put the exact passage in the first five **524 times**, up from 245 in 1.3. Engine B led on first choice. On a separate test of 40 frequently repeated inputs, C led on speed (1.0 µs vs Rustype’s 44.15 µs) and used the least resident memory in the passage test. Rustype got **39 of 40** repeated examples right on the first choice.
+
+Rustype 前五候选整段命中 **524 次**，1.3 版为 245 次。B 的首选命中率最高。另测 40 个反复输入的日常例子时，C 最快（1.0 µs，Rustype 为 44.15 µs），也是上表中驻留内存最低的引擎。Rustype 在 40 个例子中首选命中 **39 个**。
+
+These figures measure the first offline candidate list. They exclude drawing, background reranking and Mac performance. Private and resident memory overlap. Only the engines tested are included. / 测量范围为离线引擎首次返回的候选列表，不含界面绘制、后台重排及 Mac 性能。私有内存和驻留内存有重叠，不可相加。结果仅适用于参测引擎。
+
+[Method, setup and repeat test / 测试条件与重复输入](docs/benchmark.md) · [All 24 trials / 全部 24 轮数据](docs/benchmark-runs.csv)
 
 ## Contribute / 参与
 
-[Report a bug or suggest a word](https://github.com/poopsterbate/Rustype/issues/new/choose) with a short, invented example and your OS version. [Add another language](CONTRIBUTING.md) by submitting a data pack. The shared Rust engine compiles reviewed packs into releases. You can test one in your own fork. Please do not upload real dictionary backups.
+[Report a bug or suggest a word](https://github.com/poopsterbate/Rustype/issues/new/choose) with a short, invented example and your OS version. [Add another language](CONTRIBUTING.md) by publishing a data-only pack from your own GitHub repository. Please do not upload real dictionary backups.
 
-欢迎用虚构的例子[反馈问题或建议词条](https://github.com/poopsterbate/Rustype/issues/new/choose)。也可以参考[贡献指南](CONTRIBUTING.md)在自己的分支中测试新语言包，审核后随正式版本发布。请勿上传真实个人词库。
+欢迎用虚构的例子[反馈问题或建议词条](https://github.com/poopsterbate/Rustype/issues/new/choose)。也可以参考[贡献指南](CONTRIBUTING.md)在自己的公开仓库中发布独立语言包。请勿上传真实个人词库。
 
 ## Build / 构建
 
-The input engine and Windows TSF loader use Rust. The standalone setup and
-settings windows use WPF. Build on x64 Windows with Rust MSVC (x64 and x86),
+Rust runs the input engine, TSF loader, Windows setup and Settings windows, Mac app entry points and shared settings controls. Windows still uses .NET for maintenance, system dialogs and signed updates. macOS uses AppKit and InputMethodKit through native adapters. Build on x64 Windows with Rust MSVC (x64 and x86),
 Visual Studio 2022 C++ Build Tools, Windows SDK and .NET Framework 4.8.
 The small native setup launcher checks Windows and .NET before loading
 the embedded Windows interface. Use `tests/WindowsPackage.ps1` to verify it
 without installing or changing keyboards.
 
-输入引擎和 Windows TSF 加载器用 Rust 编写，安装和设置界面使用 WPF。原生启动程序在加载界面前检查系统版本和 .NET 环境。请在 x64 Windows 上安装 Rust MSVC 的 x64 和 x86 目标、Visual Studio 2022 C++ 生成工具、Windows SDK 和 .NET Framework 4.8，在项目根目录执行以下命令。
+输入引擎、Windows 加载器、安装与设置窗口、Mac 应用入口及共用控件逻辑用 Rust 编写。Windows 维护程序仍使用 .NET，Mac 通过原生适配层调用 AppKit 和 InputMethodKit。原生启动程序在加载界面前检查系统版本和 .NET 环境。请在 x64 Windows 上安装 Rust MSVC 的 x64 和 x86 目标、Visual Studio 2022 C++ 生成工具、Windows SDK 和 .NET Framework 4.8，在项目根目录执行以下命令。
 
 ```powershell
 cargo test --workspace --locked --release --lib -- --include-ignored
@@ -545,7 +578,8 @@ Original code and original language pack entries are licensed under [GNU GPL ver
 
 Rustype 原创代码和原创语言包词条采用 [GPLv3](LICENSE)。分发修改版时请遵守该许可证，包括提供相应源代码的要求。第三方数据及图标保留各自的许可。
 
+- Sentence ranking / 整句排序 — [Model attribution, sources and reproduction](data/CONTEXT.md)
 - Chinese dictionary / 中文词库 — [Rime Ice](https://github.com/iDvel/rime-ice), [GPL-3.0](data/LICENSE)
 - Tone marks and offline meanings / 声调与离线释义 — [CC-CEDICT via MDBG](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), [CC BY-SA 4.0 and adaptation notes](data/ENGLISH.md)
-- English and Turkish completions / 英文和土耳其语补全 — [FrequencyWords](https://github.com/hermitdave/FrequencyWords), [CC BY-SA 4.0](data/ENGLISH.md)
+- English completions / 英文补全 — [FrequencyWords](https://github.com/hermitdave/FrequencyWords), [CC BY-SA 4.0](data/ENGLISH.md)
 - Emoji / 表情 — [Rime Ice, Unicode CLDR, Twemoji](data/EMOJI.md)

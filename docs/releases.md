@@ -71,15 +71,7 @@ gh release create "v$version" @assets --draft --target (git rev-parse HEAD) --ti
 
 ## Desktop checks
 
-The desktop checks render the installer and update states under
-`artifacts` in English, Simplified Chinese, Traditional Chinese and Turkish. The navigation test measures 40 page
-changes offscreen and checks rapid transitions using the Windows motion
-preference. Forced garbage collection is confined to the measurement tool.
-The shortcut tests use isolated Rustype preferences and only read the
-Windows five-Shift setting. The Windows checks also round-trip a sample
-dictionary and preferences through the packaged x64 engine. On the
-disposable Mac runner, look for the installed-engine check covering
-Chinese, English and Turkish and the native backup round trip.
+The native Windows checks render setup and Settings under `artifacts/native-previews` in both themes and the three built-in languages. A hidden probe draws 42 pages and verifies that subsequent processes reuse the initial window. The removal tests simulate an Explorer restart. The disposable macOS runner exercises the installed engine, a sample external language pack, the backup round trip and a live update.
 
 When updating locked dependencies, refresh the dependency notices with
 `python scripts/notices.py` after `cargo fetch --locked`. Review the notices

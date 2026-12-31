@@ -426,6 +426,46 @@ impl App {
         DeleteObject(bitmap);
         DeleteDC(buffer);
     }
+    unsafe fn tab(&mut self, from_edit: bool) {
+        if self.buttons.is_empty() {
+            return;
+        }
+        let count = self.buttons.len();
+        let backwards = GetKeyState(VK_SHIFT.into()) < 0;
+        if !from_edit
+            && !self.edit.is_null()
+            && (self.focus.is_none()
+                || (!backwards && self.focus == Some(count - 1))
+                || (backwards && self.focus == Some(0)))
+        {
+            self.focus = None;
+            if self.edit_kind == 3 {
+                self.scroll_by(-self.scroll)
+            }
+            SetFocus(self.edit);
+            self.invalidate();
+            return;
+        }
+        let next = if from_edit {
+            if backwards { count - 1 } else { 0 }
+        } else if backwards {
+            (self.focus.unwrap_or(0) + count - 1) % count
+        } else {
+            (self.focus.unwrap_or(count - 1) + 1) % count
+        };
+        self.focus = Some(next);
+        let rect = self.buttons[next].rect;
+        if self.end > 0 && rect.left > self.scaled(176) {
+            if rect.top < 0 {
+                self.scroll = (self.scroll + rect.top * 96 / self.dpi - 10).max(0);
+            }
+            if rect.bottom > self.scaled(self.height) {
+                self.scroll =
+                    (self.scroll + rect.bottom * 96 / self.dpi - self.height + 10).min(self.end);
+            }
+        }
+        self.invalidate();
+    }
     unsafe fn key(&mut self, v: u16) {
         if self.pick {
             if v != VK_ESCAPE
@@ -442,27 +482,7 @@ impl App {
             VK_ESCAPE => {
                 PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
             }
-            VK_TAB if !self.buttons.is_empty() => {
-                let count = self.buttons.len();
-                let next = if GetKeyState(VK_SHIFT.into()) < 0 {
-                    (self.focus.unwrap_or(0) + count - 1) % count
-                } else {
-                    (self.focus.unwrap_or(count - 1) + 1) % count
-                };
-                self.focus = Some(next);
-                let rect = self.buttons[next].rect;
-                if self.end > 0 && rect.left > self.scaled(176) {
-                    if rect.top < 0 {
-                        self.scroll = (self.scroll + rect.top * 96 / self.dpi - 10).max(0);
-                    }
-                    if rect.bottom > self.scaled(self.height) {
-                        self.scroll = (self.scroll + rect.bottom * 96 / self.dpi - self.height
-                            + 10)
-                            .min(self.end);
-                    }
-                }
-                self.invalidate();
-            }
+            VK_TAB => self.tab(false),
             VK_RETURN | VK_SPACE => {
                 if let Some(b) = self.focus.and_then(|i| self.buttons.get(i)) {
                     self.click(b.event)
@@ -804,7 +824,24 @@ pub fn run() -> i32 {
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
             if m.message == WM_KEYDOWN && m.wParam == VK_TAB as usize && m.hwnd != hwnd {
                 SetFocus(hwnd);
-                PostMessageW(hwnd, WM_KEYDOWN, m.wParam, m.lParam);
+                CURRENT.with(|c| {
+                    if let Some(app) = c.borrow_mut().as_mut() {
+                        app.tab(true);
+                    }
+                });
+                continue;
+            }
+            if m.message == WM_KEYDOWN && m.wParam == VK_RETURN as usize && m.hwnd != hwnd {
+                CURRENT.with(|c| {
+                    if let Some(app) = c.borrow_mut().as_mut() {
+                        match app.edit_kind {
+                            1 => app.click(Next),
+                            2 => app.click(SaveSource),
+                            3 => app.click(AddPack),
+                            _ => {}
+                        }
+                    }
+                });
                 continue;
             }
             TranslateMessage(&m);

@@ -10,7 +10,6 @@ namespace Rustype {
         internal static readonly string[] Names={"System","English","简体中文","繁體中文"};
         static readonly Dictionary<string,string[]> Words=new Dictionary<string,string[]>(StringComparer.Ordinal);
         internal static int Mode;
-        internal static readonly List<string> PackNames=new List<string>();
         internal static readonly List<string> PackKeys=new List<string>();
         static Lang() {
             string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Rustype","Languages");
@@ -31,7 +30,7 @@ namespace Rustype {
                 }
             }
             var stored=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Rustype","Language",0);
-            if(stored is int && (int)stored>0 && (int)stored<4)Mode=(int)stored;
+            if(stored is int && (int)stored>0 && (int)stored<=679)Mode=(int)stored;
         }
         internal static void Choose(int mode) {
             using(var k=Registry.CurrentUser.CreateSubKey(@"Software\Rustype")) k.SetValue("Language", mode);
@@ -47,7 +46,9 @@ namespace Rustype {
         internal static string T(string key) {
             string[] row;
             if(key==null || !Words.TryGetValue(key,out row))return key;
-            return row[(Mode==0?Resolve(CultureInfo.CurrentUICulture.Name):Mode)-1];
+            // Administrative dialogs always use a built-in translation.
+            int id=Mode>=1 && Mode<=3?Mode:Resolve(CultureInfo.CurrentUICulture.Name);
+            return row[id-1];
         }
         internal static string Error(Exception e) {
             string message=e.Message;
