@@ -61,7 +61,7 @@ PY
         link_engine 0.0.1 "$work/fixture.dylib"
     fi
     clang mac/Input.m mac/Live.m -framework InputMethodKit -framework Carbon -framework CoreServices -framework QuartzCore "${options[@]}" -o "$work/input-$arch"
-    clang mac/Settings.m -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
+    clang mac/Settings.m -framework Carbon -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
 done
 lipo -create "$work/engine-arm64" "$work/engine-x86_64" -output "$engine"
 strip -x "$engine"

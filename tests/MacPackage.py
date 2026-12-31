@@ -85,6 +85,20 @@ for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype 
     if exe == "Rustype":
         assert meta["InputMethodServerControllerClass"] == "RustypeController"
         assert entries[bundle+"Resources/Rustype.dat"][1] == (root/"dist/Rustype.dat").read_bytes()
+        frameworks = [path for path in entries if path.endswith(".dylib")]
+        assert frameworks == [bundle+f"Frameworks/RustypeEngine-{version}.dylib"]
+        engine_mode, engine = entries[frameworks[0]]
+        assert engine_mode & 0o111 and engine[:8] == bytes.fromhex("cafebabe00000002")
+        for i in range(2):
+            cpu, _, offset, length, _ = struct.unpack_from(">5I",engine,8+i*20)
+            assert cpu in cpus and offset+length<=len(engine)
+            cpus.remove(cpu)
+            image=engine[offset:offset+length]
+            assert struct.unpack_from("<II",image)==(0xfeedfacf,cpu)
+            assert b"_RustypeEngineV1" in image and b"/usr/lib/libsqlite3" in image
+            assert f"RustypeEngine-{version}.dylib".encode() in image
+        assert not cpus
+        print("Versioned engine, V1 bridge and system SQLite passed on both architectures")
     else:
         assert entries[bundle+"Resources/publisher.der"][1]
     print(f"{exe} {version} universal executable, permissions, settings and resources passed")

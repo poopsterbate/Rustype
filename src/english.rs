@@ -3,15 +3,15 @@
 use crate::engine::View;
 
 static WORDS: &str = include_str!(concat!(env!("OUT_DIR"), "/en.txt"));
-static OFFSETS: [usize; 677] = include!(concat!(env!("OUT_DIR"), "/en_offsets.rs"));
+static OFFSETS: [usize; 1353] = include!(concat!(env!("OUT_DIR"), "/en_offsets.rs"));
 static COMMON: &str = include_str!(concat!(env!("OUT_DIR"), "/en_common.txt"));
 
-fn bucket(key: &str) -> &'static str {
+fn bucket(key: &str, include_extra: bool) -> &'static str {
     let [a, b, ..] = key.as_bytes() else {
         return "";
     };
-    let i = (a - b'a') as usize * 26 + (b - b'a') as usize;
-    &WORDS[OFFSETS[i]..OFFSETS[i + 1]]
+    let i = ((a - b'a') as usize * 26 + (b - b'a') as usize) * 2;
+    &WORDS[OFFSETS[i]..OFFSETS[i + 1 + usize::from(include_extra)]]
 }
 // Only an exact entry can opt into automatic English. Suggestions and
 // spelling repairs are intentionally separate from this decision.
@@ -31,7 +31,7 @@ pub fn known(key: &str) -> bool {
             .as_bytes()
             .windows(3)
             .any(|w| w[0] == w[1] && w[1] == w[2])
-        && bucket(key).lines().any(|w| w == key)
+        && bucket(key, false).lines().any(|w| w == key)
 }
 
 // One missing, extra or substituted letter, or a pair typed out of order.
@@ -156,23 +156,53 @@ impl Word {
             word.items = vec![text.to_owned(), symbol.to_owned()];
             return word;
         }
-        let bucket = bucket(&key);
+        let bucket = bucket(&key, true);
         if completions {
             if let Some(repair) = conventional(&key) {
                 word.items.push(casing(text, repair));
+                return word;
             }
-            let mut exact = false;
+            // Check the entire bucket before taking the first three matches.
+            // A valid word can rank below several longer completions. Keep
+            // tracking so a later letter or punctuation can still use it.
+            if matches!(
+                key.as_str(),
+                "am" | "an"
+                    | "as"
+                    | "at"
+                    | "be"
+                    | "by"
+                    | "do"
+                    | "go"
+                    | "he"
+                    | "if"
+                    | "in"
+                    | "is"
+                    | "it"
+                    | "me"
+                    | "my"
+                    | "no"
+                    | "of"
+                    | "oh"
+                    | "ok"
+                    | "on"
+                    | "or"
+                    | "so"
+                    | "to"
+                    | "up"
+                    | "us"
+                    | "we"
+            ) || bucket.lines().any(|w| w == key)
+            {
+                return word;
+            }
             for candidate in bucket.lines().filter(|s| s.starts_with(&key)) {
-                if candidate == key {
-                    exact = true;
-                    continue;
-                }
                 word.items.push(complete(text, candidate));
                 if word.items.len() == 3 {
                     break;
                 }
             }
-            if !exact && word.items.is_empty() && (4..=24).contains(&key.len()) {
+            if word.items.is_empty() && (4..=24).contains(&key.len()) {
                 // For an early typo (e.g. "unmber"), reuse the small list
                 // of common words. Keep the normal two-letter lookup for
                 // everything else. Neither path influences mode detection.
@@ -182,7 +212,7 @@ impl Word {
                     ""
                 };
                 let early = common.lines().filter(|s| !s.starts_with(&key[..2]));
-                for candidate in bucket
+                for candidate in self::bucket(&key, false)
                     .lines()
                     .chain(early)
                     .filter(|s| one_edit(key.as_bytes(), s.as_bytes()))
@@ -237,6 +267,17 @@ impl Word {
 mod tests {
     use super::*;
 
+    #[test]
+    fn exact_words_do_not_offer_longer_words() {
+        for text in [
+            "icon", "ICON", "Icon", "iconic", "number", "it", "in", "hell", "Hangzhou", "Zhejiang",
+        ] {
+            let w = Word::suggest(text, true, true);
+            assert!(w.tracking() && !w.visible(), "{text} {:?}", w.items);
+        }
+        assert_eq!(Word::suggest("Hangzho", true, true).suffix(0), Some("u"));
+        assert!(!known("hangzhou"));
+    }
     #[test]
     fn completions_and_spelling_suggestions() {
         let w = Word::suggest("numbe", true, true);

@@ -128,7 +128,14 @@ Open Keyboard Settings	打开键盘设置	開啟鍵盤設定
 Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in.	在「键盘 → 文本输入 → 编辑 → +」中找到简体中文，添加 Rustype。若未显示，请注销后重新登录。	在「鍵盤 → 文字輸入 → 編輯 → +」中找到簡體中文，加入 Rustype。若未顯示，請登出後重新登入。
 Choose your theme and Chinese output. You can change these later in Rustype Settings.	选择主题和中文输出方式，之后可在 Rustype 设置中更改。	選擇佈景主題和中文輸出方式，之後可在 Rustype 設定中更改。
 Open installer	打开安装包	開啟安裝程式
-Download verified. Follow the installer, then log out and back in to finish the update.	下载已验证。安装后请注销再登录，以完成更新。	下載已驗證。安裝後請登出再登入以完成更新。
+Download verified. Follow the installer. Finish your word to switch engines.	下载已验证。请按提示安装。当前词输入完毕后会切换到新引擎。	下載已驗證。請依提示安裝。目前的詞輸入完畢後會切換到新引擎。
+Compatible updates apply between words. No sign-out needed.	当前词输入完毕后，兼容的更新会自动生效，无需注销。	目前的詞輸入完畢後，相容的更新會自動生效，無需登出。
+Reload input method	重新加载输入法	重新載入輸入法
+Switch to a different keyboard first, then click Reload input method.	请先切换到其他键盘，再点击「重新加载输入法」。	請先切換到其他鍵盤，再按一下「重新載入輸入法」。
+Select Rustype again in the input menu to use the installed version.	从输入法菜单重新选择 Rustype 即可使用新版本。	從輸入法選單重新選擇 Rustype 即可使用新版本。
+Quit Rustype in Activity Monitor, then select it in the input menu.	在「活动监视器」中退出 Rustype，然后从输入法菜单重新选择它。	在「活動監視器」中結束 Rustype，然後從輸入法選單重新選擇它。
+Extra 中 / EN button	额外显示中 / EN 按钮	額外顯示中 / EN 按鈕
+Left-click to switch. Right-click for Settings.	左键切换中英文，右键打开设置。	按左鍵切換中英文，按右鍵開啟設定。
 Updates are verified before the macOS installer opens.	打开 macOS 安装包前会验证更新签名。	開啟 macOS 安裝程式前會驗證更新簽章。
 Update installed	更新已安装	更新已安裝
 Reopen Settings	重新打开设置	重新開啟設定

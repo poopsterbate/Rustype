@@ -34,7 +34,7 @@ fn main() {
     let mut rows = Vec::new();
     let mut alphabet = HashSet::new();
     let mut syllables = BTreeSet::new();
-    for name in ["8105", "base", "ext"] {
+    for name in ["8105", "base", "ext", "places"] {
         let path = format!("data/{name}.dict.yaml");
         println!("cargo:rerun-if-changed={path}");
         let data = fs::read_to_string(path).unwrap();
@@ -232,11 +232,25 @@ fn english_index(out: &std::path::Path) {
     }
     assert!(count > 15000);
     let mut words = String::new();
+    println!("cargo:rerun-if-changed=data/english-extra.txt");
+    let extra = fs::read_to_string("data/english-extra.txt").unwrap();
+    let mut extras = BTreeMap::<&str, String>::new();
+    for word in extra.lines() {
+        assert!((4..=24).contains(&word.len()) && word.bytes().all(|c| c.is_ascii_lowercase()));
+        let list = extras.entry(&word[..2]).or_default();
+        list.push_str(word);
+        list.push('\n');
+    }
     let mut offsets = Vec::new();
     for a in 'a'..='z' {
         for b in 'a'..='z' {
             offsets.push(words.len());
             if let Some(section) = groups.get(format!("{a}{b}").as_str()) {
+                words.push_str(section);
+            }
+            // Lower priority and excluded from automatic mode detection.
+            offsets.push(words.len());
+            if let Some(section) = extras.get(format!("{a}{b}").as_str()) {
                 words.push_str(section);
             }
         }

@@ -17,7 +17,9 @@ key is never part of the repository, installer or GitHub Actions.
 ```
 
 3. Push the release commit. Run **Build macOS installer** on the same
-   revision. Confirm both app bundles passed the smoke tests. Download
+   revision. Confirm both app bundles passed the smoke tests and the
+   disposable runner logged a successful live engine migration in the
+   same PID. Check the log for the old and new version numbers. Download
    **Rustype-mac** from that run and place **Rustype.pkg** in **dist**.
    Check both embedded executables, permissions, translations and dictionary
    with `python tests/MacPackage.py dist/Rustype.pkg`.

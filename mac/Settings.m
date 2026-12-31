@@ -1,4 +1,5 @@
 #import "Common.h"
+#import <Carbon/Carbon.h>
 #import <Security/Security.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <QuartzCore/QuartzCore.h>
@@ -279,7 +280,35 @@ static NSString *KeyName(NSEvent *event) {
         _progress.doubleValue=_download.countOfBytesReceived;
         [_body addSubview:_progress];
     }else [self button:_expected?@"Install update":_failure?@"Retry":@"Check for updates" action:@selector(update:) x:310 y:173 width:194];
-    [self label:@"Updates are verified before the macOS installer opens." y:114 width:490 size:12 bold:NO];
+    [self label:@"Compatible updates apply between words. No sign-out needed." y:116 width:495 size:12 bold:NO];
+    if(!_busy && [self inputProcesses].count)
+        [self button:@"Reload input method" action:@selector(reloadInput:) x:310 y:62 width:194];
+}
+- (NSArray<NSRunningApplication *> *)inputProcesses {
+    NSMutableArray *apps=[NSMutableArray array];
+    for(NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:@"io.github.poopsterbate.inputmethod.Rustype"]){
+        if(!app.terminated && [app.executableURL.path isEqual:@"/Library/Input Methods/Rustype.app/Contents/MacOS/Rustype"])
+            [apps addObject:app];
+    }
+    return apps;
+}
+// Only needed when migrating the pre-1.2.3 server, or for an incompatible
+// host change. Never stop an active input source or terminate the editor.
+- (void)reloadInput:(id)sender {
+    TISInputSourceRef current=TISCopyCurrentKeyboardInputSource();
+    NSString *identifier=current?(__bridge NSString *)TISGetInputSourceProperty(current,kTISPropertyInputSourceID):nil;
+    NSString *bundle=current?(__bridge NSString *)TISGetInputSourceProperty(current,kTISPropertyBundleID):nil;
+    BOOL safe=identifier.length && ![identifier hasPrefix:@"io.github.poopsterbate.inputmethod.Rustype"] &&
+              ![bundle isEqual:@"io.github.poopsterbate.inputmethod.Rustype"];
+    if(current)CFRelease(current);
+    if(!safe){
+        _status=@"Switch to a different keyboard first, then click Reload input method.";
+    }else{
+        BOOL ok=YES;
+        for(NSRunningApplication *app in [self inputProcesses])if(![app terminate])ok=NO;
+        _status=ok?@"Select Rustype again in the input menu to use the installed version.":@"Quit Rustype in Activity Monitor, then select it in the input menu.";
+    }
+    [self draw];
 }
 - (BOOL)verifyPages {
     [self createWindow];_quick=YES;[self draw];_quick=NO;
@@ -318,7 +347,7 @@ static NSString *KeyName(NSEvent *event) {
                 NSFileManager *fm=NSFileManager.defaultManager;
                 if([fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil]){
                     NSURL *target=[folder URLByAppendingPathComponent:@"Rustype.pkg"];
-                    if([fm moveItemAtURL:file toURL:target error:nil]){local=target;message=@"Download verified. Follow the installer, then log out and back in to finish the update.";}
+                    if([fm moveItemAtURL:file toURL:target error:nil]){local=target;message=@"Download verified. Follow the installer. Finish your word to switch engines.";}
                 }
             }else message=@"The installer does not match its signed release.";
         }else if(ok){

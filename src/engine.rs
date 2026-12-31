@@ -358,6 +358,11 @@ impl Engine {
     pub fn active(&self) -> bool {
         !self.code.is_empty()
     }
+    #[cfg(windows)]
+    pub(crate) fn delay_suggestions(&self) -> bool {
+        self.english.as_ref().is_some_and(Word::visible)
+            || self.unresolved.as_ref().is_some_and(|v| v.english)
+    }
     pub fn reset(&mut self) {
         self.english = None;
         self.unresolved = None;
@@ -1173,9 +1178,9 @@ mod tests {
     fn english_completions_preserve_typed_prefix_and_space() {
         println!("{} English words", env!("RUSTYPE_ENGLISH"));
         for (prefix, expected) in [
-            ("hell", "hello"),
-            ("Hell", "Hello"),
-            ("HELL", "HELLO"),
+            ("numbe", "number"),
+            ("Numbe", "Number"),
+            ("NUMBE", "NUMBER"),
             ("worl", "world"),
             ("compu", "computer"),
             ("th", "the"),
@@ -1189,7 +1194,9 @@ mod tests {
                 }
             }
             let view = e.view();
-            let known = crate::english::known(&prefix.to_ascii_lowercase());
+            // A complete shorter word ("numb") can start English earlier.
+            let known = (3..=prefix.len())
+                .any(|n| crate::english::known(&prefix[..n].to_ascii_lowercase()));
             assert_eq!(text, if known { prefix } else { "" }, "{prefix}");
             assert_eq!(e.english.is_some(), known);
             assert!(view.english);
@@ -1211,6 +1218,24 @@ mod tests {
             e.inserted(space);
             assert!(e.english.is_none() && !e.active());
         }
+    }
+    #[test]
+    fn places_and_names_are_available_without_stealing_pinyin() {
+        for (code, expected) in [
+            ("hangzhoudongzhan", "杭州东站"),
+            ("hangzhouxiaoshanguojijichang", "杭州萧山国际机场"),
+            ("shanghaihongqiaozhan", "上海虹桥站"),
+            ("hangzhou", "杭州"),
+            ("nihao", "你好"),
+        ] {
+            let mut e = fresh();
+            type_in(&mut e, code);
+            assert_eq!(e.view().items[0], expected, "{code}");
+        }
+        let mut e = fresh();
+        type_in(&mut e, "wangxiaoming");
+        assert_eq!(e.view().items[0], "王晓明");
+        assert!(e.view().items.iter().any(|item| item == "王小明"));
     }
     #[test]
     fn english_collisions_and_word_boundaries() {

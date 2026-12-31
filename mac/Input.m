@@ -401,6 +401,13 @@ static int verify(void) {
     if(![s key:' ' text:&text replace:&replace] || !text || strcmp(text,"你好"))return 4;
     [s finish:NO];
     [s configure:YES completions:YES emoji:YES manual:YES];
+    for(const char *p="icon";*p;p++){
+        if(![s key:*p text:&text replace:&replace] || !text)return 22;
+        [s finish:YES];
+    }
+    [s view:&page];
+    if(!page.english || page.count)return 23;
+    [s reset];
     for(const char *p="numbar";*p;p++){
         if(![s key:*p text:&text replace:&replace] || !text)return 6;
         [s finish:YES];
