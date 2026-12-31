@@ -39,3 +39,34 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
+  install:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'ubuntu:24.04']
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 10
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      LANG: C.UTF-8
+    steps:
+      - name: Install runtime test tools
+        run: |
+          apt-get update -qq
+          apt-get install --no-install-recommends -y git ca-certificates python3-gi gir1.2-ibus-1.0 dbus-x11 xvfb xauth xz-utils
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: Rustype-Linux
+          path: dist
+      - name: Install through APT with runtime dependencies only
+        run: |
+          apt-get install --no-install-recommends -y ./dist/Rustype-Linux.deb
+          rustype-ibus --version
+          dpkg -r rustype-ibus
+      - name: Test the packaged engine and updater
+        run: bash linux/test.sh
