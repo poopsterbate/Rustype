@@ -72,11 +72,19 @@ gh release create "v$version" @assets --draft --target (git rev-parse HEAD) --ti
 ## Desktop checks
 
 The desktop checks render the installer and update states under
-`artifacts` in all three languages. The navigation test measures 40 page
+`artifacts` in English, Simplified Chinese, Traditional Chinese and Turkish. The navigation test measures 40 page
 changes offscreen and checks rapid transitions using the Windows motion
 preference. Forced garbage collection is confined to the measurement tool.
 The shortcut tests use isolated Rustype preferences and only read the
-Windows five-Shift setting.
+Windows five-Shift setting. The Windows checks also round-trip a sample
+dictionary and preferences through the packaged x64 engine. On the
+disposable Mac runner, look for the installed-engine check covering
+Chinese, English and Turkish and the native backup round trip.
+
+When updating locked dependencies, refresh the dependency notices with
+`python scripts/notices.py` after `cargo fetch --locked`. Review the notices
+and each language pack's data terms before publishing. Keep the repository
+and packaged license texts in sync.
 
 To compare the typing footprint of two local builds, run
 `cargo run --example verify -- --reload --switch --delay --translations --meanings --corrections --idle --dist <release-directory>`
