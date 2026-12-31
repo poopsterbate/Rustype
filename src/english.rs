@@ -115,7 +115,7 @@ pub fn common<'a>(key: &'a str, original: &'a str) -> impl Iterator<Item = Strin
 pub struct Word {
     pub prefix: String,
     pub symbol: Option<&'static str>,
-    items: Vec<String>,
+    pub(crate) items: Vec<String>,
 }
 
 impl Word {

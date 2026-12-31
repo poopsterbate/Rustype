@@ -8,52 +8,8 @@ using System.ComponentModel;
 using System.Threading.Tasks;
 
 namespace Rustype {
-    // One short-lived window for the optional daily check. Never open the
-    // settings editor in front of someone who is typing.
-    sealed class UpdateNotice : Ui {
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        static extern bool SystemParametersInfoW(uint action,uint param,out uint value,uint flags);
-        internal UpdateNotice(Preferences prefs,Release release) : base("Rustype",380,136) {
-            Colors(prefs.Theme==0?IsDark():prefs.Theme==2,prefs.Accent);
-            ShowInTaskbar=false;ShowActivated=false;Topmost=true;
-            WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
-            WindowStartupLocation=WindowStartupLocation.Manual;
-            var area=SystemParameters.WorkArea;
-            Left=Math.Max(area.Left,area.Right-Width-16);
-            Top=Math.Max(area.Top,area.Bottom-Height-16);
-            var dismiss=ButtonOf(Glyph("\uE711",12,Muted),"Close",Close,Brushes.Transparent,8,8);
-            dismiss.IsCancel=true;
-            var label=String.Format(T("Version {0} is available."),release.Version.ToString(3));
-            var header=Pair(Stack(true,Logo(30),Space(Text("Rustype",16,TextInk,Bold),11,0,0,0)),dismiss);
-            var open=ButtonOf(Stack(true,Text("Updates",13,OnPrimary,Bold),Space(Glyph("\uE72A",13,OnPrimary),10,0,0,0)),
-                "Updates",()=>{
-                    var settings=Settings.Open(prefs,release,"--updates");
-                    if(settings!=null) {
-                        Application.Current.MainWindow=settings;
-                        settings.Show();
-                    }
-                    Close();
-                },Primary,14,9);
-            var row=Pair(Space(Text(label,14,TextInk,Normal),0,0,12,0),open);
-            Content=Box(Stack(false,header,Space(row,0,19,0,0)),Panel,8,20,20,Line);
-            uint seconds;
-            if(!SystemParametersInfoW(0x2016,0,out seconds,0))seconds=12; // SPI_GETMESSAGEDURATION
-            var timer=new System.Windows.Threading.DispatcherTimer {
-                Interval=TimeSpan.FromSeconds(Math.Max(12,Math.Min(3600,seconds)))
-            };
-            timer.Tick+=(s,e)=>{timer.Stop();Close();};
-            Loaded+=(s,e)=>{if(!IsMouseOver)timer.Start();};
-            MouseEnter+=(s,e)=>timer.Stop();
-            MouseLeave+=(s,e)=>{if(!IsKeyboardFocusWithin)timer.Start();};
-            GotKeyboardFocus+=(s,e)=>timer.Stop();
-            Deactivated+=(s,e)=>{if(!IsMouseOver)timer.Start();};
-            Closed+=(s,e)=>timer.Stop();
-        }
-    }
-
     sealed class Settings : Ui {
-        // The notification is independent. All entry points into the actual
-        // settings editor share one window per interactive Windows session.
+        // One settings editor per interactive Windows session.
         System.Threading.EventWaitHandle bringForward,showUpdates;
         System.Threading.RegisteredWaitHandle bringWait,updateWait;
         internal static Settings Open(Preferences prefs,Release release,string startPage) {
@@ -393,8 +349,8 @@ namespace Rustype {
             body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
             body.Children.Add(Row("Show language on switch","Briefly show 中文 or English near the cursor.",
                 Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
-            body.Children.Add(Row("Show 中 / EN on the taskbar","Left-click to switch. Right-click for Settings.",
-                Switch("Show 中 / EN on the taskbar",prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));
+            body.Children.Add(Row("Show extra 中 / 英 button","Left-click to switch. Right-click for Settings.",
+                Switch("Show extra 中 / 英 button",prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));
             const string shortcut="Disable five-Shift shortcut";
             bool? disabled=FiveShift.Disabled();
             FrameworkElement shortcutControl;
@@ -420,6 +376,11 @@ namespace Rustype {
                 ()=>{prefs.SuggestionDelayMs=Math.Min(Preferences.MaxDelay,delay+Preferences.DelayStep);Save();},
                 delay>0,delay<Preferences.MaxDelay);
             body.Children.Add(Row("English suggestion delay","Set to 0 ms for immediate suggestions.",pause));
+            int hover=prefs.HoverMs;
+            var dwell=Step("Hover translation",hover==0?"Off":hover+" "+T("ms"),
+                ()=>{prefs.HoverMs=Math.Max(0,hover-100);Save();},
+                ()=>{prefs.HoverMs=Math.Min(2000,hover+100);Save();},hover>0,hover<2000);
+            body.Children.Add(Row("Hover translation","Chinese ↔ English with tones. Set to 0 to turn off.",dwell));
             body.Children.Add(Row("Emoji suggestions","Show matching emoji alongside words.",
                 Switch("Emoji suggestions",prefs.Emoji,()=>{prefs.Emoji=!prefs.Emoji;Save();})));
         }
@@ -429,17 +390,16 @@ namespace Rustype {
             body.Children.Add(Space(statusCard,0,0,0,16));
             updateOptions=Stack(false);
             body.Children.Add(updateOptions);
-            var daily=Switch("Daily update check",prefs.Daily,()=>{
-                try { prefs.Schedule(!prefs.Daily);Draw(); }
+            var auto=Switch("Automatic updates",prefs.Automatic,()=>{
+                try { prefs.SetAutomatic(!prefs.Automatic);Draw(); }
                 catch(Exception ex){Prompt("Settings couldn’t be saved",Lang.Error(ex));}
             });
-            daily.IsEnabled=prefs.Source.Length>0 || prefs.Daily;
-            updateOptions.Children.Add(Row("Check daily","Show an update when one is available.",daily));
-            var container=Stack(false,Text("Release source",14,TextInk,Bold),
+            updateOptions.Children.Add(Row("Automatic updates","Check every 15 minutes and install signed releases.",auto));
+            var container=Stack(false,Text("Manual update source",14,TextInk,Bold),
                 Space(Text("Enter a GitHub owner/repository or an HTTPS folder.",13,Muted,Normal),0,4,0,12));
             source = new TextBox { Text=prefs.Source,FontSize=14,Foreground=TextInk,Background=Side,BorderThickness=new Thickness(0),
                 CaretBrush=TextInk, VerticalContentAlignment=VerticalAlignment.Center, MaxLength=512 };
-            AutomationProperties.SetName(source,T("Release source"));
+            AutomationProperties.SetName(source,T("Manual update source"));
             var save=Command("Save",()=>{
                 try {
                     prefs.SetSource(source.Text);
@@ -596,15 +556,12 @@ namespace Rustype {
                     return 0;
                 }
                 var prefs=new Preferences(false);
-                Release next=null;
-                if (args.Length==1 && args[0]=="--daily") {
-                    if (!prefs.Daily || prefs.Source.Length==0) return 0;
-                    next=Task.Run(()=>Release.Check(prefs.Source)).GetAwaiter().GetResult();
-                    if (next.Version<=Release.Installed) return 0;
+                if(args.Length==1 && args[0]=="--automatic") {
+                    if(!prefs.Automatic)return 0;
+                    return Task.Run(()=>Release.Automatic()).GetAwaiter().GetResult();
                 }
                 var app = new Application();
                 string page=args.Length==1 && (args[0]=="--updates" || args[0]=="--settings") ? args[0] : null;
-                if(next!=null)return app.Run(new UpdateNotice(prefs,next));
                 var window=Open(prefs,null,page);
                 return window==null?0:app.Run(window);
             } catch (Exception ex) {

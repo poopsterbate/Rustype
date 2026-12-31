@@ -135,6 +135,7 @@ impl Palette {
 }
 
 struct Frame {
+    translation: Option<String>,
     view: View,
     font: Rc<Font>,
     w: i32,
@@ -310,9 +311,11 @@ impl Frame {
         let gap = (u + 1) / 2;
         let mid = font.height + 3 * u;
         if view.items.is_empty() {
-            let w = (measure(dc, "English").max(2 * font.hanzi) + 4 * u).min(max_width);
+            let title = if view.english { "English" } else { "中文" };
+            let w = (measure(dc, title) + 6 * u).min(max_width);
             SelectObject(dc, before);
             return Self {
+                translation: None,
                 view,
                 font,
                 w,
@@ -385,6 +388,7 @@ impl Frame {
         }
         SelectObject(dc, before);
         Self {
+            translation: None,
             view,
             font,
             w,
@@ -405,8 +409,8 @@ impl Frame {
         fill(dc, rect(0, 0, w, h), p.bg, 0);
         if v.items.is_empty() {
             // Only the active language, at the composition anchor.
-            fill(dc, rect(0, 0, w, h), mix(p.active, p.on_active, 22), 0);
-            fill(dc, rect(1, 1, w, h), p.active, 2 * u);
+            // The compositor clips the whole surface once, including its edge.
+            fill(dc, rect(0, 0, w, h), p.active, 0);
             let text = if v.english { "English" } else { "中文" };
             label(dc, text, rect(0, 0, w, h), DT_CENTER, p.on_active);
             SelectObject(dc, oldpen);
@@ -414,40 +418,44 @@ impl Frame {
             return;
         }
         fill(dc, rect(2 * u, m, w - 2 * u, m + 1), p.line, 0);
-        let bound = if v.english {
-            w - 9 * u
-        } else if v.pages > 1 {
-            w - 24 * u
+        if let Some(info) = &self.translation {
+            label(dc, info, rect(2 * u, 0, w - 2 * u, m), DT_LEFT, p.fg);
         } else {
-            w - 2 * u
-        };
-        label(dc, &v.reading, rect(2 * u, 0, bound, m), DT_LEFT, p.fg);
-        let caret = (2 * u + measure(dc, &v.reading) + u / 2).min(bound);
-        fill(
-            dc,
-            rect(caret, 3 * u / 2, caret + (u / 3).max(1), m - 3 * u / 2),
-            p.accent,
-            0,
-        );
-        if v.english {
-            label(dc, "Tab", rect(bound, 0, w - 2 * u, m), DT_RIGHT, p.sub);
-        } else if v.pages > 1 {
-            label(
+            let bound = if v.english {
+                w - 9 * u
+            } else if v.pages > 1 {
+                w - 24 * u
+            } else {
+                w - 2 * u
+            };
+            label(dc, &v.reading, rect(2 * u, 0, bound, m), DT_LEFT, p.fg);
+            let caret = (2 * u + measure(dc, &v.reading) + u / 2).min(bound);
+            fill(
                 dc,
-                &format!("{} / {}", v.page + 1, v.pages),
-                rect(w - 17 * u, 0, w - 7 * u, m),
-                DT_CENTER,
-                p.sub,
-            )
-        }
-        if !v.hint.is_empty() && caret + u < bound {
-            label(
-                dc,
-                &v.hint,
-                rect(caret + u / 2, 0, bound, m),
-                DT_LEFT,
-                p.sub,
-            )
+                rect(caret, 3 * u / 2, caret + (u / 3).max(1), m - 3 * u / 2),
+                p.accent,
+                0,
+            );
+            if v.english {
+                label(dc, "Tab", rect(bound, 0, w - 2 * u, m), DT_RIGHT, p.sub);
+            } else if v.pages > 1 {
+                label(
+                    dc,
+                    &format!("{} / {}", v.page + 1, v.pages),
+                    rect(w - 17 * u, 0, w - 7 * u, m),
+                    DT_CENTER,
+                    p.sub,
+                )
+            }
+            if !v.hint.is_empty() && caret + u < bound {
+                label(
+                    dc,
+                    &v.hint,
+                    rect(caret + u / 2, 0, bound, m),
+                    DT_LEFT,
+                    p.sub,
+                )
+            }
         }
         for &(r, action) in &self.buttons {
             let selected = action == Action::Choose(v.selected);
@@ -603,6 +611,29 @@ impl Surface {
                 *pixel |= 0xff000000;
             }
         }
+        if f.view.items.is_empty() {
+            // A single analytic capsule avoids a one-pixel GDI ridge and
+            // mismatched corner radii at fractional display scales.
+            let r = h as f32 / 2.;
+            let line = (f.unit as f32 / 5.).max(1.);
+            for y in 0..h {
+                let dy = y as f32 + 0.5 - r;
+                for x in 0..w {
+                    let dx = (r - (x.min(w - 1 - x) as f32 + 0.5)).max(0.);
+                    let d = r - (dx * dx + dy * dy).sqrt();
+                    if d >= line + 0.5 {
+                        continue;
+                    }
+                    let px = &mut pixels[y * stride + x];
+                    let a = ((d + 0.5).clamp(0., 1.) * 255.) as u32;
+                    let rim = ((line + 0.5 - d).clamp(0., 1.) * 19.) as u32;
+                    let p = mix(*px, if *px & 0xff00 > 0x8000 { 0 } else { 0xffffff }, rim);
+                    let channel = |s: u32| (((p >> s) & 255) * a / 255) << s;
+                    *px = a << 24 | channel(16) | channel(8) | channel(0);
+                }
+            }
+            return;
+        }
         let radius = (f.unit * 2) as usize;
         let radius = radius.min(w / 2).min(h / 2);
         for y in 0..radius {
@@ -653,9 +684,38 @@ struct Data {
     visible: Cell<bool>,
     layered: Cell<bool>,
     hover: Cell<Option<Action>>,
+    hover_deadline: Cell<Option<Instant>>,
+    translate: Box<dyn Fn(usize) -> Option<String>>,
     dispatch: Box<dyn Fn(Action)>,
 }
 impl Data {
+    unsafe fn cancel_hover(&self, hwnd: HWND) {
+        if self.hover_deadline.take().is_some() && !hwnd.is_null() {
+            KillTimer(hwnd, HOVER_TIMER);
+        }
+        if self.hover.take().is_some()
+            && let Some(f) = self.frame.borrow_mut().as_mut()
+        {
+            f.translation = None;
+        }
+    }
+    unsafe fn hover_at(&self, hwnd: HWND, hit: Option<Action>) {
+        if self.hover.get() == hit {
+            return;
+        }
+        self.cancel_hover(hwnd);
+        self.hover.set(hit);
+        let delay = self.prefs.get().hover_ms;
+        if delay > 0
+            && matches!(hit, Some(Action::Choose(_)))
+            && self.bounds.get().is_some()
+            && SetTimer(hwnd, HOVER_TIMER, delay, None) != 0
+        {
+            self.hover_deadline
+                .set(Some(Instant::now() + Duration::from_millis(delay.into())));
+        }
+        self.repaint(hwnd);
+    }
     unsafe fn prepare(&self, target: HDC) {
         if !self.dirty.replace(false) {
             return;
@@ -756,6 +816,7 @@ const REPAINT: u32 = WM_APP + 1;
 const ENGLISH_TIMER: usize = 1;
 const NOTICE_TIMER: usize = 2;
 const SUGGEST_TIMER: usize = 3;
+const HOVER_TIMER: usize = 4;
 pub struct Popup {
     wnd: HWND,
     data: Rc<Data>,
@@ -764,6 +825,7 @@ pub struct Popup {
 
 impl Popup {
     pub fn new(
+        translate: impl Fn(usize) -> Option<String> + 'static,
         dispatch: impl Fn(Action) + 'static,
         timeout: impl Fn() + 'static,
         reveal: impl Fn() + 'static,
@@ -787,6 +849,8 @@ impl Popup {
                 visible: Cell::new(false),
                 layered: Cell::new(true),
                 hover: Cell::new(None),
+                hover_deadline: Cell::new(None),
+                translate: Box::new(translate),
                 dispatch: Box::new(dispatch),
             });
             let class: Vec<_> = format!("Rustype.Candidates.{:p}\0", Rc::as_ptr(&data))
@@ -916,6 +980,7 @@ impl Popup {
         self.cancel_suggestion();
         self.cancel_notice();
         unsafe {
+            self.data.cancel_hover(self.wnd);
             self.data.bounds.set(None);
             if !self.wnd.is_null() && self.data.visible.replace(false) {
                 ShowWindow(self.wnd, SW_HIDE);
@@ -928,6 +993,7 @@ impl Popup {
     }
     fn clear_frame(&self) {
         self.cancel_notice();
+        unsafe { self.data.cancel_hover(self.wnd) }
         if self.data.bounds.take().is_some() && !self.wnd.is_null() {
             unsafe {
                 self.data.repaint(self.wnd);
@@ -980,8 +1046,8 @@ impl Popup {
             } else {
                 anchor.bottom + gap
             };
+            self.data.cancel_hover(self.wnd);
             self.data.frame.replace(Some(frame));
-            self.data.hover.set(None);
             let y = y.clamp(area.top, (area.bottom - h).max(area.top));
             ReleaseDC(self.wnd, dc);
             self.data.bounds.set(Some((x, y, w, h)));
@@ -1015,6 +1081,27 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
     match msg {
         MODE_CHANGED => {
             data.button.update(wp == 1);
+            0
+        }
+        WM_TIMER if wp == HOVER_TIMER => {
+            if data
+                .hover_deadline
+                .get()
+                .is_some_and(|t| Instant::now() >= t)
+            {
+                KillTimer(hwnd, HOVER_TIMER);
+                data.hover_deadline.set(None);
+                if let Some(Action::Choose(i)) = data.hover.get()
+                    && data.bounds.get().is_some()
+                    && let Some(text) = (data.translate)(i)
+                    && data.hover.get() == Some(Action::Choose(i))
+                {
+                    if let Some(f) = data.frame.borrow_mut().as_mut() {
+                        f.translation = Some(text)
+                    }
+                    data.repaint(hwnd);
+                }
+            }
             0
         }
         WM_TIMER if wp == SUGGEST_TIMER => {
@@ -1105,14 +1192,14 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 {
                     (data.dispatch)(action)
                 }
-            } else if data.hover.replace(hit) != hit {
+            } else if data.hover.get() != hit {
                 TrackMouseEvent(&mut TRACKMOUSEEVENT {
                     cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
                     dwFlags: TME_LEAVE,
                     hwndTrack: hwnd,
                     dwHoverTime: 0,
                 });
-                data.repaint(hwnd);
+                data.hover_at(hwnd, hit);
             }
             0
         }
@@ -1125,6 +1212,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             if msg == WM_SETTINGCHANGE {
                 let prefs = Preferences::load();
                 let old = data.prefs.replace(prefs);
+                if old.hover_ms != prefs.hover_ms {
+                    data.cancel_hover(hwnd);
+                }
                 if old.suggestion_delay_ms != prefs.suggestion_delay_ms
                     && let Some(end) = data.suggestion.get()
                 {

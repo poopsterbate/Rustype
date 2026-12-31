@@ -69,7 +69,7 @@ fn reuse_buffer_on_repeated_compositions() {
     unsafe {
         // Render the transition from single-character to phrase candidates
         // hundreds of times to the same backing store without showing a window.
-        let popup = Popup::new(|_| {}, || {}, || {});
+        let popup = Popup::new(|_| None, |_| {}, || {}, || {});
         assert!(!popup.wnd.is_null());
         let dc = GetDC(popup.wnd);
         let font = Font::new(dc, 96, Preferences::default());
@@ -156,7 +156,7 @@ fn steady_layout_and_alpha() {
 #[test]
 fn typing_interrupts_an_expiring_notice() {
     unsafe {
-        let popup = Popup::new(|_| {}, || {}, || {});
+        let popup = Popup::new(|_| None, |_| {}, || {}, || {});
         assert!(!popup.wnd.is_null());
         popup.data.notice.set(Some((Instant::now(), true)));
         popup.data.opacity.set(80);
@@ -182,6 +182,52 @@ fn typing_interrupts_an_expiring_notice() {
 }
 
 #[test]
+fn hover_waits_and_cancels_without_resizing() {
+    unsafe {
+        let popup = Popup::new(|i| Some(format!("candidate {i}")), |_| {}, || {}, || {});
+        let mut prefs = popup.preferences();
+        prefs.hover_ms = 700;
+        popup.data.prefs.set(prefs);
+        let mut engine = Engine::default();
+        for ch in "nihao".chars() {
+            engine.handle(Action::Letter(ch));
+        }
+        popup.show(engine.view(), rect(30, 30, 31, 53));
+        let bounds = popup.data.bounds.get();
+        let note = || {
+            popup
+                .data
+                .frame
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .translation
+                .clone()
+        };
+        let tick = || {
+            window_proc(popup.wnd, WM_TIMER, HOVER_TIMER, 0);
+        };
+        popup.data.hover_at(popup.wnd, Some(Action::Choose(0)));
+        tick();
+        assert!(note().is_none());
+        popup.data.hover_deadline.set(Some(Instant::now()));
+        tick();
+        assert_eq!(note().as_deref(), Some("candidate 0"));
+        assert_eq!(popup.data.bounds.get(), bounds);
+        popup.data.hover_at(popup.wnd, Some(Action::Choose(1)));
+        assert!(note().is_none());
+        popup.show(engine.view(), rect(30, 30, 31, 53));
+        tick();
+        assert!(note().is_none() && popup.data.hover_deadline.get().is_none());
+        prefs.hover_ms = 0;
+        popup.data.prefs.set(prefs);
+        popup.data.hover_at(popup.wnd, Some(Action::Choose(1)));
+        assert!(popup.data.hover_deadline.get().is_none());
+        popup.hide();
+    }
+}
+
+#[test]
 fn notice_size_and_cache() {
     unsafe {
         let dc = CreateCompatibleDC(null_mut());
@@ -189,7 +235,19 @@ fn notice_size_and_cache() {
             let font = Font::new(dc, dpi, Preferences::default());
             let a = Frame::layout(dc, mode_view(false), font.clone(), 1920, 0);
             let b = Frame::layout(dc, mode_view(true), font.clone(), 1920, 0);
-            assert_eq!((a.w, a.h), (b.w, b.h));
+            assert!(a.w < b.w && a.h == b.h);
+            for f in [&a, &b] {
+                let mut surface = Surface::exact(dc, f.w, f.h).unwrap();
+                f.draw(surface.dc, None, Palette::system(true, None));
+                surface.finish(f);
+                let pix = std::slice::from_raw_parts(surface.pixels, (f.w * f.h) as usize);
+                assert_eq!(pix[0], 0);
+                assert_eq!(pix[pix.len() - 1], 0);
+                assert_eq!(pix[(f.h / 2 * f.w + f.w / 2) as usize] >> 24, 255);
+                for row in pix.chunks_exact(f.w as usize) {
+                    assert_eq!(row[0] >> 24, row[row.len() - 1] >> 24);
+                }
+            }
             assert!(a.buttons.is_empty() && b.buttons.is_empty());
             let icon = Surface::exact(dc, font.height, font.height).unwrap();
             assert_eq!((icon.width, icon.height), (font.height, font.height));

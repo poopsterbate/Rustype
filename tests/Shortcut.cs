@@ -65,8 +65,14 @@ static class ShortcutTest {
                         var w=new Settings(new Preferences(true),null);
                         var source=HwndSource.FromHwnd(new WindowInteropHelper(w).EnsureHandle());
                         Click(w,"Typing");
-                        const string mode = "Show 中 / EN on the taskbar";
+                        const string mode = "Show extra 中 / 英 button";
+                        Click(w,Lang.T(mode)+" "+Lang.T("Off"));
+                        if(!new Preferences(false).ModeButton)throw new Exception("Mode button stayed off");
                         Click(w,Lang.T(mode)+" "+Lang.T("On"));
+                        for(int i=0;i<7;i++)Click(w,"Decrease Hover translation");
+                        if(new Preferences(false).HoverMs!=0)throw new Exception("Hover did not turn off");
+                        for(int i=0;i<20;i++)Click(w,"Increase Hover translation");
+                        if(new Preferences(false).HoverMs!=2000)throw new Exception("Hover maximum incorrect");
                         if(new Preferences(false).ModeButton)throw new Exception("Mode button stayed on");
                         for(int i=0;i<6;i++)Click(w,"Decrease English suggestion delay");
                         if(new Preferences(false).SuggestionDelayMs!=0 || Find(w,"Decrease English suggestion delay").IsEnabled)
@@ -91,7 +97,7 @@ static class ShortcutTest {
                         Check(w,"F8",119);
                         Click(w,"Restore appearance and typing defaults");
                         Click(w,"Restore defaults");
-                        if(!new Preferences(false).ModeButton)throw new Exception("Missing default mode button");
+                        if(new Preferences(false).ModeButton || new Preferences(false).HoverMs!=700)throw new Exception("Wrong default mode button or hover time");
                         if(new Preferences(false).SuggestionDelayMs!=300)
                             throw new Exception("Expected saved 300 ms delay after reset");
                         Check(w,"Shift",16);

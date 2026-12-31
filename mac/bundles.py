@@ -54,6 +54,15 @@ def integer(b):
 key=ET.parse("desktop/publisher.xml")
 public=tlv(48,b"".join(integer(base64.b64decode(key.findtext(part))) for part in ["Modulus","Exponent"]))
 (settings/"Resources/publisher.der").write_bytes(public)
+helper=work/"payload/Library/Application Support/Rustype"
+helper.mkdir(parents=True,exist_ok=True)
+(helper/"publisher.der").write_bytes(public)
+jobs=work/"payload/Library/LaunchDaemons"
+jobs.mkdir(parents=True,exist_ok=True)
+label="io.github.poopsterbate.Rustype.Updater"
+(jobs/(label+".plist")).write_bytes(plistlib.dumps(dict(Label=label,
+    ProgramArguments=["/Library/Application Support/Rustype/Updater"],
+    StartInterval=900,ProcessType="Background",LowPriorityIO=True)))
 
 for i,lang in enumerate(languages):
     folder=work/"localized"/(lang+".lproj")
@@ -65,8 +74,8 @@ for i,lang in enumerate(languages):
         "用全拼輸入簡體或繁體中文。安裝程式將加入 Rustype 輸入法，並在「應用程式」中安裝 Rustype 設定。現有鍵盤會保留。"][i]
     finish=["Start typing","开始输入","開始輸入"][i]
     steps=[
-        "Open Rustype Settings in Applications. Choose your language, theme and Chinese output. Open System Settings → Keyboard → Text Input → Edit → +. Add Rustype under Chinese, Simplified. If it is missing after first installation, sign out and back in. Compatible updates apply between words. Upgrading from 1.2.3 or earlier? Switch to a different keyboard, reopen Rustype Settings → Updates and click Reload input method if shown. Select Rustype in the input menu and type nihao followed by Space.",
-        "打开「应用程序」中的 Rustype 设置，选择界面语言、主题和简繁体。前往「系统设置 → 键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 Rustype。首次安装后若未显示，请注销后重新登录。兼容的更新会在当前词输入完毕后生效。从 1.2.3 或更早版本升级时，请先切换到其他键盘，重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它。从输入法菜单选择 Rustype，输入 nihao 并按空格。",
-        "開啟「應用程式」中的 Rustype 設定，選擇介面語言、佈景主題和簡繁體。前往「系統設定 → 鍵盤 → 文字輸入 → 編輯 → +」，在簡體中文下加入 Rustype。首次安裝後若未顯示，請登出後重新登入。相容的更新會在目前的詞輸入完畢後生效。從 1.2.3 或更早版本升級時，請先切換到其他鍵盤，重新開啟「Rustype 設定 → 更新」，若有「重新載入輸入法」按鈕，請按一下。從輸入法選單選擇 Rustype，輸入 nihao 並按空白鍵。"][i]
+        "Open Rustype Settings in Applications. Choose your language, theme and Chinese output. Open System Settings → Keyboard → Text Input → Edit → +. Add Rustype under Chinese, Simplified. If it is missing after first installation, sign out and back in. Compatible updates apply between words. Upgrading from 1.2.4 or earlier? Switch to a different keyboard, reopen Rustype Settings → Updates and click Reload input method if shown. Select Rustype in the input menu and type nihao followed by Space.",
+        "打开「应用程序」中的 Rustype 设置，选择界面语言、主题和简繁体。前往「系统设置 → 键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 Rustype。首次安装后若未显示，请注销后重新登录。兼容的更新会在当前词输入完毕后生效。从 1.2.4 或更早版本升级时，请先切换到其他键盘，重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它。从输入法菜单选择 Rustype，输入 nihao 并按空格。",
+        "開啟「應用程式」中的 Rustype 設定，選擇介面語言、佈景主題和簡繁體。前往「系統設定 → 鍵盤 → 文字輸入 → 編輯 → +」，在簡體中文下加入 Rustype。首次安裝後若未顯示，請登出後重新登入。相容的更新會在目前的詞輸入完畢後生效。從 1.2.4 或更早版本升級時，請先切換到其他鍵盤，重新開啟「Rustype 設定 → 更新」，若有「重新載入輸入法」按鈕，請按一下。從輸入法選單選擇 Rustype，輸入 nihao 並按空白鍵。"][i]
     for filename,title,body in [("Welcome",welcome,detail),("Finish",finish,steps)]:
         (folder/(filename+".html")).write_text('<html><head><meta charset="utf-8"><style>body{font:14px -apple-system;padding:12px;line-height:1.5}</style></head><body><h2>'+html.escape(title)+'</h2><p>'+html.escape(body)+'</p></body></html>',encoding="utf-8")

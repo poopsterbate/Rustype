@@ -1,40 +1,9 @@
 #import "Common.h"
 #import <Carbon/Carbon.h>
-#import <Security/Security.h>
-#import <CommonCrypto/CommonDigest.h>
+#import "Release.h"
 #import <QuartzCore/QuartzCore.h>
 
-static NSString *const source=@"https://github.com/poopsterbate/Rustype/releases/latest/download/";
-static NSData *SignedRelease(NSData *manifest,NSString **version,NSUInteger *length) {
-    if(!manifest || manifest.length>1024)return nil;
-    NSString *s=[[NSString alloc]initWithData:manifest encoding:NSASCIIStringEncoding];
-    NSArray<NSString *> *lines=[s componentsSeparatedByString:@"\n"];
-    if(lines.count!=6 || ![lines[0] isEqual:@"Rustype-Mac-1"] || lines.lastObject.length ||
-       lines[3].length!=64 || lines[4].length!=512 || lines[2].integerValue<1 || lines[2].integerValue>150000000)return nil;
-    NSData *signedText=[[s substringToIndex:s.length-lines[4].length-1] dataUsingEncoding:NSASCIIStringEncoding];
-    NSData *signature=[[NSData alloc]initWithBase64EncodedString:lines[4] options:0];
-    NSData *publicKey=[NSData dataWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"publisher" ofType:@"der"]];
-    if(!publicKey || !signature)return nil;
-    NSDictionary *params=@{(__bridge id)kSecAttrKeyType:(__bridge id)kSecAttrKeyTypeRSA,
-                           (__bridge id)kSecAttrKeyClass:(__bridge id)kSecAttrKeyClassPublic};
-    SecKeyRef key=SecKeyCreateWithData((__bridge CFDataRef)publicKey,(__bridge CFDictionaryRef)params,NULL);
-    if(!key)return nil;
-    BOOL ok=SecKeyVerifySignature(key,kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256,
-                                (__bridge CFDataRef)signedText,(__bridge CFDataRef)signature,NULL);
-    CFRelease(key);
-    if(!ok)return nil;
-    *version=lines[1];*length=lines[2].integerValue;
-    return [lines[3] dataUsingEncoding:NSASCIIStringEncoding];
-}
-static BOOL ValidPackage(NSURL *file,NSData *expected,NSUInteger length){
-    NSData *mapped=[NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:nil];
-    if(!mapped || mapped.length!=length)return NO;
-    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
-    CC_SHA256(mapped.bytes,(CC_LONG)length,digest);
-    NSMutableString *hex=[NSMutableString string];
-    for(int i=0;i<CC_SHA256_DIGEST_LENGTH;i++)[hex appendFormat:@"%02X",digest[i]];
-    return [[hex dataUsingEncoding:NSASCIIStringEncoding] isEqual:expected];
-}
+
 
 static NSString *KeyName(NSEvent *event) {
     switch(SingleKey(event.keyCode)){
@@ -201,7 +170,8 @@ static NSString *KeyName(NSEvent *event) {
     [step setAccessibilityLabel:Tr(title)];
     if(delay)step.toolTip=Tr(@"Set to 0 ms for immediate suggestions.");
     step.target=self;step.action=@selector(setOption:);
-    NSString *suffix=delay?Tr(@"ms"):min==0?Tr(@"sec"):@"%";
+    if([key isEqual:@"HoverMs"])step.toolTip=Tr(@"Chinese ↔ English with tones. Set to 0 to turn off.");
+    NSString *suffix=(delay || [key isEqual:@"HoverMs"])?Tr(@"ms"):min==0?Tr(@"sec"):@"%";
     NSTextField *value=[NSTextField labelWithString:(delay || step.integerValue)?[NSString stringWithFormat:@"%ld %@",(long)step.integerValue,suffix]:Tr(@"Off")];
     value.frame=NSMakeRect(395,y,94,20);value.alignment=NSTextAlignmentRight;
     [_body addSubview:step];[_body addSubview:value];
@@ -251,8 +221,9 @@ static NSString *KeyName(NSEvent *event) {
         [self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:180];
         [self toggle:@"English suggestions" key:@"Completions" y:140];
         [self step:@"English suggestion delay" key:RTDelayKey min:0 max:RTMaxDelay increment:RTDelayStep y:104];
-        [self toggle:@"Emoji suggestions" key:@"Emoji" y:64];
-        [self label:@"Only completed Chinese selections are learned. Your history stays on this PC." y:36 width:490 size:12 bold:NO];
+        [self step:@"Hover translation" key:@"HoverMs" min:0 max:2000 increment:100 y:68];
+        [self toggle:@"Emoji suggestions" key:@"Emoji" y:28];
+
     }else {
         [self updates];
     }
@@ -264,7 +235,20 @@ static NSString *KeyName(NSEvent *event) {
         [_body.layer addAnimation:slide forKey:@"RustypePage"];
     }
 }
+- (void)automatic:(NSButton *)sender {
+    // This is a machine-wide setting. Only fixed file names are used.
+    NSString *command=sender.state==NSControlStateValueOn?
+        @"do shell script \"/bin/rm -f '/Library/Application Support/Rustype/PauseUpdates'\" with administrator privileges":
+        @"do shell script \"/usr/bin/touch '/Library/Application Support/Rustype/PauseUpdates'\" with administrator privileges";
+    NSAppleScript *script=[[NSAppleScript alloc] initWithSource:command];
+    [script executeAndReturnError:nil];
+    [self draw];
+}
 - (void)updates {
+    NSButton *automatic=[NSButton checkboxWithTitle:Tr(@"Automatic updates every 15 minutes") target:self action:@selector(automatic:)];
+    automatic.frame=NSMakeRect(24,20,495,26);
+    automatic.state=[NSFileManager.defaultManager fileExistsAtPath:RT_PAUSE]?NSControlStateValueOff:NSControlStateValueOn;
+    [_body addSubview:automatic];
     [_body addSubview:[[UpdateCard alloc] initWithFrame:NSMakeRect(24,155,500,210)]];
     NSString *symbol=_failure?@"exclamationmark.triangle.fill":_success?@"checkmark.circle.fill":
         _expected?@"arrow.down.circle.fill":@"arrow.triangle.2.circlepath.circle.fill";
@@ -328,9 +312,13 @@ static NSString *KeyName(NSEvent *event) {
             [Prefs() removeVolatileDomainForName:NSArgumentDomain];
             [Prefs() setVolatileDomain:@{RTDelayKey:ms,@"Language":language,@"IdleSeconds":@3} forName:NSArgumentDomain];
             [self draw];
-            BOOL valid=NO,readout=NO;
+            BOOL valid=NO,readout=NO,hover=NO;
             NSString *expected=[NSString stringWithFormat:@"%@ %@",ms,Tr(@"ms")];
             for(NSView *child in _body.subviews){
+                if([child isKindOfClass:NSStepper.class] && [child.identifier isEqual:@"HoverMs"]) {
+                    NSStepper *step=(NSStepper *)child;
+                    hover=step.minValue==0 && step.maxValue==2000 && step.increment==100 && step.integerValue==700;
+                }
                 if([child isKindOfClass:NSStepper.class] && [child.identifier isEqual:RTDelayKey]){
                     NSStepper *step=(NSStepper *)child;
                     valid=step.minValue==0 && step.maxValue==1000 && step.increment==50 &&
@@ -339,7 +327,7 @@ static NSString *KeyName(NSEvent *event) {
                 if([child isKindOfClass:NSTextField.class] && [[(NSTextField *)child stringValue] isEqual:expected])
                     readout=YES;
             }
-            if(!valid || !readout || [Prefs() integerForKey:@"IdleSeconds"]!=3)return NO;
+            if(!valid || !hover || !readout || [Prefs() integerForKey:@"IdleSeconds"]!=3)return NO;
         }
     }
     [Prefs() removeVolatileDomainForName:NSArgumentDomain];

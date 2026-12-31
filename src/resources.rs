@@ -105,6 +105,29 @@ impl Resources {
         self.bytes().get(SHORTCUTS..ICONS).unwrap_or(&[])
     }
     pub fn icons(&self) -> &[u8] {
-        self.bytes().get(ICONS..).unwrap_or(&[])
+        self.bytes().get(ICONS..REFERENCES).unwrap_or(&[])
+    }
+    // Offsets point into the same read-only mapping as the main dictionary.
+    // Compare bytes directly so unrelated definitions are never decoded.
+    pub(crate) fn reference(&self, key: &str) -> Option<(&str, &str)> {
+        let data = self.bytes();
+        let offsets = data.get(REFERENCES..DEFINITIONS)?;
+        let at = |i: usize| {
+            DEFINITIONS + u32::from_le_bytes(offsets[4 * i..4 * i + 4].try_into().unwrap()) as usize
+        };
+        let (mut lo, mut hi) = (0, offsets.len() / 4 - 1);
+        while lo < hi {
+            let i = (lo + hi) / 2;
+            let line = data.get(at(i)..at(i + 1).checked_sub(1)?)?;
+            let n = line.iter().position(|&b| b == b'\t')?;
+            match line[..n].cmp(key.as_bytes()) {
+                std::cmp::Ordering::Less => lo = i + 1,
+                std::cmp::Ordering::Greater => hi = i,
+                std::cmp::Ordering::Equal => {
+                    return std::str::from_utf8(&line[n + 1..]).ok()?.split_once('\t');
+                }
+            }
+        }
+        None
     }
 }

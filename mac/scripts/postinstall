@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+# Never replace a running updater while it's waiting for Installer.
+if [ "$3" = "/" ]; then
+    name=io.github.poopsterbate.Rustype.Updater
+    if ! /bin/launchctl print "system/$name" >/dev/null 2>&1; then
+        /bin/launchctl bootstrap system "/Library/LaunchDaemons/$name.plist"
+    fi
+fi
+exit 0

@@ -11,6 +11,7 @@
 - (BOOL)key:(uint32_t)key text:(const char **)text replace:(const char **)replace;
 - (void)finish:(BOOL)ok;
 - (void)view:(Page *)page;
+- (NSString *)translation:(NSUInteger)slot;
 - (void)beginEdit;
 - (void)endEdit;
 @end

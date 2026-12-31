@@ -169,12 +169,27 @@ fn main() {
     }
     let icons = pack.len();
     pack.extend(fs::read("data/emoji.pngs").unwrap());
+    println!("cargo:rerun-if-changed=data/glossary.tsv");
+    let glossary = fs::read_to_string("data/glossary.tsv").unwrap();
+    let references = pack.len();
+    let mut offset = 0u32;
+    let mut previous = "";
+    for line in glossary.split_inclusive('\n') {
+        let (key, rest) = line.split_once('\t').unwrap();
+        assert!(key > previous && rest.contains('\t') && rest.ends_with('\n'));
+        previous = key;
+        pack.extend(offset.to_le_bytes());
+        offset += line.len() as u32;
+    }
+    pack.extend(offset.to_le_bytes());
+    let definitions = pack.len();
+    pack.extend(glossary.as_bytes());
     let mut hash = DefaultHasher::new();
     hash.write(&pack[8..]);
     let id = hash.finish();
     pack[..8].copy_from_slice(&id.to_le_bytes());
     fs::write(out.join("layout.rs"), format!(
-        "const WORDS: usize = {words}; const SHORTCUTS: usize = {shortcuts}; const ICONS: usize = {icons}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
+        "const WORDS: usize = {words}; const SHORTCUTS: usize = {shortcuts}; const ICONS: usize = {icons}; const REFERENCES: usize = {references}; const DEFINITIONS: usize = {definitions}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
     fs::write(out.join("Rustype.dat"), pack).unwrap();
     // Only a few hundred distinct endings need to be checked for a prefix.
     fs::write(

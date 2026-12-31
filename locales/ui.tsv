@@ -98,9 +98,10 @@ Enter a GitHub owner/repository or an HTTPS folder.	输入 GitHub 用户名/仓�
 Save	保存	儲存
 No release source configured.	尚未设置更新来源。	尚未設定更新來源。
 Release source saved.	已保存更新来源。	已儲存更新來源。
-Daily update check	每日检查更新	每日檢查更新
-Check daily	每天检查更新	每天檢查更新
-Show an update when one is available.	发现新版本时提醒我。	有新版本時提醒我。
+Automatic updates	自动更新	自動更新
+Check every 15 minutes and install signed releases.	每 15 分钟检查并自动安装已签名的版本。	每 15 分鐘檢查並自動安裝已簽署的版本。
+Automatic updates every 15 minutes	每 15 分钟自动检查并安装更新	每 15 分鐘自動檢查並安裝更新
+Manual update source	手动更新来源	手動更新來源
 Save a source to enable updates.	保存更新来源后可检查更新。	儲存更新來源後即可檢查更新。
 Ready to check for updates.	可以检查更新。	可以檢查更新。
 Check for updates	检查更新	檢查更新
@@ -139,7 +140,11 @@ Reload input method	重新加载输入法	重新載入輸入法
 Switch to a different keyboard first, then click Reload input method.	请先切换到其他键盘，再点击「重新加载输入法」。	請先切換到其他鍵盤，再按一下「重新載入輸入法」。
 Select Rustype again in the input menu to use the installed version.	从输入法菜单重新选择 Rustype 即可使用新版本。	從輸入法選單重新選擇 Rustype 即可使用新版本。
 Quit Rustype in Activity Monitor, then select it in the input menu.	在「活动监视器」中退出 Rustype，然后从输入法菜单重新选择它。	在「活動監視器」中結束 Rustype，然後從輸入法選單重新選擇它。
-Show 中 / EN on the taskbar	在任务栏显示中 / EN	在工作列顯示中 / EN
+Show extra 中 / 英 button	额外显示中 / 英按钮	額外顯示中 / 英按鈕
+Hover translation	悬停翻译	停留翻譯
+Increase Hover translation	增加悬停翻译等待时间	增加停留翻譯等待時間
+Decrease Hover translation	减少悬停翻译等待时间	減少停留翻譯等待時間
+Chinese ↔ English with tones. Set to 0 to turn off.	中英互译，附带声调。设为 0 即可关闭。	中英互譯，附帶聲調。設為 0 即可關閉。
 Left-click to switch. Right-click for Settings.	左键切换中英文，右键打开设置。	按左鍵切換中英文，按右鍵開啟設定。
 Updates are verified before the macOS installer opens.	打开 macOS 安装包前会验证更新签名。	開啟 macOS 安裝程式前會驗證更新簽章。
 Update installed	更新已安装	更新已安裝

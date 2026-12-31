@@ -316,7 +316,16 @@ impl Session {
             let weak = Rc::downgrade(self);
             let timer = weak.clone();
             let suggestions = weak.clone();
+            let hover = weak.clone();
             Popup::new(
+                move |index| {
+                    let s = hover.upgrade()?;
+                    let ctx = s.current.borrow().clone()?;
+                    if unsafe { disabled(&ctx) } {
+                        return None;
+                    }
+                    s.engine().try_borrow().ok()?.translation(index)
+                },
                 move |action| {
                     let _keep_loaded = &lease;
                     if let Some(s) = weak.upgrade() {

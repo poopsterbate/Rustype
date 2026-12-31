@@ -467,6 +467,62 @@ impl Engine {
         }
     }
 
+    fn pronunciation(&self, choice: &Choice, key: &str) -> Option<String> {
+        if !choice
+            .text
+            .starts_with(|c: char| ('\u{3400}'..='\u{9fff}').contains(&c))
+        {
+            return None;
+        }
+        let syllables = spaced(key, choice.ends);
+        if let Some((reading, _)) = self.resources.reference(&format!("{}{key}", choice.text)) {
+            return Some(reading.to_owned());
+        }
+        // For a new name or a learned phrase, follow the candidate's actual
+        // syllable boundaries. Never invent a translation by joining glosses.
+        let mut result = String::new();
+        let mut chars = choice.text.chars();
+        for syllable in syllables.split_whitespace() {
+            let c = chars.next()?;
+            if !result.is_empty() {
+                result.push(' ')
+            }
+            let entry = self.resources.reference(&format!("{c}{syllable}"));
+            result.push_str(entry.map_or(syllable, |(reading, _)| reading));
+        }
+        (chars.next().is_none() && !result.is_empty()).then_some(result)
+    }
+
+    fn spelling<'a>(&'a self, choice: &'a Choice) -> Option<&'a str> {
+        let start = self.consumed();
+        choice
+            .prediction
+            .as_deref()
+            .or_else(|| self.code.get(start..start + choice.len()))
+    }
+
+    // Called only after a deliberate hover, never to commit or rank text.
+    pub fn translation(&self, slot: usize) -> Option<String> {
+        if slot >= PAGE {
+            return None;
+        }
+        let choice = self.choices.get(self.cursor / PAGE * PAGE + slot);
+        let word = if let Some(w) = &self.english {
+            w.items.get(slot)?
+        } else if let Some(view) = &self.unresolved {
+            view.items.get(slot)?
+        } else {
+            &choice?.text
+        };
+        if word.is_ascii() {
+            let (reading, zh) = self.resources.reference(&word.to_ascii_lowercase())?;
+            return Some(format!("{}   ·   {reading}", self.output(zh.to_owned())));
+        }
+        let key = self.spelling(choice?)?;
+        let (reading, meaning) = self.resources.reference(&format!("{word}{key}"))?;
+        (meaning != "-").then(|| format!("{reading}   ·   {meaning}"))
+    }
+
     pub fn view(&self) -> View {
         if let Some(view) = &self.unresolved {
             return view.clone();
@@ -487,7 +543,12 @@ impl Engine {
             Some(key) if key.starts_with(typed) => key[typed.len()..].to_owned(),
             Some(key) => {
                 inferred = 0;
-                format!(" → {}", spaced(key, choice.unwrap().ends))
+                let c = choice.unwrap();
+                format!(
+                    " → {}",
+                    self.pronunciation(c, key)
+                        .unwrap_or_else(|| spaced(key, c.ends))
+                )
             }
             None => String::new(),
         };
@@ -508,10 +569,23 @@ impl Engine {
                     && (!key.starts_with(typed) || (typed.ends_with('n') && key.ends_with("ng")))
                     && key.len() == typed.len() + 1
                 {
-                    hint = format!("  ·  {} {}", index + 1, spaced(key, other.ends));
+                    hint = format!(
+                        "  ·  {} {}",
+                        index + 1,
+                        self.pronunciation(other, key)
+                            .unwrap_or_else(|| spaced(key, other.ends))
+                    );
                     break;
                 }
             }
+        }
+        if let Some(c) = choice
+            && (hint.is_empty() || prediction.is_some_and(|k| k.starts_with(typed)))
+            && let Some(key) = self.spelling(c)
+            && let Some(tones) = self.pronunciation(c, key)
+        {
+            hint.push_str("   ");
+            hint.push_str(&tones);
         }
         View {
             reading: self.output(reading),
@@ -891,7 +965,7 @@ mod tests {
         first.inserted(alternative);
         type_in(&mut first, "sjb");
         assert_eq!(first.view().items[0], "世界杯");
-        assert!(first.view().hint.contains("shi jie bei"));
+        assert!(first.view().hint.contains("shì jiè bēi"));
         first.handle(Action::Back);
         assert!(first.active() && first.code == "sj");
         first.reset();
@@ -915,7 +989,7 @@ mod tests {
             println!("{typed}: {} {} {:?}", view.reading, view.hint, view.items);
             assert_eq!(view.items[0], phrase, "{typed}");
             if phrase == "神经病" {
-                assert!(view.hint.contains("shen jing bing"));
+                assert!(view.hint.contains("shén jīng bìng"));
                 let write = e.handle(Action::Accept).unwrap();
                 assert_eq!(write.code, "shenjingbing");
                 e.inserted(write);
@@ -952,7 +1026,35 @@ mod tests {
         e.inserted(c);
         type_in(&mut e, "cj");
         assert_eq!(e.view().items[0], "创界");
-        assert!(e.view().hint.contains("chuang jie"));
+        assert!(e.view().hint.contains("chuàng jiè"));
+    }
+    #[test]
+    fn translations_are_read_only_and_follow_the_candidate() {
+        let mut e = fresh();
+        for (code, tones, definition) in [
+            ("nihao", "nǐ hǎo", "hello"),
+            ("sjb", "shén jīng bìng", "mental disorder"),
+            ("yinhang", "yín háng", "bank"),
+            ("zhongguo", "zhōng guó", "China"),
+            ("shi", "shì", "to be"),
+        ] {
+            e.reset();
+            type_in(&mut e, code);
+            let before = e.view();
+            assert!(before.hint.contains(tones), "{code} {}", before.hint);
+            let result = e.translation(0).unwrap();
+            assert!(
+                result.contains(tones) && result.contains(definition),
+                "{result}"
+            );
+            assert_eq!(e.view().reading, before.reading);
+            assert!(e.translation(PAGE).is_none());
+        }
+        e.reset();
+        e.english = Some(Word::suggest("Numbar", true, true));
+        assert_eq!(e.translation(0).as_deref(), Some("数字   ·   shù zì"));
+        e.reset();
+        assert!(e.translation(0).is_none());
     }
     #[test]
     fn common_spellings() {
@@ -1041,11 +1143,11 @@ mod tests {
         e.inserted(c);
         type_in(&mut e, "nih");
         assert_eq!(e.view().items[0], "你好");
-        assert_eq!(e.view().hint, "ao");
+        assert_eq!(e.view().hint, "ao   nǐ hǎo");
         e.handle(Action::Letter('a'));
-        assert_eq!(e.view().hint, "o");
+        assert_eq!(e.view().hint, "o   nǐ hǎo");
         e.handle(Action::Letter('o'));
-        assert!(e.view().hint.is_empty());
+        assert_eq!(e.view().hint.trim(), "nǐ hǎo");
     }
     #[test]
     fn malformed_spelling_cannot_be_learned() {

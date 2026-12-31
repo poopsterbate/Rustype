@@ -123,6 +123,42 @@ function Install-RustypeDesktop {
     foreach($p in $props.GetEnumerator()){New-ItemProperty -LiteralPath $removeKey -Name $p.Key -PropertyType String -Value $p.Value -Force | Out-Null}
     foreach($p in 'NoModify','NoRepair'){New-ItemProperty -LiteralPath $removeKey -Name $p -PropertyType DWord -Value 1 -Force | Out-Null}
 }
+function Register-RustypeUpdates {
+    # Only install a task for the installing account. Its action and working
+    # directory are always under Program Files and setup owns registration.
+    $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $name='Rustype Updates '+$sid
+    $service=New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $tasks=$service.GetFolder('\')
+    $existing=$null
+    try {$existing=$tasks.GetTask($name)}catch [System.IO.FileNotFoundException] {}
+    if($existing){
+        $previousAction=$existing.Definition.Actions.Item(1)
+        if($previousAction.Path -ne $program){throw 'Rustype update task name is already in use.'}
+        if($previousAction.Arguments -eq '--automatic' -and $existing.Definition.Principal.RunLevel -eq 1 -and
+           $existing.Definition.Triggers.Item(1).Repetition.Interval -eq 'PT15M'){return}
+    }
+    $task=$service.NewTask(0)
+    $task.RegistrationInfo.Description='Check for signed Rustype releases every 15 minutes and install them when Automatic updates is on.'
+    $task.Principal.UserId=$sid
+    $task.Principal.LogonType=3
+    $task.Principal.RunLevel=1
+    $task.Settings.StartWhenAvailable=$true
+    $task.Settings.DisallowStartIfOnBatteries=$false
+    $task.Settings.StopIfGoingOnBatteries=$false
+    $task.Settings.WakeToRun=$false
+    $task.Settings.MultipleInstances=2
+    $task.Settings.ExecutionTimeLimit='PT12M'
+    $timer=$task.Triggers.Create(1)
+    $timer.StartBoundary=[DateTime]::Now.AddMinutes(15).ToString('yyyy-MM-ddTHH:mm:ss',[Globalization.CultureInfo]::InvariantCulture)
+    $timer.Repetition.Interval='PT15M'
+    $action=$task.Actions.Create(0)
+    $action.Path=$program
+    $action.WorkingDirectory=$root
+    $action.Arguments='--automatic'
+    [void]$tasks.RegisterTaskDefinition($name,$task,6,$sid,$null,3)
+}
 function Remove-RustypeOldEngine {
     # Only prune abandoned engine builds from this channel. Preserve the
     # current build, rollback build and anything still loaded by an editor.
@@ -231,6 +267,10 @@ try {
         elseif(Get-RustypeDll $arch){Invoke-RustypeRegistration $arch "$dir\Rustype-$arch.dll" $true}
     }
     throw
+}
+if([IO.File]::Exists($program)){
+    try {Register-RustypeUpdates}
+    catch {Write-Warning "Windows could not schedule Rustype updates. $($_.Exception.Message)"}
 }
 if($attempted.Count){Write-Output "Rustype loader $hostBuild installed. Reopen apps still using the old keyboard once."}
 Write-Output "Rustype engine $build active. Compatible loaders switch automatically between words."

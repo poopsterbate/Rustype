@@ -34,10 +34,6 @@ static class Preview {
             take.Invoke(instance,new object[]{Path.Combine(args[0],"failure-"+lang+".png"),500,409});
             instance.Close();
             var prefs=new Preferences(true){Theme=lang==3?2:1,Accent=lang==2?0x008577:-1};
-            var alert=new UpdateNotice(prefs,release);
-            if(alert.ShowActivated || alert.ShowInTaskbar)throw new Exception("Alert must not claim focus");
-            take.Invoke(alert,new object[]{Path.Combine(args[0],"notice-"+lang+".png"),380,136});
-            alert.Close();
             var w=new Settings(prefs,release);
             Set(w,"error","Unable to check for updates. Check your connection and try again.");
             Set(w,"updated",Release.Current);

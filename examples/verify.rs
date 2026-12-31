@@ -408,7 +408,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
                 .cast::<ITfLangBarItemButton>()?;
             let mode = || -> Result<String> { Ok(item.GetText()?.to_string()) };
             assert_eq!(mode()?, "中");
-            for expected in ["EN", "中"] {
+            for expected in ["英", "中"] {
                 item.OnClick(
                     TF_LBI_CLK_LEFT,
                     windows::Win32::Foundation::POINT::default(),
@@ -439,7 +439,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             tap()?;
             assert_eq!(read(edit).to_ascii_lowercase(), format!("{before}nih"));
             assert!(popup_visible(), "notice did not appear");
-            assert_eq!(mode()?, "EN");
+            assert_eq!(mode()?, "英");
             std::thread::sleep(std::time::Duration::from_millis(880));
             pump();
             assert!(!popup_visible(), "notice did not dismiss");
@@ -457,7 +457,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
                 read(edit).to_ascii_lowercase(),
                 format!("{before}nihnihao hello the hello, world ")
             );
-            assert_eq!(mode()?, "EN");
+            assert_eq!(mode()?, "英");
             let number_test = || -> Result<()> {
                 let before = read(edit).to_ascii_lowercase();
                 for k in b"NUMBE\tNUMBAR\tNUMBAR " {
@@ -571,7 +571,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             for k in b"AO HELLO" {
                 press(&keys, *k)?;
             }
-            assert_eq!(mode()?, "EN");
+            assert_eq!(mode()?, "英");
             tap()?;
             assert_eq!(mode()?, "中");
             assert_eq!(
@@ -618,7 +618,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             press(&keys, b'O')?;
             wait(1650);
             assert!(popup_visible(), "did not extend timer");
-            assert_eq!(item.GetText()?.to_string(), "EN");
+            assert_eq!(item.GetText()?.to_string(), "英");
             wait(1550);
             assert!(!popup_visible());
             assert_eq!(item.GetText()?.to_string(), "中");

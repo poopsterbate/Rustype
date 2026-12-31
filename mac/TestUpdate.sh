@@ -29,3 +29,9 @@ sudo /usr/sbin/installer -pkg "$PWD/dist/Rustype.pkg" -target /
 wait "$pid"
 grep -Fq "0.0.1 -> $3 passed in PID $pid" "$work/live.log"
 codesign --verify --strict --deep "$target"
+sudo launchctl print system/io.github.poopsterbate.Rustype.Updater | grep 'Updater'
+helper="/Library/Application Support/Rustype"
+test "$(stat -f '%u' "$helper/Updater")" = 0
+test "$(stat -f '%u' "$helper/publisher.der")" = 0
+sudo "$helper/Updater" --check-only
+echo "Scheduled Mac updater registered and verified the live signed feed."

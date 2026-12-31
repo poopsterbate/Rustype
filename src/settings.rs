@@ -13,6 +13,7 @@ pub struct Preferences {
     pub emoji: bool,
     pub seconds: u32,
     pub suggestion_delay_ms: u32,
+    pub hover_ms: u32,
     pub switch_key: u16,
     pub switch_popup: bool,
     pub mode_button: bool,
@@ -46,7 +47,8 @@ impl Preferences {
             completions: get(w!("Completions"), 1) != 0,
             emoji: get(w!("Emoji"), 1) != 0,
             switch_popup: get(w!("SwitchPopup"), 1) != 0,
-            mode_button: get(w!("ModeButton"), 1) != 0,
+            hover_ms: get(w!("HoverMs"), 700).min(2000),
+            mode_button: get(w!("ModeButton"), 0) != 0,
             seconds: get(w!("IdleSeconds"), 3).min(60),
             suggestion_delay_ms: get(w!("SuggestionDelayMs"), 300).min(1000),
             switch_key: match get(w!("SwitchKey"), 16) {

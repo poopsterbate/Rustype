@@ -47,6 +47,7 @@ static BOOL validBundle(void) {
 @interface RTModule : NSObject {
 @public
     const RTApi *api;
+    const char *(*translation)(Session *,uint32_t);
     NSString *version;
 }
 - (instancetype)initVersion:(NSString *)v update:(BOOL)update;
@@ -64,6 +65,7 @@ static BOOL validBundle(void) {
     if(!_library)return nil;
     const RTApi *(*entry)(void)=dlsym(_library,"RustypeEngineV1");
     api=entry?entry():NULL;
+    translation=dlsym(_library,"rt_translation");
     if(!api || api->size!=sizeof(RTApi) || !api->version || strcmp(api->version,v.UTF8String) ||
        !api->map || !api->unmap || !api->create || !api->release || !api->idle || !api->learning ||
        !api->reset || !api->config || !api->key || !api->finish || !api->view)return nil;
@@ -201,5 +203,10 @@ static void filesChanged(ConstFSEventStreamRef stream,void *context,size_t count
     return _current->module->api->key(_current->session,key,text,replace);
 }
 - (void)finish:(BOOL)ok {_current->module->api->finish(_current->session,ok);}
+- (NSString *)translation:(NSUInteger)slot {
+    if(slot>=5 || !_current->module->translation)return nil;
+    const char *result=_current->module->translation(_current->session,(uint32_t)slot);
+    return result?[NSString stringWithUTF8String:result]:nil;
+}
 - (void)view:(Page *)page {_current->module->api->view(_current->session,page);}
 @end

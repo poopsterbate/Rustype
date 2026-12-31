@@ -92,7 +92,7 @@ namespace Rustype {
         static async Task Fetch(string url, Stream target, long limit, IProgress<int> progress) {
             using (var handler = Transport())
             using (var client = new HttpClient(handler))
-            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(progress == null ? 20 : 240))) {
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(limit <= 1024 ? 20 : 240))) {
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("Rustype/" + Current);
                 var location = new Uri(url);
                 for (int redirects = 0; redirects < 6; redirects++) {
@@ -122,9 +122,29 @@ namespace Rustype {
                 throw new InvalidDataException("Too many download redirects.");
             }
         }
-        internal async Task Install(IProgress<int> progress) {
+        // Only the installed, administrator-owned executable runs scheduled
+        // installs. The editable mirror setting is for manual updates only.
+        static string Product() {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Rustype");
+        }
+        static bool StillCurrent() {
+            string path=Path.Combine(Product(),"RustypeSettings.exe");
+            return string.Equals(path,Assembly.GetExecutingAssembly().Location,StringComparison.OrdinalIgnoreCase)
+                && File.Exists(path) && AssemblyName.GetAssemblyName(path).Version==Installed
+                && (File.GetAttributes(Product()) & FileAttributes.ReparsePoint)==0
+                && object.Equals(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Rustype","AutomaticUpdates",1)??1,1);
+        }
+        internal static async Task<int> Automatic() {
+            if (!StillCurrent() || !new System.Security.Principal.WindowsPrincipal(
+                System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(
+                System.Security.Principal.WindowsBuiltInRole.Administrator)) return 1;
+            var next=await Check("poopsterbate/Rustype").ConfigureAwait(false);
+            if(next.Version>Installed)await next.Install(null,true).ConfigureAwait(false);
+            return 0;
+        }
+        internal async Task Install(IProgress<int> progress,bool automatic=false) {
             if (Version <= Installed) throw new InvalidOperationException("This release is already installed or older.");
-            string folder = Path.Combine(Path.GetTempPath(), "Rustype-" + Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(automatic ? Product() : Path.GetTempPath(), "Rustype-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, Package);
             try {
@@ -133,8 +153,9 @@ namespace Rustype {
                 // Deny writes and deletes from final validation until setup exits.
                 using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
                     Validate(locked);
+                    if(automatic && !StillCurrent())return;
                     var start = new ProcessStartInfo(path, "--quiet") {
-                        UseShellExecute = true, Verb = "runas", WorkingDirectory = Environment.SystemDirectory
+                        UseShellExecute = !automatic, Verb = automatic ? "" : "runas", CreateNoWindow=automatic, WorkingDirectory = Environment.SystemDirectory
                     };
                     using (var setup = Process.Start(start)) {
                         setup.WaitForExit();

@@ -66,6 +66,10 @@ while True:
     entries[path] = (mode, data[pos:pos+size])
     pos += size
 
+job = plistlib.loads(entries["./Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist"][1])
+assert job["StartInterval"] == 900 and job["ProgramArguments"] == ["/Library/Application Support/Rustype/Updater"]
+assert entries["./Library/Application Support/Rustype/Updater"][0] & 0o111
+assert entries["./Library/Application Support/Rustype/publisher.der"][1] == entries["./Applications/Rustype Settings.app/Contents/Resources/publisher.der"][1]
 for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype Settings")):
     bundle = f"./{folder}/{exe}.app/Contents/"
     meta = plistlib.loads(entries[bundle+"Info.plist"][1])
@@ -95,7 +99,7 @@ for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype 
             cpus.remove(cpu)
             image=engine[offset:offset+length]
             assert struct.unpack_from("<II",image)==(0xfeedfacf,cpu)
-            assert b"_RustypeEngineV1" in image and b"/usr/lib/libsqlite3" in image
+            assert b"_rt_translation" in image and b"_RustypeEngineV1" in image and b"/usr/lib/libsqlite3" in image
             assert f"RustypeEngine-{version}.dylib".encode() in image
         assert not cpus
         print("Versioned engine, V1 bridge and system SQLite passed on both architectures")

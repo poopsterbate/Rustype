@@ -8,7 +8,7 @@ static NSUserDefaults *Prefs(void) {
     static NSUserDefaults *p;
     if (!p) {
         p=[[NSUserDefaults alloc] initWithSuiteName:RTDomain];
-        [p registerDefaults:@{@"Scale":@100,@"Spacing":@1,@"IdleSeconds":@3,RTDelayKey:@(RTDefaultDelay),
+        [p registerDefaults:@{@"HoverMs":@700,@"Scale":@100,@"Spacing":@1,@"IdleSeconds":@3,RTDelayKey:@(RTDefaultDelay),
           @"AutoEnglish":@YES,@"Completions":@YES,@"Emoji":@YES,@"SwitchKey":@57,@"SwitchPopup":@YES}];
     }
     return p;

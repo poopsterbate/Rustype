@@ -5,6 +5,7 @@ use std::ffi::{CString, c_char};
 
 #[derive(Default)]
 pub struct Session {
+    translation: CString,
     manual: bool,
     engine: Engine,
     strings: Vec<CString>,
@@ -227,6 +228,15 @@ pub extern "C" fn rt_view(s: &mut Session, page: &mut Page) {
     page.page = view.page as u32;
     page.pages = view.pages as u32;
     page.unnumbered = view.english as u32;
+}
+// Optional symbol. Keep the V1 page layout intact for live upgrades.
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_translation(s: &mut Session, index: u32) -> *const c_char {
+    let Some(text) = s.engine.translation(index as usize) else {
+        return std::ptr::null();
+    };
+    s.translation = CString::new(text).unwrap_or_default();
+    s.translation.as_ptr()
 }
 #[cfg(test)]
 mod tests {

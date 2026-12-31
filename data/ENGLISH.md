@@ -1,3 +1,20 @@
+# Offline Chinese and English reference
+
+[CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), maintained
+by the CC-CEDICT community and published by MDBG, supplies readings and senses.
+It continues CEDICT, copyright © 1997, 1998 Paul Andrew Denisowski.
+The source and Rustype's adapted glossary are available under
+[CC BY-SA 4.0](CC-BY-SA-4.0.txt). The snapshot is dated December 30, 2026
+(UTC). The original gzip SHA-256 is
+`904FE352D10764EE583EA28D1B08BF142C95FBA5C6C227E4CC70CF761EA547C2`.
+
+`python scripts/glossary.py path/to/cedict.gz` filters to supported words,
+converts tone numbers to diacritics, shortens definitions, adds selected
+common meanings and builds an English reverse index ranked for everyday use.
+The result in `data/glossary.tsv` uses a single representative meaning or
+reading for ambiguous entries. The spelling and frequency filters use the
+existing Rustype input dictionaries. No cloud translation is involved.
+
 # English completions
 
 [FrequencyWords by Hermit Dave](https://github.com/hermitdave/FrequencyWords)

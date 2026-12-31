@@ -325,7 +325,7 @@ impl ITfLangBarItemButton_Impl for Button_Impl {
     }
     fn GetText(&self) -> Result<BSTR> {
         Ok(BSTR::from(if self.state.english.get() {
-            "EN"
+            "英"
         } else {
             "中"
         }))
@@ -342,37 +342,101 @@ impl ITfLangBarItemButton_Impl for Button_Impl {
     }
 }
 
-// Draw the glyphs on the device pixel grid so both fit even at 16 px.
-// A fresh icon belongs to TSF, which destroys it after display.
+// Render a real Chinese glyph at 4x only when TSF requests an icon.
 fn pixels(english: bool, color: u32, size: usize) -> Vec<u32> {
     let fg = if ((color >> 16) * 299 + ((color >> 8) & 255) * 587 + (color & 255) * 114) > 156000 {
-        0x101010
+        0x101010u32
     } else {
         0xffffff
     };
-    let mut data = Vec::with_capacity(size * size);
-    for j in 0..size {
-        for i in 0..size {
-            let x = (2 * i + 1) * 8 / size;
-            let y = (2 * j + 1) * 8 / size;
-            let edge = x.min(15 - x) + y.min(15 - y) < 2;
-            let ink = if english {
-                (4..=11).contains(&y)
-                    && ((2..=6).contains(&x) && (x == 2 || x == 3 || matches!(y, 4 | 7 | 11))
-                        || x == 8
-                        || x == 13
-                        || (9..=12).contains(&x) && x == 9 + (y - 4) / 2)
-            } else {
-                ((7..=8).contains(&x) && (2..=13).contains(&y))
-                    || ((3..=12).contains(&x) && matches!(y, 4 | 10))
-                    || (matches!(x, 3 | 12) && (4..=10).contains(&y))
-            };
-            data.push(if edge {
-                0
-            } else {
-                0xff000000 | if ink { fg } else { color }
-            });
+    let n = (size * 4) as i32;
+    let mut data = vec![0; size * size];
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return data;
         }
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: n,
+                biHeight: -n,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = null_mut();
+        let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        let font = CreateFontW(
+            -n * 4 / 5,
+            0,
+            0,
+            0,
+            550,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET as u32,
+            0,
+            0,
+            ANTIALIASED_QUALITY as u32,
+            0,
+            w!("Microsoft YaHei UI"),
+        );
+        if !bmp.is_null() && !font.is_null() && !bits.is_null() {
+            let prev = SelectObject(dc, bmp);
+            let prevfont = SelectObject(dc, font);
+            let mut rect = windows_sys::Win32::Foundation::RECT {
+                left: 0,
+                top: 0,
+                right: n,
+                bottom: n,
+            };
+            FillRect(dc, &rect, GetStockObject(BLACK_BRUSH));
+            SetTextColor(dc, 0xffffff);
+            SetBkMode(dc, TRANSPARENT as i32);
+            DrawTextW(
+                dc,
+                if english { w!("英") } else { w!("中") },
+                1,
+                &mut rect,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            );
+            GdiFlush();
+            let samples = std::slice::from_raw_parts(bits.cast::<u32>(), (n * n) as usize);
+            let r = size as f32 * 0.24;
+            for y in 0..size {
+                for x in 0..size {
+                    let mut ink = 0;
+                    for j in 0..4 {
+                        for i in 0..4 {
+                            ink += samples[(4 * y + j) * n as usize + 4 * x + i] & 255;
+                        }
+                    }
+                    let t = (ink / 16 * 115 / 100).min(255);
+                    let edge = |x: usize| (r - 0.5 - x.min(size - 1 - x) as f32).max(0.);
+                    let alpha = ((r + 0.5 - edge(x).hypot(edge(y))).clamp(0., 1.) * 255.) as u32;
+                    let channel = |s: u32| {
+                        ((((color >> s) & 255) * (255 - t) + ((fg >> s) & 255) * t) / 255 * alpha
+                            / 255)
+                            << s
+                    };
+                    data[y * size + x] = alpha << 24 | channel(16) | channel(8) | channel(0);
+                }
+            }
+            SelectObject(dc, prevfont);
+            SelectObject(dc, prev);
+        }
+        if !font.is_null() {
+            DeleteObject(font);
+        }
+        if !bmp.is_null() {
+            DeleteObject(bmp);
+        }
+        DeleteDC(dc);
     }
     data
 }
@@ -479,7 +543,7 @@ mod tests {
             assert_eq!(button.GetStatus()?, TF_LBI_STATUS_HIDDEN);
             assert_eq!(flags.get(), TF_LBI_STATUS);
             button.Show(true)?;
-            for (english, expected) in [(false, "中"), (true, "EN")] {
+            for (english, expected) in [(false, "中"), (true, "英")] {
                 state.english.set(english);
                 state.notify(TF_LBI_ICON);
                 assert_eq!(flags.get(), TF_LBI_ICON);

@@ -26,7 +26,7 @@ mkdir -p "$ime/Contents/Frameworks"
 engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"
 link_engine() {
     clang -arch "$arch" -Os -dynamiclib mac/Exports.c "$lib" -DRT_VERSION="\"$1\"" \
-        -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1 -install_name "@rpath/RustypeEngine-$1.dylib" \
+        -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1,-exported_symbol,_rt_translation -install_name "@rpath/RustypeEngine-$1.dylib" \
         -liconv -lz -lsqlite3 -framework SystemConfiguration -framework Security -o "$2"
 }
 for arch in arm64 x86_64; do
@@ -61,8 +61,15 @@ PY
         link_engine 0.0.1 "$work/fixture.dylib"
     fi
     clang mac/Input.m mac/Live.m -framework InputMethodKit -framework Carbon -framework CoreServices -framework QuartzCore "${options[@]}" -o "$work/input-$arch"
+    clang mac/Background.m -DRT_VERSION="\"$version\"" -arch "$arch" -Os -fobjc-arc -framework Foundation -framework Security -o "$work/auto-$arch"
     clang mac/Settings.m -framework Carbon -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
 done
+auto="$work/payload/Library/Application Support/Rustype/Updater"
+lipo -create "$work/auto-arm64" "$work/auto-x86_64" -output "$auto"
+strip -x "$auto"
+codesign --force --sign "${MAC_APP_IDENTITY:--}" "$auto"
+codesign --verify --strict "$auto"
+chmod 755 mac/scripts/postinstall
 lipo -create "$work/engine-arm64" "$work/engine-x86_64" -output "$engine"
 strip -x "$engine"
 codesign --force --sign "${MAC_APP_IDENTITY:--}" "$engine"
@@ -90,7 +97,7 @@ for item in items:
     item['BundleOverwriteAction']='upgrade'
 with open(p,'wb') as f: plistlib.dump(items,f)
 PY
-pkgbuild --root "$work/payload" --component-plist "$work/components.plist" --install-location / --identifier io.github.poopsterbate.Rustype.pkg --version "$version" "$work/RustypeCore.pkg"
+pkgbuild --root "$work/payload" --scripts mac/scripts --ownership recommended --component-plist "$work/components.plist" --install-location / --identifier io.github.poopsterbate.Rustype.pkg --version "$version" "$work/RustypeCore.pkg"
 if [[ -z "${MAC_INSTALLER_IDENTITY:-}" ]]; then
     productbuild --distribution mac/Distribution.xml --resources "$work/localized" --package-path "$work" "$work/Rustype.pkg"
 else
