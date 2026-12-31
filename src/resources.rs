@@ -81,11 +81,14 @@ mod storage {
 }
 #[cfg(not(all(any(windows, target_os = "macos"), feature = "shared-data", not(test))))]
 mod storage {
+    // A named allocation keeps the dictionary in a single file-backed
+    // segment even when the accessor is inlined across Rust codegen units.
+    static DATA: [u8; super::LENGTH] = *include_bytes!(concat!(env!("OUT_DIR"), "/Rustype.dat"));
     #[derive(Default, Clone)]
     pub struct Resources {}
     impl Resources {
         pub(super) fn bytes(&self) -> &[u8] {
-            include_bytes!(concat!(env!("OUT_DIR"), "/Rustype.dat"))
+            &DATA
         }
     }
 }

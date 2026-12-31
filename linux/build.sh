@@ -14,6 +14,10 @@ mkdir -p "$lib" "$root/DEBIAN" "$doc" "$root/usr/share/ibus/component" "$root/li
 # Two engines overlap during a live handoff. Share one set of SQLite file
 # locks and WAL state, including when the old connection closes.
 cargo build --release --locked -p rustype --features ibus --lib --bin rustype-ibus
+# The embedded dictionary is ~27 MB. Catch accidental duplicate copies.
+engine_bytes=$(stat -c %s target/release/librustype.so)
+echo "Linux engine including dictionary: $engine_bytes bytes"
+test "$engine_bytes" -lt 35000000
 ldd -r target/release/librustype.so > "$work/links"
 grep 'libsqlite3.so' "$work/links"
 if grep 'undefined symbol\|not found' "$work/links"; then exit 1; fi
@@ -56,6 +60,6 @@ Description: Offline Pinyin input method for IBus
  Chinese and English input with local learning, tone marks and offline
  translations. Uses the desktop's candidate panel and signed updates.
 EOF
-dpkg-deb --build --root-owner-group -Zxz "$root" dist/Rustype-Linux.deb
+dpkg-deb --build --root-owner-group -Zxz -z9 "$root" dist/Rustype-Linux.deb
 dpkg-deb --info dist/Rustype-Linux.deb
 sha256sum dist/Rustype-Linux.deb
