@@ -118,15 +118,12 @@ fn words_out(h: &History) -> Result<String> {
         if !valid(&code, &word, ends) {
             continue;
         }
-        let (uses, recent, priority) = (
-            r.get::<_, u32>(3)?,
-            r.get::<_, u32>(4)?,
-            r.get::<_, bool>(5)?,
-        );
+        let (uses, recent, priority) =
+            (r.get::<_, u32>(3)?, r.get::<_, u32>(4)?, r.get::<_, i8>(5)?);
         writeln!(
             out,
             "{code}\t{word}\t{ends}\t{uses}\t{recent}\t{}",
-            u8::from(priority)
+            priority
         )?;
         if out.len() > LIMIT {
             return Err("too large".into());
@@ -147,7 +144,7 @@ fn words_in(h: &mut History, text: &str) -> Result<()> {
     {
         let mut put = tx.prepare(
             "INSERT INTO choices VALUES(?1,?2,?3,?4,?5,
-                ?6 AND NOT EXISTS (SELECT 1 FROM choices WHERE code=?1 AND priority=1))
+                CASE WHEN ?6>0 AND EXISTS (SELECT 1 FROM choices WHERE code=?1 AND priority=?6) THEN 0 ELSE ?6 END)
               ON CONFLICT(code,written) DO UPDATE SET
                 uses=max(uses,excluded.uses),recent=max(recent,excluded.recent)",
         )?;
@@ -160,10 +157,10 @@ fn words_in(h: &mut History, text: &str) -> Result<()> {
             let ends = next()?.parse::<u64>()?;
             let uses = next()?.parse::<u32>()?;
             let recent = next()?.parse::<u32>()?;
-            let priority = next()?.parse::<u8>()?;
+            let priority = next()?.parse::<i8>()?;
             if it.next().is_some()
                 || !valid(code, word, ends)
-                || priority > 1
+                || !(-1..=2).contains(&priority)
                 || uses == 0
                 || recent == 0
             {

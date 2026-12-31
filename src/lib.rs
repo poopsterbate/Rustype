@@ -14,6 +14,7 @@ mod packs;
 #[cfg(windows)]
 mod popup;
 mod resources;
+mod sentence;
 #[cfg(windows)]
 mod settings;
 mod spelling;

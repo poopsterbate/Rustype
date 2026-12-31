@@ -94,16 +94,36 @@ fn main() {
     rows.sort_unstable();
     assert!(rows.len() > 500_000);
     println!("cargo:rustc-env=RUSTYPE_ENTRIES={}", rows.len());
-    let mut idx = Vec::new();
+    println!("cargo:rerun-if-changed=data/context.txt");
+    println!("cargo:rerun-if-changed=data/context.bin");
+    let vocab = fs::read_to_string("data/context.txt").unwrap();
+    let ids: std::collections::HashMap<_, _> = vocab
+        .lines()
+        .enumerate()
+        .map(|(id, text)| (text, id as u16))
+        .collect();
+    assert_eq!(ids.len(), 65535);
+    let mut prefixes = Vec::<u8>::new();
+    let mut base = 0;
+    let mut idx = Vec::<u8>::new();
     let mut buf = Vec::new();
     let mut previous = "";
     let mut short = Vec::new();
     let mut slot = 0u32;
     for (code, weight, text, ends) in &rows {
         if previous != code {
-            idx.extend((buf.len() as u32).to_le_bytes());
-            buf.push(code.len() as u8);
-            buf.extend(code.as_bytes());
+            let key = spelling::prefix(code.as_bytes());
+            while prefixes.len() / 8 <= key {
+                base = buf.len();
+                prefixes.extend(((idx.len() / 3) as u32).to_le_bytes());
+                prefixes.extend((base as u32).to_le_bytes());
+            }
+            let relative = buf.len() - base;
+            assert!(relative < 1 << 24);
+            idx.extend(&(relative as u32).to_le_bytes()[..3]);
+            let suffix = &code.as_bytes()[3.min(code.len())..];
+            buf.push(suffix.len() as u8);
+            buf.extend(suffix);
             previous = code;
             slot = 0;
         }
@@ -119,7 +139,7 @@ fn main() {
         {
             // Reference an existing dictionary group and entry. Don't store
             // another copy of the Hanzi, Pinyin or syllable boundaries.
-            let group = idx.len() / 4 - 1;
+            let group = idx.len() / 3 - 1;
             assert!(group < 1 << 24);
             let rank = if matches!(text.as_str(), "神经病" | "你好") {
                 u32::MAX
@@ -144,15 +164,26 @@ fn main() {
         buf.push(w as u8);
         let bits = (ends & !(1 << code.len())) >> 1;
         buf.extend(&bits.to_le_bytes()[..(code.len() - 1).div_ceil(8)]);
-        buf.push(u8::try_from(text.len()).unwrap());
+        // Tag only common words so the long tail needs no extra field.
+        assert!(text.len() < 128);
+        if let Some(&id) = ids.get(text.as_str()) {
+            buf.push(text.len() as u8 | 128);
+            buf.extend(id.to_le_bytes());
+        } else {
+            buf.push(text.len() as u8);
+        }
         buf.extend(text.as_bytes());
     }
-    idx.extend((buf.len() as u32).to_le_bytes());
+    while prefixes.len() / 8 <= spelling::PREFIXES {
+        prefixes.extend(((idx.len() / 3) as u32).to_le_bytes());
+        prefixes.extend((buf.len() as u32).to_le_bytes());
+    }
     println!("cargo:rerun-if-changed=data/emoji.pngs");
     // One file for both architectures. The fingerprint identifies the
     // matching engine build, not a substitute for signed release checks.
     use std::hash::{DefaultHasher, Hasher};
     let mut pack = vec![0u8; 8];
+    pack.extend(prefixes);
     let words = pack.len() + idx.len();
     let shortcuts = words + buf.len();
     pack.extend(idx);
@@ -171,6 +202,8 @@ fn main() {
         pack.extend(reference.to_le_bytes());
         count += 1;
     }
+    let context = pack.len();
+    pack.extend(fs::read("data/context.bin").unwrap());
     let icons = pack.len();
     // AppKit renders color emoji natively. Omit Windows-only artwork
     // from the universal package, keeping exactly the same candidate keys.
@@ -243,7 +276,7 @@ fn main() {
     let id = hash.finish();
     pack[..8].copy_from_slice(&id.to_le_bytes());
     fs::write(out.join("layout.rs"), format!(
-        "const WORDS: usize = {words}; const SHORTCUTS: usize = {shortcuts}; const ICONS: usize = {icons}; const REFERENCES: usize = {references}; const GLOSSARY_INDEX: usize = {glossary_index}; const DEFINITIONS: usize = {definitions}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
+        "const WORDS: usize = {words}; const SHORTCUTS: usize = {shortcuts}; const CONTEXT: usize = {context}; const ICONS: usize = {icons}; const REFERENCES: usize = {references}; const GLOSSARY_INDEX: usize = {glossary_index}; const DEFINITIONS: usize = {definitions}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
     fs::write(out.join("Rustype.dat"), pack).unwrap();
     // Only a few hundred distinct endings need to be checked for a prefix.
     fs::write(

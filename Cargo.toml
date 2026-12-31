@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "rustype"
-version = "1.3.0"
+version = "1.4.0"
 license = "GPL-3.0-only"
 repository = "https://github.com/poopsterbate/Rustype"
 edition = "2024"

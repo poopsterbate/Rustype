@@ -102,7 +102,10 @@ impl Resources {
         )
     }
     pub fn shortcuts(&self) -> &[u8] {
-        self.bytes().get(SHORTCUTS..ICONS).unwrap_or(&[])
+        self.bytes().get(SHORTCUTS..CONTEXT).unwrap_or(&[])
+    }
+    pub fn context(&self) -> &[u8] {
+        self.bytes().get(CONTEXT..ICONS).unwrap_or(&[])
     }
     #[cfg(any(windows, test))]
     pub fn icons(&self) -> &[u8] {

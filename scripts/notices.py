@@ -29,6 +29,36 @@ See ENGLISH.md and EMOJI.md for provenance, modifications and license links.
 The Windows build includes SQLite, dedicated to the public domain.
 https://sqlite.org/copyright.html
 
+Chinese sentence statistics adapted by Rustype from Glimmer data-v10
+https://github.com/OpenFabrica/glimmer/releases/tag/data-v10
+Derived from Chinese Wikipedia contributors (CC BY-SA 4.0) and LCCC
+(Tsinghua CoAI, MIT). Pruned, reordered and quantized word and pair
+tables are licensed under CC BY-SA 4.0 AND MIT. See CC-BY-SA-4.0.txt.
+https://creativecommons.org/licenses/by-sa/4.0/
+https://github.com/thu-coai/CDial-GPT
+
+MIT License
+
+Copyright (c) 2020 lemon234071
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 Third-party Rust components (including build tools)
 """)
     for text, names in texts.items():

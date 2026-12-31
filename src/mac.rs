@@ -38,6 +38,13 @@ impl Session {
         if (0xe001..=0xe003).contains(&k) {
             return Some(Choose((k - 0xe001) as usize));
         }
+        if (0xe010..=0xe012).contains(&k) {
+            use crate::engine::Preference::*;
+            return self
+                .engine
+                .editable()
+                .then_some(Customize([Pin, Demote, Forget][(k - 0xe010) as usize]));
+        }
         let c = char::from_u32(k)?;
         let foreign = self.engine.packs.iter().any(|p| p.accepts(c));
         if let Some(w) = &self.engine.english {

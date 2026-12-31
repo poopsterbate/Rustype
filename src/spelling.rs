@@ -17,3 +17,10 @@ pub fn initials(code: &str, ends: u64) -> Option<u32> {
     }
     (n >= 2).then_some(key)
 }
+// Preserve lexicographic order. Zero pads prefixes shorter than three letters.
+pub const PREFIXES: usize = 27 * 27 * 27;
+pub fn prefix(key: &[u8]) -> usize {
+    (0..3).fold(0, |v, i| {
+        v * 27 + key.get(i).map_or(0, |b| (b - b'a' + 1) as usize)
+    })
+}

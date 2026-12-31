@@ -544,6 +544,12 @@ static int verify(RTInput *s);
         }
     }
     [self expired];
+    if(_marked && shortcuts==(NSEventModifierFlagControl|NSEventModifierFlagShift)){
+        NSString *key=event.charactersIgnoringModifiers.lowercaseString;
+        if([key isEqualToString:@"p"])return [self process:0xe010 client:sender];
+        if([key isEqualToString:@"d"])return [self process:0xe011 client:sender];
+        if([key isEqualToString:@"f"])return [self process:0xe012 client:sender];
+    }
     if(event.modifierFlags&(NSEventModifierFlagCommand|NSEventModifierFlagControl|NSEventModifierFlagOption)){
         [self commitComposition:sender]; return NO;
     }

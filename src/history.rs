@@ -4,14 +4,14 @@ use std::{path::Path, time::Duration};
 
 pub struct History(pub(crate) Connection);
 
-const EXACT: &str = "SELECT written, ends FROM choices WHERE code=?1 AND (ends & ?2)=?2
+const EXACT: &str = "SELECT written, ends, priority FROM choices WHERE code=?1 AND (ends & ?2)=?2
      ORDER BY priority DESC, uses DESC, recent DESC LIMIT 256";
 const PREDICT: &str = "SELECT code,written,ends FROM choices
-     WHERE code>?1 AND code<?2 AND (ends & ?3)=?3 AND (ends & ?4)=0
+     WHERE priority>=0 AND code>?1 AND code<?2 AND (ends & ?3)=?3 AND (ends & ?4)=0
      ORDER BY priority DESC, uses DESC, recent DESC LIMIT 32";
 const INITIALS: &str = "SELECT s.code,s.written,c.ends FROM initials AS s
     JOIN choices AS c ON c.code=s.code AND c.written=s.written
-    WHERE s.shortcut=?1 ORDER BY c.priority DESC,c.uses DESC,c.recent DESC LIMIT 16";
+    WHERE s.shortcut=?1 AND c.priority>=0 ORDER BY c.priority DESC,c.uses DESC,c.recent DESC LIMIT 16";
 const INDEX_WORD: &str = "INSERT OR IGNORE INTO initials(shortcut,code,written) VALUES(?1,?2,?3)";
 
 impl History {
@@ -103,18 +103,26 @@ impl History {
             .collect())
     }
 
+    #[cfg(test)]
     pub fn get(&self, code: &str, required: u64) -> Result<Vec<Choice>> {
+        self.ranked(code, required)
+            .map(|list| list.into_iter().map(|(c, _)| c).collect())
+    }
+    pub fn ranked(&self, code: &str, required: u64) -> Result<Vec<(Choice, bool)>> {
         let mut q = self.0.prepare_cached(EXACT)?;
         let candidates = q.query_map(params![code, required as i64], |row| {
-            Ok(Choice {
-                text: row.get(0)?,
-                ends: row.get::<_, i64>(1)? as u64,
-                prediction: None,
-            })
+            Ok((
+                Choice {
+                    text: row.get(0)?,
+                    ends: row.get::<_, i64>(1)? as u64,
+                    prediction: None,
+                },
+                row.get::<_, i64>(2)? < 0,
+            ))
         })?;
         Ok(candidates
             .flatten()
-            .filter(|c| {
+            .filter(|(c, _)| {
                 c.ends != 0
                     && c.len() == code.len()
                     && c.text.chars().count() == c.ends.count_ones() as usize
@@ -163,6 +171,45 @@ impl History {
             .collect())
     }
 
+    // Priority 1 remains the temporary boost for a newly composed phrase.
+    // Manual pins and demotions survive normal learning and app restarts.
+    pub fn customize(
+        &mut self,
+        code: &str,
+        c: &Choice,
+        op: crate::engine::Preference,
+    ) -> Result<()> {
+        use crate::engine::Preference::*;
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if op == Forget {
+            tx.execute(
+                "DELETE FROM initials WHERE code=?1 AND written=?2",
+                params![code, c.text],
+            )?;
+            tx.execute(
+                "DELETE FROM choices WHERE code=?1 AND written=?2",
+                params![code, c.text],
+            )?;
+        } else {
+            if op == Pin {
+                tx.execute(
+                    "UPDATE choices SET priority=0 WHERE code=?1 AND priority=2",
+                    [code],
+                )?;
+            }
+            tx.execute("INSERT INTO choices VALUES (?1,?2,?3,1,
+                (SELECT COALESCE(MAX(recent),0)+1 FROM choices WHERE code=?1),?4)
+                ON CONFLICT(code,written) DO UPDATE SET priority=excluded.priority,recent=excluded.recent,ends=excluded.ends",
+                params![code,c.text,c.ends as i64,if op==Pin{2}else{-1}])?;
+            if let Some(key) = crate::spelling::initials(code, c.ends) {
+                tx.execute(INDEX_WORD, params![key, code, c.text])?;
+            }
+        }
+        tx.commit()
+    }
+
     // Write only completed selections. A user-built combination leads the
     // next list even if a competing word has a long usage history. Once a
     // choice is made for that spelling, normal count/recency ordering resumes.
@@ -177,7 +224,7 @@ impl History {
                 "INSERT INTO choices VALUES(?1, ?2, ?3, 1,
                     (SELECT COALESCE(MAX(recent),0)+1 FROM choices WHERE code=?1), ?4)
                  ON CONFLICT(code,written) DO UPDATE SET
-                    ends=excluded.ends,uses=uses+1,recent=excluded.recent,priority=excluded.priority")?;
+                    ends=excluded.ends,uses=uses+1,recent=excluded.recent,priority=CASE WHEN priority IN (-1,2) THEN priority ELSE excluded.priority END")?;
             let (mut pos, mut ends, mut whole) = (0, 0u64, String::new());
             for part in parts {
                 let key = &code[pos..pos + part.len()];

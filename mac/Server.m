@@ -97,12 +97,11 @@ static int verifyUpdate(void) {
     return 0;
 }
 static IMKServer *server;
-int main(int argc,const char **argv) {
+bool rt_start_server(bool watch){ @autoreleasepool {return [RTInput startWatching:watch];} }
+int rt_verify_typing(void){ @autoreleasepool {return [RTInput verifyTyping];} }
+int rt_verify_update(void){ @autoreleasepool {return verifyUpdate();} }
+int rt_run_server(void) {
     @autoreleasepool {
-        BOOL test=argc==2 && !strcmp(argv[1],"--test");
-        if(![RTInput startWatching:!test])return 10;
-        if(test)return [RTInput verifyTyping];
-        if(argc==2 && !strcmp(argv[1],"--test-update"))return verifyUpdate();
         [NSApplication sharedApplication];
         NSBundle *bundle=NSBundle.mainBundle;
         server=[[IMKServer alloc] initWithName:[bundle objectForInfoDictionaryKey:@"InputMethodConnectionName"] bundleIdentifier:bundle.bundleIdentifier];

@@ -1,0 +1,7 @@
+# Sentence statistics
+
+The count tables in context.bin and context.txt are Rustype adaptations of the Chinese [Glimmer data-v10](https://github.com/OpenFabrica/glimmer/releases/tag/data-v10) language model, distributed as CC BY-SA 4.0 AND MIT. They use Chinese Wikipedia contributors’ text ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)) and Tsinghua CoAI’s [LCCC](https://github.com/thu-coai/CDial-GPT) counts under MIT. See [Glimmer's data notes](https://github.com/OpenFabrica/glimmer/blob/macos-v0.1.13/docs/design/landscape.md). The adapted tables retain those terms. See CC-BY-SA-4.0.txt and the MIT notice in NOTICE.txt.
+
+The offline generator selects a frequency-ranked vocabulary, discards low-count pairs, quantizes the remaining likelihoods and removes all training text, trigram tables and lookup structures from the runtime data. The source counts include Wikipedia, so overlap with public encyclopedia benchmarks is possible. No benchmark inputs or personal typing records are inputs to the generator.
+
+To reproduce, download glimmer-data.tar.gz from data-v10. Verify SHA-256 5a99123a629289e3a2728eff9ed33936dd44585661c17a2bd863a6e27d8d4e25 and extract lm.qj. Its SHA-256 is 531b3cc66de3033702f4a6a6ffaaf641f333a63f56eded60dd84ca912a4db1fd. From the project root run `rustc --edition=2024 -O scripts/Model.rs -o model` then `./model path/to/lm.qj`. Normal builds use the checked-in tables and require no model downloads.

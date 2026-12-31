@@ -10,7 +10,14 @@ pub const PAGE: usize = 5;
 const MAX: usize = 63;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Preference {
+    Pin,
+    Demote,
+    Forget,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Customize(Preference),
     Letter(char),
     Separator,
     Back,
@@ -238,6 +245,7 @@ fn lookup(
     if code.is_empty() {
         return list;
     }
+    let mut demoted = Vec::new();
     let best = paths(resources, code, required);
     let mut seen = HashSet::new();
     // Show normal syllable boundaries first. For example, chuang|jie
@@ -261,11 +269,15 @@ fn lookup(
             continue;
         }
         if let Some(h) = history
-            && let Ok(learned) = h.get(key, need)
+            && let Ok(learned) = h.ranked(key, need)
         {
-            for choice in learned {
+            for (choice, lower) in learned {
                 if seen.insert(choice.text.clone()) {
-                    list.push(choice)
+                    if lower {
+                        demoted.push(choice)
+                    } else {
+                        list.push(choice)
+                    }
                 }
             }
         }
@@ -300,9 +312,18 @@ fn lookup(
             && raw.peek().is_none()
             && let Some((_, sentence)) = &best[0]
             && sentence.ends.count_ones() >= 3
-            && seen.insert(sentence.text.clone())
         {
-            list.push(sentence.clone());
+            let valid = best.iter().enumerate().fold(0u64, |mask, (i, entry)| {
+                mask | (u64::from(entry.is_some()) << i)
+            });
+            for choice in crate::sentence::rank(resources, code, required, valid) {
+                if seen.insert(choice.text.clone()) {
+                    list.push(choice);
+                }
+            }
+            if list.len() < 3 && seen.insert(sentence.text.clone()) {
+                list.push(sentence.clone());
+            }
         }
         for (text, ends, _) in raw {
             if seen.insert(text.to_owned()) {
@@ -314,10 +335,40 @@ fn lookup(
             }
         }
     }
+    let at = list.len().min(PAGE - 1);
+    list.splice(at..at, demoted);
     list
 }
 
 impl Engine {
+    pub(crate) fn editable(&self) -> bool {
+        self.history.is_some()
+            && self.english.is_none()
+            && self.unresolved.is_none()
+            && self.choices.get(self.cursor).is_some_and(|c| {
+                c.prediction.is_none()
+                    && !c.text.is_ascii()
+                    && !crate::emoji::is_symbol(&c.text)
+                    && c.text.chars().count() == c.ends.count_ones() as usize
+            })
+    }
+    fn customize(&mut self, op: Preference) {
+        if !self.editable() {
+            return;
+        }
+        let c = &self.choices[self.cursor];
+        let start = self.consumed();
+        let Some(key) = self.code.get(start..start + c.len()) else {
+            return;
+        };
+        if self
+            .history
+            .as_mut()
+            .is_some_and(|h| h.customize(key, c, op).is_ok())
+        {
+            self.refresh();
+        }
+    }
     // Only convert displayed candidates and committed text. Ranking,
     // Pinyin boundaries, emoji aliases and learning stay in dictionary form.
     fn output(&self, text: String) -> String {
@@ -719,6 +770,7 @@ impl Engine {
                     }
                     return Some(Commit::plain(text, false));
                 }
+                Customize(_) => return None,
                 Back | Cancel | Separator | Letter(_) => self.unresolved = None,
                 _ => return None,
             }
@@ -752,6 +804,10 @@ impl Engine {
         }
         let end = self.code.len();
         match action {
+            Customize(op) => {
+                self.customize(op);
+                return None;
+            }
             Literal if end > 0 => return Some(Commit::plain(self.literal().text, false)),
             Letter(c) if c.is_ascii_alphabetic() && end < MAX => {
                 self.code.push(c.to_ascii_lowercase());
@@ -1012,6 +1068,35 @@ mod tests {
             e.handle(Action::Next);
         }
         e.handle(Action::Choose(i % PAGE))
+    }
+    #[test]
+    fn manual_adjustments_preserve_builtin_words() {
+        use Preference::*;
+        let mut e = fresh();
+        type_in(&mut e, "shi");
+        let original = e.choices[0].text.clone();
+        let next = e.choices[1].text.clone();
+        e.cursor = 1;
+        assert!(e.handle(Action::Customize(Pin)).is_none());
+        assert_eq!(e.choices[0].text, next);
+        let selection = e.handle(Action::Choose(1)).unwrap();
+        e.inserted(selection);
+        type_in(&mut e, "shi");
+        assert_eq!(e.choices[0].text, next);
+        e.handle(Action::Customize(Demote));
+        assert_eq!(e.choices[0].text, original);
+        e.cursor = e.choices.iter().position(|c| c.text == next).unwrap();
+        e.handle(Action::Customize(Forget));
+        assert!(e.choices.iter().any(|c| c.text == next));
+        assert!(
+            !e.history
+                .as_ref()
+                .unwrap()
+                .get("shi", 0)
+                .unwrap()
+                .iter()
+                .any(|c| c.text == next)
+        );
     }
     #[test]
     #[cfg(windows)]

@@ -245,3 +245,5 @@ Word suggestion delay	单词建议延迟	單字建議延遲	Öneri gecikmesi
 Space ends the word and returns to Pinyin.	按空格结束单词并返回拼音。	按空白鍵結束單字並回到拼音。	Boşluk sözcüğü bitirir ve Pinyin’e döner.
 Pause on the highlighted word or a complete word to look it up offline.	在高亮候选词或完整单词上停顿片刻即可离线查词。	在反白的候選字詞或完整單字上停頓片刻即可離線查詞。	Çevrimdışı anlamı için vurgulanan veya tamamlanmış sözcükte durun.
 Hover over a suggestion to look it up offline.	将鼠标停在候选词上即可离线查词。	將滑鼠停在候選字詞上即可離線查詞。	Çevrimdışı anlamı için önerinin üzerine gelin.
+Candidate shortcuts	候选词快捷键	候選詞快速鍵	Aday kısayolları
+Ctrl + Shift + P to pin, D to demote or F to forget the highlighted Chinese candidate.	按住 Ctrl + Shift，按 P 置顶、D 降权或 F 忘记当前选中的中文候选词。	按住 Ctrl + Shift，按 P 置頂、D 降權或 F 忘記目前選取的中文候選詞。	Seçili Çince adayı sabitlemek için Ctrl + Shift + P, geri almak için D, unutmak için F tuşunu kullanın.

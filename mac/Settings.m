@@ -245,33 +245,41 @@ static NSString *KeyName(NSEvent *event) {
             attributes:@{NSFontAttributeName:RTFace(size,NO),NSKernAttributeName:@(gap),NSForegroundColorAttributeName:RTInk()}];
     }
 }
+// AppKit owns the views. Rust supplies the same control tree, order and
+// ranges as the Win32 renderer, including optional language packs.
+typedef struct {
+    const char *key,*label,*hint,*values;
+    int kind,y,minimum,maximum,step;
+} RTControl;
+extern int rt_panel(int,bool,bool,int,bool,void *,void (*)(void *,const RTControl *));
+- (void)mount:(const RTControl *)r {
+    NSString *key=@(r->key),*label=@(r->label),*hint=@(r->hint);
+    CGFloat w=NSWidth(_body.bounds),y=r->y;
+    switch(r->kind){
+        case 0:[self segments:label key:key values:[@(r->values) componentsSeparatedByString:@"\t"] y:y];break;
+        case 1:[self toggle:label key:key hint:hint y:y];break;
+        case 2:[self step:label key:key hint:hint y:y min:r->minimum max:r->maximum by:r->step];break;
+        case 3:[self colors:y];break;
+        case 4:[self sample:y];break;
+        case 5:
+            RTCard(_body,y,58,label,hint,w-218);
+            MakeButton(_body,self,_window.pick?@"Press a key…":([Prefs() stringForKey:@"SwitchLabel"]?:@"Caps Lock"),@selector(chooseKey:),NSMakeRect(w-195,y+11,118,36),RTPlain);
+            MakeButton(_body,self,_window.pick?@"Cancel":@"Reset",@selector(defaultKey:),NSMakeRect(w-77,y+11,68,36),RTLink);
+            break;
+        case 6:
+            RTBox(_body,NSMakeRect(0,y,w,84),RTSurface(),10,BorderInk());
+            RTLabel(_body,label,NSMakeRect(18,y+10,w-36,22),14,YES,RTInk());
+            RTLabel(_body,hint,NSMakeRect(18,y+33,w-36,44),13,NO,RTDetail());break;
+    }
+}
+static void mountControl(void *owner,const RTControl *row){[(__bridge Settings *)owner mount:row];}
+- (void)controls {
+    rt_panel((int)(_quick?_setupStep:_tab),_quick,HasPack(),(int)TranslationDelayMs(),TranslateOnPause(),(__bridge void *)self,mountControl);
+}
 - (void)appearancePage {
-    [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文",@"Türkçe"] y:79];
-    [self sample:155];
-    [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:285];
-    [self colors:361];
-    [self step:@"Candidate size" key:@"Scale" hint:@"Relative to the macOS font" y:437 min:80 max:180 by:10];
-    [self segments:@"Character spacing" key:@"Spacing" values:@[@"Compact",@"Regular",@"Wide"] y:513];
+    [self controls];
     RTLabel(_body,@"Changes apply to your next word.",NSMakeRect(0,605,350,24),12,NO,RTDetail());
     MakeButton(_body,self,@"Restore defaults",@selector(restoreDefaults:),NSMakeRect(407,596,139,33),RTLink);
-}
-- (void)typing:(CGFloat)y {
-    CGFloat w=NSWidth(_body.bounds);
-    RTCard(_body,y,58,(HasPack()?@"Switch typing language":@"Switch Chinese / English"),@"Tap once to switch. Tap again to return.",w-218);
-    MakeButton(_body,self,_window.pick?@"Press a key…":([Prefs() stringForKey:@"SwitchLabel"]?:@"Caps Lock"),@selector(chooseKey:),NSMakeRect(w-195,y+11,118,36),RTPlain);
-    MakeButton(_body,self,_window.pick?@"Cancel":@"Reset",@selector(defaultKey:),NSMakeRect(w-77,y+11,68,36),RTLink);
-    if(!_quick)[self toggle:@"Show language on switch" key:@"SwitchPopup" hint:(HasPack()?@"Show the language above the cursor.":@"Briefly show 中文 or English above the cursor.") y:(y+=64)];
-    [self toggle:(HasPack()?@"Automatic switching":@"Automatic English") key:@"AutoEnglish" hint:(HasPack()?@"Switch only for a recognized word.":@"Switch only for a recognized English word.") y:(y+=64)];
-    if(!_quick)[self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" hint:(HasPack()?@"Keep your text. Space ends the word.":@"Keeps your English text. Space ends the word.") y:(y+=64) min:0 max:60 by:1];
-    [self toggle:(HasPack()?@"Word suggestions":@"English suggestions") key:@"Completions" hint:(HasPack()?@"Press Tab for completions and spelling fixes.":@"Tab accepts a completion, spelling or punctuation fix.") y:(y+=64)];
-    [self step:(HasPack()?@"Word suggestion delay":@"English suggestion delay") key:RTDelayKey hint:@"Set to 0 ms for immediate suggestions." y:(y+=64) min:0 max:RTMaxDelay by:RTDelayStep];
-    [self toggle:@"Emoji suggestions" key:@"Emoji" hint:@"Show matching emoji alongside words." y:(y+=64)];
-}
-- (void)translations:(CGFloat)y {
-    [self segments:@"Translations" key:@"Translations" values:@[@"Off",@"Hover only",@"On pause"] y:y];
-    if(TranslationDelayMs())[self step:@"Translation delay" key:@"HoverMs"
-        hint:TranslateOnPause()?@"Pause on a word or hover over a suggestion.":@"Move the pointer over a suggestion and wait."
-        y:y+64 min:100 max:2000 by:100];
 }
 - (void)navigation:(NSArray *)pages {
     NSArray *icons=@[@"paintpalette",@"keyboard",@"arrow.triangle.2.circlepath",@"info.circle",@"externaldrive"];
@@ -314,21 +322,14 @@ static NSString *KeyName(NSEvent *event) {
         _scroll.drawsBackground=NO;_scroll.scrollerStyle=NSScrollerStyleOverlay;
         _scroll.borderType=NSNoBorder;
         [_root addSubview:_scroll];
-        CGFloat height=_tab==1?(TranslationDelayMs()?742:678)+64*Packs().count:656;
+        CGFloat height=_tab==1?rt_panel(1,false,HasPack(),(int)TranslationDelayMs(),TranslateOnPause(),NULL,NULL):656;
         RTCanvas *doc=[[RTCanvas alloc]initWithFrame:NSMakeRect(0,0,592,height)];
         doc.fill=RTPaper();_scroll.documentView=doc;
         _body=RTBox(doc,NSMakeRect(30,0,546,height),RTPaper(),0,nil);
         RTLabel(_body,pages[_tab],NSMakeRect(0,23,540,38),27,YES,RTInk());
         if(_tab==0)[self appearancePage];
-        else if(_tab==1) {
-            [self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:79];
-            CGFloat y=143;
-            for(NSString *key in PackKeys()){
-                [self toggle:Packs()[key] key:key hint:@"Use alongside Chinese and English." y:y];
-                y+=64;
-            }
-            [self typing:y];[self translations:y+448];
-        }else if(_tab==2)[self updates];
+        else if(_tab==1)[self controls];
+        else if(_tab==2)[self updates];
         else if(_tab==3)[self about];
         else [self backup];
         [doc scrollPoint:NSMakePoint(0,MIN(height-656,previous))];
@@ -389,10 +390,7 @@ static NSString *KeyName(NSEvent *event) {
     NSTextField *progress=RTLabel(_body,[NSString stringWithFormat:@"%ld / %ld",(long)_setupStep+1,(long)steps],NSMakeRect(433,39,53,20),13,YES,ActionInk());
     progress.alignment=NSTextAlignmentCenter;
     if(!_setupStep){
-        [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文",@"Türkçe"] y:95];
-        [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:171];
-        [self colors:247];
-        [self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:323];
+        [self controls];
         if(!_practice)_practice=[NSTextField textFieldWithString:@""];
         _practice.frame=NSMakeRect(255,412,219,24);_practice.bordered=NO;_practice.drawsBackground=NO;
         _practice.font=RTFace(16,NO);_practice.textColor=RTInk();_practice.focusRingType=NSFocusRingTypeNone;
@@ -401,10 +399,10 @@ static NSString *KeyName(NSEvent *event) {
         RTLabel(_body,@"Try nihao + Space → 你好",NSMakeRect(2,414,238,23),13,NO,RTDetail());
         [_body addSubview:_practice];
         if(!_selected)RTLabel(_body,@"Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in.",NSMakeRect(2,450,481,42),12,NO,RTDetail());
-    }else if(_setupStep==1)[self typing:95];
+    }else if(_setupStep==1)[self controls];
     else if(_setupStep==3)[self otherKeyboards];
     else {
-        [self translations:95];
+        [self controls];
         if(TranslationDelayMs()){
             RTBox(_body,NSMakeRect(0,232,486,174),RTSide(),10,BorderInk());
             RTLabel(_body,@"nihao     →     你好    nǐ hǎo    ·    hello / hi",NSMakeRect(20,251,450,28),16,YES,RTInk());
@@ -739,10 +737,10 @@ static NSString *KeyName(NSEvent *event) {
     [task resume];
 }
 @end
-int main(int argc,const char **argv){
+int rt_settings(bool firstInstall,bool test){
     @autoreleasepool {
-        if(argc==2 && !strcmp(argv[1],"--first-install") && [Prefs() boolForKey:@"Started"])return 0;
-        if(argc==2 && !strcmp(argv[1],"--test")){
+        if(firstInstall && [Prefs() boolForKey:@"Started"])return 0;
+        if(test){
             if(![NSBundle.mainBundle pathForResource:@"ui" ofType:@"tsv"] || ![NSBundle.mainBundle pathForResource:@"publisher" ofType:@"der"])return 1;
             [NSApplication sharedApplication];
             if(![[Settings new] verifyPages])return 2;

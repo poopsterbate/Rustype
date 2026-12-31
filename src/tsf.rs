@@ -439,6 +439,22 @@ impl Session {
                 .as_ref()
                 .map(|w| (w.tracking(), w.visible(), w.symbol.is_some()))
         });
+        if pressed(VK_CONTROL)
+            && pressed(VK_SHIFT)
+            && !pressed(VK_MENU)
+            && !pressed(VK_LWIN)
+            && !pressed(VK_RWIN)
+            && self.state.get().is_some_and(|e| e.borrow().editable())
+            && !unsafe { disabled(ctx) }
+        {
+            use crate::engine::Preference::*;
+            return Some(Action::Customize(match key {
+                0x50 => Pin,
+                0x44 => Demote,
+                0x46 => Forget,
+                _ => return None,
+            }));
+        }
         if pressed(VK_CONTROL) || pressed(VK_MENU) || pressed(VK_LWIN) || pressed(VK_RWIN) {
             if english.is_some() {
                 self.clear_word();

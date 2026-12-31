@@ -60,9 +60,13 @@ PY
         link_engine 0.0.1 "$work/fixture.dylib"
         link_typing 000000000000000000000001 "$work/fixture-typing.dylib"
     fi
-    clang mac/Server.m mac/Live.m -framework InputMethodKit -framework CoreServices "${options[@]}" -o "$work/input-$arch"
+    for controller in server settings; do
+        rustc --edition 2024 --crate-type staticlib -C panic=abort -C opt-level=z --target "$target" \
+            --cfg "$controller" mac/app.rs -o "$work/$controller-$arch.a"
+    done
+    clang mac/Server.m mac/Live.m "$work/server-$arch.a" -framework InputMethodKit -framework CoreServices "${options[@]}" -o "$work/input-$arch"
     clang mac/Background.m -DRT_VERSION="\"$version\"" -arch "$arch" -Os -fobjc-arc -framework Foundation -framework Security -o "$work/auto-$arch"
-    clang mac/Settings.m -framework UniformTypeIdentifiers -framework Carbon -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
+    clang mac/Settings.m "$work/settings-$arch.a" -framework UniformTypeIdentifiers -framework Carbon -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
 done
 auto="$work/payload/Library/Application Support/Rustype/Updater"
 lipo -create "$work/auto-arm64" "$work/auto-x86_64" -output "$auto"
