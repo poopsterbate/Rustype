@@ -260,7 +260,12 @@ static void filesChanged(ConstFSEventStreamRef stream,void *context,size_t count
     _pending=nil;
 }
 - (void)beginEdit {++_editing;}
-- (void)endEdit {--_editing;[self adoptIfIdle];}
+- (void)endEdit {
+    --_editing;
+    [self adoptIfIdle];
+    // A selection made with the mouse need not generate a key event.
+    if(_reloadPending && !_editing && !_reload)[self scheduleReload];
+}
 - (void)configure:(BOOL)automatic completions:(BOOL)words emoji:(BOOL)emoji manual:(BOOL)manual {
     _automatic=automatic;_words=words;_emoji=emoji;_manual=manual;
     _current->module->api->config(_current->session,automatic,words,emoji,manual);

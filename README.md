@@ -152,16 +152,17 @@ without clearing learned words or changing your update preference.
 </details>
 
 The Mac input method uses InputMethodKit and AppKit. Compatible engine and
-dictionary updates take effect when you finish the current word. Reopen
-Settings to use its updated interface.
+dictionary updates take effect between words. Starting with the 1.2.12
+input method, the typing controls and candidate window also refresh
+automatically. Rustype waits for a two-second pause with no unfinished
+word or open suggestions. Pausing halfway through a word keeps it intact.
+Reopen Settings to see changes to the Settings window itself.
 
-**Still seeing clipped Pinyin or spelling hints after updating to 1.2.11?**
-The Mac input method may still be running the previous interface.
-Finish typing and select another keyboard. Quit and
-reopen **Rustype Settings → Updates**. Click **Reload input method** if
-shown, then select Rustype again. If the old input method is still running,
-quit just **Rustype** in Activity Monitor before selecting it again. These
-steps also apply to other input method host updates.
+**Upgrading from 1.2.11 or earlier?** The new automatic refresh starts when
+macOS next launches Rustype. You can keep working. To start it immediately,
+finish typing, select another keyboard and reopen **Rustype Settings →
+Updates**. Click **Reload input method** if shown, then select Rustype again.
+This option also remains available for changes to the input method host.
 
 To uninstall on Mac, turn off automatic updates and remove Rustype in Keyboard
 settings. After signing out and back in, remove the two apps from
@@ -364,9 +365,9 @@ Mac 版设置与 Windows 版采用相同的侧栏布局。点击「外观」可�
 
 </details>
 
-Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后台加载，当前词输入完毕后自动切换。重新打开设置即可使用新版界面。
+Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库会在当前词输入完毕后自动切换。从 1.2.12 版起，输入操作和候选框也会自动更新。输入完成、候选框关闭后，停顿两秒即可生效。输入到一半时即使暂停，正在输入的词也会保留。设置窗口本身的更新会在下次打开时生效。
 
-**升级到 1.2.11 后，拼音或英文拼写提示仍然显示不全？** Mac 可能还在运行旧版输入法界面。请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。以后更新输入法主程序时也可按此方法操作。
+**从 1.2.11 或更早版本升级？** macOS 下次启动 Rustype 时会自动启用这项功能，可以照常使用。如需立即启用，请先完成输入并切换到其他键盘，退出并重新打开「Rustype 设置 → 更新」。如果有「重新加载输入法」按钮，点击它，然后重新选择 Rustype。以后更新输入法主程序时也可以使用这个选项。
 
 如需卸载，先关闭自动更新，在键盘设置中移除 Rustype。注销并重新登录后，移除 `/Library/Input Methods/Rustype.app`、`/Applications/Rustype Settings.app`、`/Library/Application Support/Rustype` 和 `/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`。下次开机时系统将不再加载此任务。移除任一应用后，更新程序会直接退出。
 

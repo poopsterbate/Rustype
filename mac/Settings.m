@@ -471,7 +471,7 @@ static NSString *KeyName(NSEvent *event) {
     }else MakeButton(_body,self,_expected?@"Install update":_failure?@"Retry":@"Check for updates",@selector(update:),NSMakeRect(332,195,195,38),RTPrimary).enabled=!_busy;
     [self toggle:@"Automatic updates" key:@"Automatic" hint:@"Check every 15 minutes and install signed releases." y:267];
     if(!_busy && [self inputProcesses].count) {
-        RTCard(_body,343,72,@"Reload input method",@"Compatible updates apply between words. No sign-out needed.",505);
+        RTCard(_body,343,72,@"Reload input method",@"Typing updates apply automatically after a pause.",505);
         MakeButton(_body,self,@"Reload input method",@selector(reloadInput:),NSMakeRect(347,348,182,29),RTLink);
     }
     RTLabel(_body,@"Updates are verified before the macOS installer opens.",NSMakeRect(6,435,520,44),13,NO,RTDetail());
