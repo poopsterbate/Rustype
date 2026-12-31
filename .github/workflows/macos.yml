@@ -12,6 +12,7 @@ on:
     paths:
       - 'mac/**'
       - 'scripts/mark.txt'
+      - 'examples/artwork.rs'
       - 'src/**'
       - 'locales/**'
       - 'data/**'

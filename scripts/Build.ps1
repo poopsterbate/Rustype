@@ -24,7 +24,10 @@ try {
     if(!(Test-Path -LiteralPath 'dist\RustypeEngine-x64.dll') -or !(Test-Path -LiteralPath 'dist\Rustype-x86.dll') -or !(Test-Path -LiteralPath 'dist\Rustype-x64.dll')){
         $Loader=$true
     }
-    if($Loader -or !(Test-Path -LiteralPath 'dist\Rustype.ico')){& .\scripts\icon.ps1 -Path "$PWD\dist\Rustype.ico"}
+    if($Loader -or !(Test-Path -LiteralPath 'dist\Rustype.ico')){
+        cargo run --quiet --locked --release @opt -p rustype --features shared-data --example artwork -- dist
+        if($LASTEXITCODE){throw 'Could not render the Rustype icon'}
+    }
     if($Loader){
         $kits=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
         $rc=Get-ChildItem -Path "$kits\bin\*\x64\rc.exe" | Sort-Object FullName -Descending | Select-Object -First 1

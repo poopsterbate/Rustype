@@ -8,8 +8,8 @@ work=$(mktemp -d "$PWD/target-mac.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 ime="$work/payload/Library/Input Methods/Rustype.app"
 settings="$work/payload/Applications/Rustype Settings.app"
-clang -fobjc-arc mac/Menu.m -framework Cocoa -o "$work/menu"
-"$work/menu" "$work/Menu.tiff" "$work/Rustype.png"
+cargo run --locked --release -p rustype --example artwork -- "$work"
+sips -s format tiff -s dpiWidth 144 -s dpiHeight 144 "$work/Menu.png" --out "$work/Menu.tiff" >/dev/null
 mkdir -p "$work/Rustype.iconset"
 for size in 16 32 128 256 512; do
     sips -z "$size" "$size" "$work/Rustype.png" --out "$work/Rustype.iconset/icon_""$size""x$size.png" >/dev/null
