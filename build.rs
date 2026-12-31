@@ -10,10 +10,14 @@ use std::{
 #[path = "src/spelling.rs"]
 mod spelling;
 
+#[path = "plugins/build.rs"]
+mod packs;
+
 fn main() {
     println!("cargo:rerun-if-changed=src/spelling.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     english_index(&out);
+    packs::compile(&out);
     for name in ["emoji-keys", "emoji-icons"] {
         let path = format!("data/{name}.tsv");
         println!("cargo:rerun-if-changed={path}");

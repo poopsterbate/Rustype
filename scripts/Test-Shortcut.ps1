@@ -6,9 +6,9 @@ try {
     $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
     $refs = @("/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll",
         "/r:$fx\WPF\WindowsBase.dll",'/r:System.Xaml.dll','/r:System.Net.Http.dll','/r:System.Security.dll',
-        '/resource:dist\Rustype.ico,icon','/resource:locales\ui.tsv,ui.tsv','/resource:desktop\publisher.xml,publisher.xml')
+        '/resource:dist\Rustype.ico,icon','/resource:locales\ui.tsv,ui.tsv','/resource:plugins\languages.tsv,languages.tsv','/resource:desktop\publisher.xml,publisher.xml')
     $sources=@('artifacts\pack\Build.cs','desktop\Language.cs','desktop\Ui.cs','desktop\ColorPicker.cs',
-        'desktop\Preferences.cs','desktop\Settings.cs','desktop\Keyboards.cs','desktop\Updates.cs')
+        'desktop\Preferences.cs','desktop\Transfer.cs','desktop\Settings.cs','desktop\Keyboards.cs','desktop\Updates.cs')
     & "$fx\csc.exe" /nologo /codepage:65001 /platform:x64 /main:ShortcutTest @refs /out:artifacts\pack\TestShortcut.exe tests\Shortcut.cs @sources
     if($LASTEXITCODE){throw 'Could not build the settings test. Run Build.ps1 first.'}
     & .\artifacts\pack\TestShortcut.exe

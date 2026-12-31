@@ -11,7 +11,7 @@ try {
     $common = @('/nologo','/codepage:65001','/optimize+','/platform:x64','/r:System.Net.Http.dll','/r:System.Security.dll')
     $wpf = @('/target:winexe',"/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll",
         "/r:$fx\WPF\WindowsBase.dll",'/r:System.Xaml.dll','/r:System.IO.Compression.dll',
-        '/win32icon:dist\Rustype.ico','/resource:dist\Rustype.ico,icon','/resource:locales\ui.tsv,ui.tsv')
+        '/win32icon:dist\Rustype.ico','/resource:dist\Rustype.ico,icon','/resource:locales\ui.tsv,ui.tsv','/resource:plugins\languages.tsv,languages.tsv')
     New-Item -ItemType Directory -Path 'artifacts\pack' -Force | Out-Null
     if($InitializePublisher -or $Sign) {
         & $csc @common /out:artifacts\pack\Publisher.exe scripts\Publisher.cs desktop\Updates.cs
@@ -29,7 +29,7 @@ using System.Reflection;
 namespace Rustype { static class Build { internal const string Feed = "$Source"; } }
 "@
     [IO.File]::WriteAllText("$PWD\artifacts\pack\Build.cs",$config)
-    $editor=@('artifacts\pack\Build.cs','desktop\Language.cs','desktop\Ui.cs','desktop\ColorPicker.cs','desktop\Preferences.cs','desktop\Keyboards.cs','desktop\Settings.cs','desktop\Updates.cs','/resource:desktop\publisher.xml,publisher.xml')
+    $editor=@('artifacts\pack\Build.cs','desktop\Language.cs','desktop\Ui.cs','desktop\ColorPicker.cs','desktop\Preferences.cs','desktop\Transfer.cs','desktop\Keyboards.cs','desktop\Settings.cs','desktop\Updates.cs','/resource:desktop\publisher.xml,publisher.xml')
     & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeSettings.exe @editor desktop\Removal.cs desktop\ExplorerRestart.cs
     if($LASTEXITCODE){throw 'Settings failed to build'}
     if($SettingsOnly){return}
@@ -39,7 +39,7 @@ namespace Rustype { static class Build { internal const string Feed = "$Source";
     $archive=[IO.Compression.ZipFile]::Open($zip,'Create')
     try {
         foreach ($name in @('Rustype-x64.dll','Rustype-x86.dll','RustypeEngine-x64.dll','RustypeEngine-x86.dll',
-            'Rustype.dat','RustypeSettings.exe','Rustype.ico','Setup.ps1','LICENSE','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')) {
+            'Rustype.dat','RustypeSettings.exe','Rustype.ico','Setup.ps1','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')) {
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,"$PWD\dist\$name",$name,'Optimal') | Out-Null
         }
     }finally{$archive.Dispose()}

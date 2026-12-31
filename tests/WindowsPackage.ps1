@@ -5,7 +5,7 @@ Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     Add-Type -AssemblyName System.IO.Compression
     $expected=@('Rustype-x64.dll','Rustype-x86.dll','RustypeEngine-x64.dll','RustypeEngine-x86.dll',
-        'Rustype.dat','RustypeSettings.exe','Rustype.ico','Setup.ps1','LICENSE','ENGLISH.md',
+        'Rustype.dat','RustypeSettings.exe','Rustype.ico','Setup.ps1','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md',
         'CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')
     $seen=@{}
     $utf8=[Text.UTF8Encoding]::new($false,$true)

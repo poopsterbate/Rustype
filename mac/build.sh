@@ -29,7 +29,7 @@ link_typing() {
 }
 link_engine() {
     clang -arch "$arch" -Os -dynamiclib mac/Exports.c "$lib" -DRT_VERSION="\"$1\"" \
-        -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1,-exported_symbol,_rt_translation,-exported_symbol,_rt_translate_words,-exported_symbol,_rt_meanings -install_name "@rpath/RustypeEngine-$1.dylib" \
+        -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1,-exported_symbol,_rt_translation,-exported_symbol,_rt_translate_words,-exported_symbol,_rt_meanings,-exported_symbol,_rt_transfer -install_name "@rpath/RustypeEngine-$1.dylib" \
         -liconv -lz -lsqlite3 -framework SystemConfiguration -framework Security -o "$2"
 }
 for arch in arm64 x86_64; do
@@ -62,7 +62,7 @@ PY
     fi
     clang mac/Server.m mac/Live.m -framework InputMethodKit -framework CoreServices "${options[@]}" -o "$work/input-$arch"
     clang mac/Background.m -DRT_VERSION="\"$version\"" -arch "$arch" -Os -fobjc-arc -framework Foundation -framework Security -o "$work/auto-$arch"
-    clang mac/Settings.m -framework Carbon -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
+    clang mac/Settings.m -framework UniformTypeIdentifiers -framework Carbon -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
 done
 auto="$work/payload/Library/Application Support/Rustype/Updater"
 lipo -create "$work/auto-arm64" "$work/auto-x86_64" -output "$auto"

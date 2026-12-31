@@ -63,6 +63,25 @@ static NSString *Tr(NSString *key) {
     }
     return [strings[key] objectAtIndex:lang-1] ?: key;
 }
+static NSDictionary<NSNumber *,NSString *> *Packs(void) {
+    static NSDictionary *packs;
+    if(!packs) {
+        NSMutableDictionary *list=[@{@0:@"English"} mutableCopy];
+        NSString *path=[NSBundle.mainBundle pathForResource:@"languages" ofType:@"tsv"];
+        NSString *table=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+        for(NSString *row in [table componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+            NSArray<NSString *> *pair=[row componentsSeparatedByString:@"\t"];
+            if(pair.count!=2 || pair[0].length!=2)continue;
+            list[@([pair[0] characterAtIndex:0]*256+[pair[0] characterAtIndex:1])]=pair[1];
+        }
+        packs=[list copy];
+    }
+    return packs;
+}
+static NSString *PackName(void) {
+    return Packs()[@([Prefs() integerForKey:@"Pack"])] ?: @"English";
+}
+static BOOL HasPack(void) {return ![PackName() isEqual:@"English"];}
 static NSAppearance *Theme(void) {
     NSInteger style=[Prefs() integerForKey:@"Theme"];
     if(style==0)return nil;

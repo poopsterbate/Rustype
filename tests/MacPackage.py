@@ -76,6 +76,10 @@ for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype 
     assert meta["CFBundleExecutable"] == exe and meta["CFBundleShortVersionString"] == version
     assert entries[bundle+"Resources/ui.tsv"][1] == (root/"locales/ui.tsv").read_bytes()
     entries[bundle+"Resources/ui.tsv"][1].decode("utf-8")
+    assert entries[bundle+"Resources/languages.tsv"][1] == (root/"plugins/languages.tsv").read_bytes()
+    if "Input Methods/" in bundle:
+        for name in ("LICENSE","NOTICE.txt","PRIVACY.md"):
+            assert entries[bundle+"Resources/"+name][1] == (root/name).read_bytes()
     assert entries[bundle+"_CodeSignature/CodeResources"][1]
     mode,binary = entries[bundle+"MacOS/"+exe]
     assert mode & 0o111 and binary[:8] == bytes.fromhex("cafebabe00000002")

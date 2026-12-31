@@ -1,4 +1,6 @@
 #import "Common.h"
+#import <dlfcn.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <Carbon/Carbon.h>
 #import "Release.h"
 #import "Keyboards.h"
@@ -125,7 +127,7 @@ static NSString *KeyName(NSEvent *event) {
     [ask addButtonWithTitle:Tr(@"Cancel")];[ask addButtonWithTitle:Tr(@"Reset")];
     if(ask.runModal!=NSAlertSecondButtonReturn)return;
     for(NSString *key in @[@"Theme",@"Accent",@"Scale",@"Spacing",@"Traditional",@"SwitchLabel",@"SwitchKey",@"IdleSeconds",
-        @"SwitchPopup",@"AutoEnglish",@"Completions",RTDelayKey,@"HoverMs",@"TranslateOnPause",@"Emoji"])
+        @"Pack",@"SwitchPopup",@"AutoEnglish",@"Completions",RTDelayKey,@"HoverMs",@"TranslateOnPause",@"Emoji"])
         [Prefs() removeObjectForKey:key];
     [self notify];[self draw];
 }
@@ -250,16 +252,28 @@ static NSString *KeyName(NSEvent *event) {
     RTLabel(_body,@"Changes apply to your next word.",NSMakeRect(0,605,350,24),12,NO,RTDetail());
     MakeButton(_body,self,@"Restore defaults",@selector(restoreDefaults:),NSMakeRect(407,596,139,33),RTLink);
 }
+- (void)selectPack:(NSMenuItem *)item {
+    [Prefs() setInteger:item.tag forKey:@"Pack"];[self notify];[self draw];
+}
+- (void)pickPack:(NSButton *)button {
+    NSMenu *menu=[NSMenu new];
+    for(NSNumber *key in [Packs().allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        NSMenuItem *item=[menu addItemWithTitle:Tr(Packs()[key]) action:@selector(selectPack:) keyEquivalent:@""];
+        item.target=self; item.tag=key.integerValue;
+        item.state=[PackName() isEqual:Packs()[key]]?NSControlStateValueOn:NSControlStateValueOff;
+    }
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,NSHeight(button.bounds)) inView:button];
+}
 - (void)typing:(CGFloat)y {
     CGFloat w=NSWidth(_body.bounds);
-    RTCard(_body,y,58,@"Switch Chinese / English",@"Tap once to switch. Tap again to return.",w-218);
+    RTCard(_body,y,58,(HasPack()?@"Switch typing language":@"Switch Chinese / English"),@"Tap once to switch. Tap again to return.",w-218);
     MakeButton(_body,self,_window.pick?@"Press a key…":([Prefs() stringForKey:@"SwitchLabel"]?:@"Caps Lock"),@selector(chooseKey:),NSMakeRect(w-195,y+11,118,36),RTPlain);
     MakeButton(_body,self,_window.pick?@"Cancel":@"Reset",@selector(defaultKey:),NSMakeRect(w-77,y+11,68,36),RTLink);
-    if(!_quick)[self toggle:@"Show language on switch" key:@"SwitchPopup" hint:@"Briefly show 中文 or English above the cursor." y:(y+=64)];
-    [self toggle:@"Automatic English" key:@"AutoEnglish" hint:@"Switch only for a recognized English word." y:(y+=64)];
-    if(!_quick)[self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" hint:@"Keeps your English text. Space ends the word." y:(y+=64) min:0 max:60 by:1];
-    [self toggle:@"English suggestions" key:@"Completions" hint:@"Tab accepts a completion, spelling or punctuation fix." y:(y+=64)];
-    [self step:@"English suggestion delay" key:RTDelayKey hint:@"Set to 0 ms for immediate suggestions." y:(y+=64) min:0 max:RTMaxDelay by:RTDelayStep];
+    if(!_quick)[self toggle:@"Show language on switch" key:@"SwitchPopup" hint:(HasPack()?@"Show the language above the cursor.":@"Briefly show 中文 or English above the cursor.") y:(y+=64)];
+    [self toggle:(HasPack()?@"Automatic switching":@"Automatic English") key:@"AutoEnglish" hint:(HasPack()?@"Switch only for a recognized word.":@"Switch only for a recognized English word.") y:(y+=64)];
+    if(!_quick)[self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" hint:(HasPack()?@"Keep your text. Space ends the word.":@"Keeps your English text. Space ends the word.") y:(y+=64) min:0 max:60 by:1];
+    [self toggle:(HasPack()?@"Word suggestions":@"English suggestions") key:@"Completions" hint:(HasPack()?@"Press Tab for completions and spelling fixes.":@"Tab accepts a completion, spelling or punctuation fix.") y:(y+=64)];
+    [self step:(HasPack()?@"Word suggestion delay":@"English suggestion delay") key:RTDelayKey hint:@"Set to 0 ms for immediate suggestions." y:(y+=64) min:0 max:RTMaxDelay by:RTDelayStep];
     [self toggle:@"Emoji suggestions" key:@"Emoji" hint:@"Show matching emoji alongside words." y:(y+=64)];
 }
 - (void)translations:(CGFloat)y {
@@ -269,12 +283,12 @@ static NSString *KeyName(NSEvent *event) {
         y:y+64 min:100 max:2000 by:100];
 }
 - (void)navigation:(NSArray *)pages {
-    NSArray *icons=@[@"paintpalette",@"keyboard",@"arrow.triangle.2.circlepath",@"info.circle"];
+    NSArray *icons=@[@"paintpalette",@"keyboard",@"arrow.triangle.2.circlepath",@"info.circle",@"externaldrive"];
     NSView *side=RTBox(_root,NSMakeRect(0,0,174,656),RTSide(),0,nil);
     RTMark(side,20,27,38);
     RTLabel(side,@"Rustype",NSMakeRect(70,28,95,25),18,YES,RTInk());
     RTLabel(side,@"Full Pinyin",NSMakeRect(70,51,99,18),12,NO,RTDetail());
-    for(int i=0;i<4;i++){
+    for(NSUInteger i=0;i<pages.count;i++){
         RTButton *item=MakeButton(side,self,pages[i],@selector(choosePage:),NSMakeRect(12,97+45*i,150,41),RTNavigation);
         item.symbol=icons[i];item.value=i;item.chosen=_tab==i;
         [item setAccessibilityValue:@(item.chosen)];
@@ -298,7 +312,7 @@ static NSString *KeyName(NSEvent *event) {
     [_root removeFromSuperview];
     _root=RTBox(_window.contentView,NSMakeRect(0,0,size.width,size.height),RTPaper(),0,nil);
     _progress=nil;_scroll=nil;
-    NSArray *pages=@[@"Appearance",@"Typing",@"Updates",@"About"];
+    NSArray *pages=@[@"Appearance",@"Typing",@"Updates",@"About",@"Backup"];
     if(_quick){
         _body=RTBox(_root,NSMakeRect(24,0,486,555),RTPaper(),0,nil);
         [self setup];
@@ -309,7 +323,7 @@ static NSString *KeyName(NSEvent *event) {
         _scroll.drawsBackground=NO;_scroll.scrollerStyle=NSScrollerStyleOverlay;
         _scroll.borderType=NSNoBorder;
         [_root addSubview:_scroll];
-        CGFloat height=_tab==1?(TranslationDelayMs()?742:678):656;
+        CGFloat height=_tab==1?(TranslationDelayMs()?806:742):656;
         RTCanvas *doc=[[RTCanvas alloc]initWithFrame:NSMakeRect(0,0,592,height)];
         doc.fill=RTPaper();_scroll.documentView=doc;
         _body=RTBox(doc,NSMakeRect(30,0,546,height),RTPaper(),0,nil);
@@ -317,9 +331,12 @@ static NSString *KeyName(NSEvent *event) {
         if(_tab==0)[self appearancePage];
         else if(_tab==1) {
             [self segments:@"Chinese output" key:@"Traditional" values:@[@"简体  Simplified",@"繁體  Traditional"] y:79];
-            [self typing:143];[self translations:591];
+            RTCard(_body,143,58,@"Second language",@"Suggestions and offline meanings.",325);
+            MakeButton(_body,self,[Tr(PackName()) stringByAppendingString:@"  ▾"],@selector(pickPack:),NSMakeRect(343,154,185,36),RTPlain);
+            [self typing:207];[self translations:655];
         }else if(_tab==2)[self updates];
-        else [self about];
+        else if(_tab==3)[self about];
+        else [self backup];
         [doc scrollPoint:NSMakePoint(0,MIN(height-656,previous))];
     }
     if(changing && _window.visible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
@@ -368,7 +385,7 @@ static NSString *KeyName(NSEvent *event) {
 - (void)setup {
     NSArray *titles=@[@"Welcome to Rustype",@"Typing",@"Translations",@"Other Pinyin keyboards"];
     NSArray *hints=@[_selected?@"Rustype is active. Try typing below.":@"Choose your theme and Chinese output. You can change these later in Rustype Settings.",
-        @"Space ends automatic English and returns to Pinyin.",@"Look up words offline before pressing Space.",
+        (HasPack()?@"Space ends the word and returns to Pinyin.":@"Space ends automatic English and returns to Pinyin."),@"Look up words offline before pressing Space.",
         @"Want to use only Rustype? Removing other keyboards is optional."];
     NSInteger steps=_otherKeyboards.count?4:3;
     RTMark(_body,0,26,44);
@@ -398,7 +415,7 @@ static NSString *KeyName(NSEvent *event) {
             RTBox(_body,NSMakeRect(0,232,486,174),RTSide(),10,BorderInk());
             RTLabel(_body,@"nihao     →     你好    nǐ hǎo    ·    hello / hi",NSMakeRect(20,251,450,28),16,YES,RTInk());
             RTLabel(_body,Output(TranslateOnPause()?@"number     →     数字    ·    shù zì":@"numbe → number     →     数字    ·    shù zì"),NSMakeRect(20,291,450,28),16,YES,RTInk());
-            RTLabel(_body,TranslateOnPause()?@"Pause on the highlighted word or a complete English word. Only dictionary matches appear.":@"Hover over a Chinese or English suggestion. Only dictionary matches appear.",NSMakeRect(20,336,448,59),13,NO,RTDetail());
+            RTLabel(_body,TranslateOnPause()?(HasPack()?@"Pause on the highlighted word or a complete word to look it up offline.":@"Pause on the highlighted word or a complete English word. Only dictionary matches appear."):(HasPack()?@"Hover over a suggestion to look it up offline.":@"Hover over a Chinese or English suggestion. Only dictionary matches appear."),NSMakeRect(20,336,448,59),13,NO,RTDetail());
         }else RTLabel(_body,@"You can turn translations back on in Typing.",NSMakeRect(2,182,466,52),13,NO,RTDetail());
     }
     MakeButton(_body,self,@"Open Keyboard Settings",@selector(keyboard:),NSMakeRect(0,494,181,37),RTLink);
@@ -426,7 +443,7 @@ static NSString *KeyName(NSEvent *event) {
     RTBox(_body,NSMakeRect(0,79,546,82),RTSurface(),12,BorderInk());
     RTMark(_body,18,96,48);
     RTLabel(_body,@"Rustype Chinese Pinyin",NSMakeRect(81,98,366,25),18,YES,RTInk());
-    RTLabel(_body,@"Made with Love by V-技术",NSMakeRect(81,126,360,23),13,NO,RTDetail());
+    RTLabel(_body,@"Made with Love by V-技术  ·  GPLv3",NSMakeRect(81,126,360,23),13,NO,RTDetail());
     RTBox(_body,NSMakeRect(445,105,81,30),[ActionInk() colorWithAlphaComponent:0.1],6,nil);
     RTLabel(_body,[@"v" stringByAppendingString:Version()],NSMakeRect(445,112,81,20),13,YES,ActionInk()).alignment=NSTextAlignmentCenter;
     RTLabel(_body,@"Privacy policy",NSMakeRect(0,185,500,25),18,YES,RTInk());
@@ -439,8 +456,72 @@ static NSString *KeyName(NSEvent *event) {
     RTLabel(_body,@"Update checks",NSMakeRect(18,427,510,22),14,YES,RTInk());
     RTLabel(_body,@"By default, Rustype checks GitHub every 15 minutes. Download servers can see your IP address. Turn off automatic checks in Updates.",NSMakeRect(18,451,510,57),13,NO,RTDetail());
     MakeButton(_body,self,@"View on GitHub",@selector(project:),NSMakeRect(0,538,144,38),RTPrimary);
-    MakeButton(_body,self,@"Data licenses",@selector(licenses:),NSMakeRect(155,538,136,38),RTPlain);
+    MakeButton(_body,self,@"Licenses",@selector(licenses:),NSMakeRect(155,538,136,38),RTPlain);
     MakeButton(_body,self,@"Quick setup",@selector(reopenSetup:),NSMakeRect(302,538,131,38),RTPlain);
+}
+- (void)backup {
+    for(int i=0;i<2;i++) {
+        CGFloat y=79+76*i;
+        RTCard(_body,y,68,i?@"Preferences":@"Personal dictionary",
+            i?@"Appearance, language and typing options.":@"Merge learned words and usage counts.",305);
+        MakeButton(_body,self,@"Import",@selector(pickBackup:),NSMakeRect(332,y+16,94,36),RTPlain).value=2*i+1;
+        MakeButton(_body,self,@"Export",@selector(pickBackup:),NSMakeRect(435,y+16,94,36),RTPlain).value=2*i;
+    }
+    RTBox(_body,NSMakeRect(0,241,546,175),RTSurface(),12,BorderInk());
+    RTLabel(_body,@"Keep your backup private",NSMakeRect(18,259,510,24),15,YES,RTInk());
+    RTLabel(_body,@"Files are readable text. Save them in a private folder. Rustype does not upload them.",NSMakeRect(18,292,510,46),13,NO,RTDetail());
+    RTLabel(_body,@"Windows and Mac share the same format. Shortcuts, update settings and system keyboards stay unchanged.",NSMakeRect(18,344,510,55),13,NO,RTDetail());
+}
+- (void)pickBackup:(RTButton *)button {
+    int op=(int)button.value;
+    BOOL words=op<2,read=op%2;
+    NSString *ext=words?@"rtwords":@"rtprefs";
+    NSSavePanel *panel=read?NSOpenPanel.openPanel:NSSavePanel.savePanel;
+    panel.allowedContentTypes=@[[UTType typeWithFilenameExtension:ext]];
+    if(!read)panel.nameFieldStringValue=words?@"Rustype-words.rtwords":@"Rustype-settings.rtprefs";
+    if([panel runModal]!=NSModalResponseOK || !panel.URL.isFileURL)return;
+    if(read) {
+        NSAlert *confirm=[NSAlert new];confirm.messageText=Tr(@"Import");
+        confirm.informativeText=Tr(words?@"Merge this dictionary? Existing words are kept.":@"Replace appearance and typing preferences with this backup?");
+        [confirm addButtonWithTitle:Tr(@"Cancel")];[confirm addButtonWithTitle:Tr(@"Import")];
+        if(confirm.runModal!=NSAlertSecondButtonReturn)return;
+    }
+    NSArray *keys=@[@"Theme",@"Accent",@"Scale",@"Spacing",@"Traditional",@"AutoEnglish",@"Completions",@"Emoji",
+        @"SwitchPopup",@"IdleSeconds",RTDelayKey,@"HoverMs",@"TranslateOnPause",@"Language",@"Pack"];
+    NSMutableData *values=[NSMutableData dataWithLength:keys.count*sizeof(int32_t)];
+    int32_t *p=values.mutableBytes;
+    for(NSUInteger i=0;i<keys.count;i++)if(i!=1)p[i]=(int32_t)[Prefs() integerForKey:keys[i]];
+    NSColor *c=[Prefs() dataForKey:@"Accent"]?[Accent() colorUsingColorSpace:NSColorSpace.sRGBColorSpace]:nil;
+    p[1]=c?(int32_t)((lround(c.redComponent*255)<<16)|(lround(c.greenComponent*255)<<8)|lround(c.blueComponent*255)):-1;
+    NSString *lib=[NSString stringWithFormat:@"/Library/Input Methods/Rustype.app/Contents/Frameworks/RustypeEngine-%@.dylib",Version()];
+    NSString *path=panel.URL.path;
+    NSWindow *owner=_window;
+    NSAlert *progress=[NSAlert new];progress.messageText=Tr(@"Backup");
+    [progress addButtonWithTitle:Tr(read?@"Import":@"Export")].enabled=NO;
+    [progress beginSheetModalForWindow:owner completionHandler:nil];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+        void *handle=dlopen(lib.fileSystemRepresentation,RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
+        int (*run)(const char *,uint32_t,int32_t *,size_t)=handle?dlsym(handle,"rt_transfer"):NULL;
+        BOOL ok=run && run(path.fileSystemRepresentation,op,values.mutableBytes,keys.count);
+        if(handle)dlclose(handle);
+        dispatch_async(dispatch_get_main_queue(),^{
+            [owner endSheet:progress.window];
+            if(ok && op==3) {
+                const int32_t *v=values.bytes;
+                for(NSUInteger i=0;i<keys.count;i++)if(i!=1)[Prefs() setInteger:v[i] forKey:keys[i]];
+                if(v[1]<0)[Prefs() removeObjectForKey:@"Accent"];
+                else {
+                    NSColor *color=[NSColor colorWithSRGBRed:((v[1]>>16)&255)/255.0 green:((v[1]>>8)&255)/255.0 blue:(v[1]&255)/255.0 alpha:1];
+                    NSData *data=[NSKeyedArchiver archivedDataWithRootObject:color requiringSecureCoding:YES error:nil];
+                    if(data)[Prefs() setObject:data forKey:@"Accent"];
+                }
+                [self notify];[self draw];
+            }
+            NSAlert *result=[NSAlert new];result.messageText=Tr(@"Backup");
+            result.informativeText=Tr(ok?(read?@"Import complete.":@"Export complete."):@"Transfer failed. Check the file, folder and installed version, then try again.");
+            [result beginSheetModalForWindow:owner completionHandler:nil];
+        });
+    });
 }
 - (void)automatic:(RTButton *)sender {
     // This is a machine-wide setting. Only fixed file names are used.
@@ -506,11 +587,11 @@ static NSString *KeyName(NSEvent *event) {
     NSString *folder=NSProcessInfo.processInfo.environment[@"RUSTYPE_PREVIEWS"];
     if(!folder.length)return YES;
     for(NSNumber *theme in @[@1,@2]) {
-        for(int page=0;page<8;page++){
+        for(int page=0;page<9;page++){
             NSInteger lang=(page==0 && theme.intValue==1)?2:(page==1 || page==5?3:1);
             [Prefs() removeVolatileDomainForName:NSArgumentDomain];
             [Prefs() setVolatileDomain:@{@"Theme":theme,@"Language":@(lang),@"SwitchPopup":@YES,@"Scale":@100,@"TranslateOnPause":@YES,@"HoverMs":@700} forName:NSArgumentDomain];
-            _quick=page>=4;_tab=page%4;_setupStep=page%4;_selected=YES;
+            _quick=page>=4 && page<8;_tab=page==8?4:page%4;_setupStep=page%4;_selected=YES;
             _otherKeyboards=@{@"example":@"Pinyin – Simplified"};
             [self draw];[_window.contentView layoutSubtreeIfNeeded];
             NSBitmapImageRep *rep=[_root bitmapImageRepForCachingDisplayInRect:_root.bounds];
@@ -533,7 +614,7 @@ static NSString *KeyName(NSEvent *event) {
        OtherPinyin(@"other",@"Pinyin",@[@"zh-Hant"]))return NO;
     if(SuggestionDelayMs()!=0 || TranslationDelayMs()!=700 || !TranslateOnPause())return NO;
     if(![self capturePages])return NO;
-    for(_tab=0;_tab<4;_tab++) {
+    for(_tab=0;_tab<5;_tab++) {
         [self draw];
         if(_root.subviews.count!=2 || !_scroll || !_body.subviews.count)return NO;
     }

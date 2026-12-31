@@ -1059,7 +1059,11 @@ impl Popup {
             return;
         }
         self.cancel_notice();
-        self.present_view(mode_view(english), anchor, 0, Placement::Language, None);
+        let mut view = mode_view(english);
+        if english && let Some(pack) = crate::packs::find(self.preferences().pack) {
+            view.reading = pack.name.to_owned();
+        }
+        self.present_view(view, anchor, 0, Placement::Language, None);
         unsafe {
             let mut motion = 0i32;
             SystemParametersInfoW(

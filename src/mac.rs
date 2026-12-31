@@ -39,13 +39,14 @@ impl Session {
             return Some(Choose((k - 0xe001) as usize));
         }
         let c = char::from_u32(k)?;
+        let foreign = self.engine.pack.is_some_and(|p| p.accepts(c));
         if let Some(w) = &self.engine.english {
             return match c {
                 ' ' => Some(Accept),
                 '\t' if w.visible() => Some(Choose(0)),
                 '1' | '2' if w.symbol.is_some() => Some(Choose(k as usize - 49)),
                 '\u{1b}' if w.visible() => Some(Cancel),
-                'a'..='z' | 'A'..='Z' if w.tracking() => Some(Letter(c)),
+                _ if w.tracking() && (c.is_ascii_alphabetic() || foreign) => Some(Letter(c)),
                 ',' | '.' | '!' | '?' | ':' | ';'
                     if w.tracking() && !self.engine.hide_completions =>
                 {
@@ -63,7 +64,7 @@ impl Session {
             };
         }
         if self.manual {
-            return (c.is_ascii_alphabetic()
+            return ((c.is_ascii_alphabetic() || foreign)
                 && (self.engine.translate_words
                     || !self.engine.hide_emoji
                     || !self.engine.hide_completions))
@@ -145,6 +146,10 @@ pub extern "C" fn rt_reset(s: &mut Session) {
     s.pending = None;
     s.engine.reset();
     s.strings.clear();
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_pack(s: &mut Session, id: u32) {
+    s.engine.pack = crate::packs::find(id);
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn rt_config(
@@ -274,6 +279,25 @@ mod tests {
             }
         }
         result
+    }
+    #[test]
+    fn switchable_turkish_pack() {
+        let mut s = Session::default();
+        rt_pack(&mut s, u16::from_be_bytes(*b"tr") as u32);
+        rt_config(&mut s, true, true, true, false);
+        assert_eq!(send(&mut s, "nihao"), "");
+        assert!(s.engine.translation(0).unwrap().contains("merhaba"));
+        assert_eq!(send(&mut s, " "), "你好");
+        assert_eq!(send(&mut s, "merhaba "), "merhaba ");
+        rt_config(&mut s, true, true, true, true);
+        assert_eq!(send(&mut s, "tesekkurler\t"), "teşekkürler");
+        assert_eq!(send(&mut s, "Dünya"), "Dünya");
+        assert!(s.engine.translation(0).unwrap().contains("世界"));
+        rt_reset(&mut s);
+        rt_pack(&mut s, 0);
+        rt_config(&mut s, true, true, true, false);
+        assert_eq!(send(&mut s, "nihao"), "");
+        assert!(!s.engine.translation(0).unwrap().contains("merhaba"));
     }
     #[test]
     fn translation_without_suggestions() {

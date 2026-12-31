@@ -6,6 +6,8 @@ mod emoji;
 pub mod engine;
 mod english;
 mod history;
+mod packs;
+mod transfer;
 #[cfg(any(target_os = "macos", test))]
 mod mac;
 #[cfg(windows)]

@@ -61,7 +61,7 @@ Update checks	更新检查	更新檢查
 By default, Rustype checks GitHub every 15 minutes. Download servers can see your IP address. Turn off automatic checks in Updates.	Rustype 默认每 15 分钟向 GitHub 检查更新。下载服务器可以看到你的 IP 地址。可在「更新」中关闭自动检查。	Rustype 預設每 15 分鐘向 GitHub 檢查更新。下載伺服器可以看到你的 IP 位址。可在「更新」中關閉自動檢查。
 Manual checks use the source you set in Updates.	手动检查会使用你在「更新」中设置的来源。	手動檢查會使用你在「更新」中設定的來源。
 View on GitHub	在 GitHub 上查看	在 GitHub 上檢視
-Data licenses	数据许可	資料授權
+Licenses	开源许可	開源授權
 Couldn’t open the link	无法打开链接	無法開啟連結
 Rustype Chinese Pinyin	Rustype 中文拼音输入法	Rustype 中文拼音輸入法
 Appearance	外观	外觀
@@ -217,3 +217,32 @@ Select Rustype first, then try again or use Windows language settings.	请先切
 Remove this input source? Its app stays installed. You can add it back in Keyboard Settings.	要从输入法列表中移除此输入法吗？应用仍会保留。可在键盘设置中重新添加。	要從輸入法選單移除此輸入法嗎？應用程式仍會保留。可在鍵盤設定中重新加入。
 Select Rustype first, then try again or open Keyboard Settings.	请先切换到 Rustype 后重试，或打开键盘设置。	請先切換至 Rustype 後再試一次，或開啟鍵盤設定。
 You can add keyboards back in Keyboard Settings.	可在键盘设置中重新添加已移除的输入法。	可在鍵盤設定中重新加入已移除的輸入法。
+Backup	备份	備份
+Personal dictionary	个人词库	個人詞庫
+Preferences	偏好设置	偏好設定
+Import	导入	匯入
+Export	导出	匯出
+Merge learned words and usage counts.	合并已学习的词语和使用次数。	合併已學習的詞語和使用次數。
+Appearance, language and typing options.	外观、语言和输入选项。	外觀、語言和輸入選項。
+Keep your backup private	请妥善保管备份	請妥善保管備份
+Files are readable text. Save them in a private folder. Rustype does not upload them.	备份是明文文件，请保存在私人文件夹中。Rustype 不会上传这些文件。	備份是明文檔案，請儲存在私人資料夾中。Rustype 不會上傳這些檔案。
+Windows and Mac share the same format. Shortcuts, update settings and system keyboards stay unchanged.	Windows 和 Mac 的备份格式相同。导入不会更改快捷键、更新设置或系统键盘。	Windows 和 Mac 的備份格式相同。匯入不會變更快速鍵、更新設定或系統鍵盤。
+Merge this dictionary? Existing words are kept.	要合并此词库吗？已有词语将保留。	要合併此詞庫嗎？已有詞語將保留。
+Replace appearance and typing preferences with this backup?	用此备份替换外观和输入偏好设置吗？	要用此備份取代外觀與輸入偏好設定嗎？
+Import complete.	导入完成。	匯入完成。
+Export complete.	导出完成。	匯出完成。
+Transfer failed. Check the file, folder and installed version, then try again.	操作失败。请检查文件、文件夹及安装版本后重试。	操作失敗。請檢查檔案、資料夾及安裝版本後重試。
+Second language	第二语言	第二語言
+Suggestions and offline meanings.	用于候选词和离线释义。	用於候選字詞和離線釋義。
+Switch typing language	切换输入语言	切換輸入語言
+Show the language above the cursor.	在光标上方显示当前语言。	在游標上方顯示目前語言。
+Show extra language button	显示额外的语言按钮	顯示額外的語言按鈕
+Automatic switching	自动切换语言	自動切換語言
+Switch only for a recognized word.	仅识别到完整单词时切换。	僅在辨識出完整單字時切換。
+Keep your text. Space ends the word.	保留已输入的内容。按空格结束单词。	保留已輸入的內容。按空白鍵結束單字。
+Word suggestions	单词建议	單字建議
+Press Tab for completions and spelling fixes.	按 Tab 补全单词或纠正拼写。	按 Tab 補全單字或修正拼字。
+Word suggestion delay	单词建议延迟	單字建議延遲
+Space ends the word and returns to Pinyin.	按空格结束单词并返回拼音。	按空白鍵結束單字並回到拼音。
+Pause on the highlighted word or a complete word to look it up offline.	在高亮候选词或完整单词上停顿片刻即可离线查词。	在反白的候選字詞或完整單字上停頓片刻即可離線查詞。
+Hover over a suggestion to look it up offline.	将鼠标停在候选词上即可离线查词。	將滑鼠停在候選字詞上即可離線查詞。

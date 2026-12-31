@@ -10,7 +10,18 @@ namespace Rustype {
         internal static readonly string[] Names={"System","English","简体中文","繁體中文"};
         static readonly Dictionary<string,string[]> Words=new Dictionary<string,string[]>(StringComparer.Ordinal);
         internal static int Mode;
+        internal static readonly List<string> PackNames=new List<string>{"English"};
+        internal static readonly List<int> PackIds=new List<int>{0};
         static Lang() {
+            using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("languages.tsv"))
+            using(var file=new StreamReader(input)) {
+                string row;
+                while((row=file.ReadLine())!=null) {
+                    var pair=row.Split('\t');
+                    if(pair.Length!=2 || pair[0].Length!=2)continue;
+                    PackIds.Add(pair[0][0]*256+pair[0][1]);PackNames.Add(pair[1]);
+                }
+            }
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("ui.tsv"))
             using(var file=new StreamReader(input)) {
                 string row;

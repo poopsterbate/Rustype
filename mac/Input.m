@@ -365,7 +365,7 @@ static int verify(RTInput *s);
     NSRect screen=[self screenAtCursor:client];
     _strip.font=_font;_strip.accent=_accent;
     [_strip cancelHover];
-    _strip.notice=_manualEnglish?@"English":@"中文";
+    _strip.notice=_manualEnglish?PackName():@"中文";
     _panel.ignoresMouseEvents=YES;_panel.hasShadow=NO;
     CGFloat width=ceil([_strip.notice sizeWithAttributes:@{NSFontAttributeName:_font}].width+_font.pointSize*1.6);
     [self present:screen width:width height:ceil(_font.pointSize*2) language:YES];

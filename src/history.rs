@@ -2,7 +2,7 @@ use crate::dictionary::Choice;
 use rusqlite::{Connection, Result, TransactionBehavior, params};
 use std::{path::Path, time::Duration};
 
-pub struct History(Connection);
+pub struct History(pub(crate) Connection);
 
 const EXACT: &str = "SELECT written, ends FROM choices WHERE code=?1 AND (ends & ?2)=?2
      ORDER BY priority DESC, uses DESC, recent DESC LIMIT 256";

@@ -35,7 +35,7 @@ pub fn known(key: &str) -> bool {
 }
 
 // One missing, extra or substituted letter, or a pair typed out of order.
-fn one_edit(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn one_edit(a: &[u8], b: &[u8]) -> bool {
     if a.len().abs_diff(b.len()) > 1 {
         return false;
     }

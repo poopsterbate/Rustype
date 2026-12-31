@@ -50,8 +50,8 @@ namespace Rustype {
         }
         Preferences prefs;
         int page;
-        readonly string[] pages = { "Appearance", "Typing", "Updates", "About" };
-        readonly string[] icons = { "\uE790", "\uE765", "\uE895", "\uE946" };
+        readonly string[] pages = { "Appearance", "Typing", "Updates", "About", "Backup" };
+        readonly string[] icons = { "\uE790", "\uE765", "\uE895", "\uE946", "\uE74E" };
         readonly int[] accents = { -1, 0x1476D4, 0x008577, 0x7354C7, 0xBF3678, 0xC85525 };
         readonly string[] swatches = { "Windows", "Blue", "Teal", "Violet", "Rose", "Orange" };
         Release available;
@@ -179,7 +179,7 @@ namespace Rustype {
         void QuickSetup() {
             var headings=new[]{"Welcome to Rustype","Typing","Translations","Other Pinyin keyboards"};
             var hints=new[]{selected?"Rustype is active. Try typing below.":"Press Win + Space and choose Rustype 全拼.",
-                "Space ends automatic English and returns to Pinyin.",
+                (HasPack?"Space ends the word and returns to Pinyin.":"Space ends automatic English and returns to Pinyin."),
                 "Look up words offline before pressing Space.","Want to use only Rustype? Removing other keyboards is optional."};
             var badge=Box(Text((setupStep+1)+" / "+Steps,13,Primary,Bold),Pale,6,10,5);
             badge.VerticalAlignment=VerticalAlignment.Center;
@@ -267,6 +267,7 @@ namespace Rustype {
             if (page == 1) Typing(body);
             if (page == 2) Updates(body);
             if (page == 3) About(body);
+            if (page == 4) Backup(body);
             if (page < 2) {
                 var reset = ButtonOf(Text("Restore defaults",13,Primary,Bold),"Restore appearance and typing defaults",()=> {
                     Prompt("Restore defaults","Reset appearance and typing preferences? Your learned words and update settings will stay in place.",
@@ -420,7 +421,26 @@ namespace Rustype {
             var key=System.Windows.Input.KeyInterop.KeyFromVirtualKey(code);
             return new System.Windows.Input.KeyConverter().ConvertToInvariantString(key) ?? key.ToString();
         }
+        bool HasPack { get {return Lang.PackIds.IndexOf(prefs.Pack)>0;} }
+        FrameworkElement PackPicker() {
+            int current=Math.Max(0,Lang.PackIds.IndexOf(prefs.Pack));
+            if(Lang.PackIds.Count<=3)
+                return Choices("Second language",Lang.PackNames.ToArray(),current,i=>prefs.Pack=Lang.PackIds[i]);
+            var picker=Command(Lang.PackNames[current]+"  ▾",()=>{},false);
+            picker.Click+=(s,e)=>{
+                var menu=new ContextMenu{PlacementTarget=picker};
+                for(int i=0;i<Lang.PackNames.Count;i++){
+                    int index=i;
+                    var item=new MenuItem{Header=T(Lang.PackNames[i]),IsChecked=current==i};
+                    item.Click+=(sender,args)=>{prefs.Pack=Lang.PackIds[index];Save();};
+                    menu.Items.Add(item);
+                }
+                menu.IsOpen=true;
+            };
+            return picker;
+        }
         void Typing(Panel body) {
+            if(!quick)body.Children.Add(Row("Second language","Suggestions and offline meanings.",PackPicker()));
             if(!quick)body.Children.Add(Row("Chinese output","Full Pinyin",ScriptPicker()));
             var keyButton=Command(picking?"Press a key…":KeyName(prefs.SwitchKey),()=>SetPicking(true),picking);
             keyButton.ToolTip=T("Change key");
@@ -428,12 +448,12 @@ namespace Rustype {
                 if(picking){SetPicking(false);return;}
                 prefs.SwitchKey=16; Save();
             },Brushes.Transparent,7,7);
-            body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
+            body.Children.Add(Row((HasPack?"Switch typing language":"Switch Chinese / English"),"Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
             if(!quick) {
-                body.Children.Add(Row("Show language on switch","Briefly show 中文 or English above the cursor.",
+                body.Children.Add(Row("Show language on switch",(HasPack?"Show the language above the cursor.":"Briefly show 中文 or English above the cursor."),
                     Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
-                body.Children.Add(Row("Show extra 中 / 英 button","Left-click to switch. Right-click for Settings.",
-                    Switch("Show extra 中 / 英 button",prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));
+                body.Children.Add(Row((HasPack?"Show extra language button":"Show extra 中 / 英 button"),"Left-click to switch. Right-click for Settings.",
+                    Switch((HasPack?"Show extra language button":"Show extra 中 / 英 button"),prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));
                 const string shortcut="Disable five-Shift shortcut";
                 bool? disabled=FiveShift.Disabled();
                 FrameworkElement shortcutControl;
@@ -446,22 +466,22 @@ namespace Rustype {
                 }else shortcutControl=Text("Unavailable",13,Muted,Normal);
                 body.Children.Add(Row(shortcut,"Stops the Windows Sticky Keys prompt in all apps.",shortcutControl));
             }
-            body.Children.Add(Row("Automatic English","Switch only for a recognized English word.",
-                Switch("Automatic English",prefs.English,()=>{prefs.English=!prefs.English;Save();})));
+            body.Children.Add(Row((HasPack?"Automatic switching":"Automatic English"),(HasPack?"Switch only for a recognized word.":"Switch only for a recognized English word."),
+                Switch((HasPack?"Automatic switching":"Automatic English"),prefs.English,()=>{prefs.English=!prefs.English;Save();})));
             if(!quick) {
                 var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" "+T("sec"),
                     ()=>{prefs.Idle--; Save();},()=>{prefs.Idle++;Save();},prefs.Idle>0,prefs.Idle<60);
                 idle.IsEnabled=prefs.English;
-                body.Children.Add(Row("Return to Pinyin after a pause","Keeps your English text. Space ends the word.",idle));
+                body.Children.Add(Row("Return to Pinyin after a pause",(HasPack?"Keep your text. Space ends the word.":"Keeps your English text. Space ends the word."),idle));
             }
-            var complete=Switch("English suggestions",prefs.Completions,()=>{prefs.Completions=!prefs.Completions;Save();});
-            body.Children.Add(Row("English suggestions","Tab accepts a completion, spelling or punctuation fix.",complete));
+            var complete=Switch((HasPack?"Word suggestions":"English suggestions"),prefs.Completions,()=>{prefs.Completions=!prefs.Completions;Save();});
+            body.Children.Add(Row((HasPack?"Word suggestions":"English suggestions"),(HasPack?"Press Tab for completions and spelling fixes.":"Tab accepts a completion, spelling or punctuation fix."),complete));
             int delay=prefs.SuggestionDelayMs;
-            var pause=Step("English suggestion delay",delay+" "+T("ms"),
+            var pause=Step((HasPack?"Word suggestion delay":"English suggestion delay"),delay+" "+T("ms"),
                 ()=>{prefs.SuggestionDelayMs=Math.Max(0,delay-Preferences.DelayStep);Save();},
                 ()=>{prefs.SuggestionDelayMs=Math.Min(Preferences.MaxDelay,delay+Preferences.DelayStep);Save();},
                 delay>0,delay<Preferences.MaxDelay);
-            body.Children.Add(Row("English suggestion delay","Set to 0 ms for immediate suggestions.",pause));
+            body.Children.Add(Row((HasPack?"Word suggestion delay":"English suggestion delay"),"Set to 0 ms for immediate suggestions.",pause));
             body.Children.Add(Row("Emoji suggestions","Show matching emoji alongside words.",
                 Switch("Emoji suggestions",prefs.Emoji,()=>{prefs.Emoji=!prefs.Emoji;Save();})));
             if(!quick)Translations(body);
@@ -489,7 +509,7 @@ namespace Rustype {
                 Text(mode==2?"number":"numbe → number",13,Primary,Bold),
                 Space(Text(prefs.Traditional?"數字    ·    shù zì":"数字    ·    shù zì",17,TextInk,Bold),0,3,0,0));
             body.Children.Add(Space(Box(sample,Side,10,18,14,Line),0,6,0,0));
-            body.Children.Add(Space(Text(mode==2?"Pause on the highlighted word or a complete English word. Only dictionary matches appear.":"Hover over a Chinese or English suggestion. Only dictionary matches appear.",13,Muted,Normal),2,12,2,0));
+            body.Children.Add(Space(Text(mode==2?(HasPack?"Pause on the highlighted word or a complete word to look it up offline.":"Pause on the highlighted word or a complete English word. Only dictionary matches appear."):(HasPack?"Hover over a suggestion to look it up offline.":"Hover over a Chinese or English suggestion. Only dictionary matches appear."),13,Muted,Normal),2,12,2,0));
         }
         const string Repository="https://github.com/poopsterbate/Rustype";
         void OpenProject(bool licenses) {
@@ -500,7 +520,7 @@ namespace Rustype {
         }
         void About(Panel body) {
             var brand=Stack(false,Text("Rustype Chinese Pinyin",18,TextInk,Bold),
-                Space(Text("Made with Love by V-技术",13,Muted,Normal),0,4,0,0));
+                Space(Text("Made with Love by V-技术  ·  GPLv3",13,Muted,Normal),0,4,0,0));
             var version=Box(Text("v"+Release.Current,13,Primary,Bold),Pale,6,10,5);
             version.VerticalAlignment=VerticalAlignment.Center;
             var product=Pair(Stack(true,Logo(48),Space(brand,14,0,0,0)),version);
@@ -519,8 +539,51 @@ namespace Rustype {
             policy.Children.Add(Space(Text("Manual checks use the source you set in Updates.",13,Muted,Normal),0,3,0,0));
             body.Children.Add(Box(policy,Panel,12,18,16,Line));
             body.Children.Add(Space(Stack(true,Command("View on GitHub",()=>OpenProject(false),true),
-                Space(Command("Data licenses",()=>OpenProject(true),false),10,0,0,0),
+                Space(Command("Licenses",()=>OpenProject(true),false),10,0,0,0),
                 Space(Command("Quick setup",()=>{quick=true;reopened=true;SizeForSetup();SetupPage(0);},false),10,0,0,0)),0,18,0,0));
+        }
+        void Backup(Panel body) {
+            foreach (bool words in new[]{true,false}) {
+                var buttons=Stack(true,Command("Import",()=>PickBackup(words,true),false),
+                    Space(Command("Export",()=>PickBackup(words,false),false),8,0,0,0));
+                body.Children.Add(Row(words?"Personal dictionary":"Preferences",
+                    words?"Merge learned words and usage counts.":"Appearance, language and typing options.",buttons));
+            }
+            var note=Stack(false,Text("Keep your backup private",15,TextInk,Bold),
+                Space(Text("Files are readable text. Save them in a private folder. Rustype does not upload them.",13,Muted,Normal),0,7,0,0),
+                Space(Text("Windows and Mac share the same format. Shortcuts, update settings and system keyboards stay unchanged.",13,Muted,Normal),0,9,0,0));
+            body.Children.Add(Space(Box(note,Panel,12,18,16,Line),0,10,0,0));
+        }
+        void PickBackup(bool words,bool read) {
+            string ext=words?"rtwords":"rtprefs";
+            Microsoft.Win32.FileDialog dialog=read?(Microsoft.Win32.FileDialog)new Microsoft.Win32.OpenFileDialog():
+                new Microsoft.Win32.SaveFileDialog{FileName=words?"Rustype-words":"Rustype-settings",OverwritePrompt=true};
+            dialog.DefaultExt="."+ext;
+            dialog.Filter=T(words?"Personal dictionary":"Preferences")+" (*."+ext+")|*."+ext;
+            if(dialog.ShowDialog(this)!=true)return;
+            Action transfer=()=>RunTransfer(dialog.FileName,(words?0:2)+(read?1:0));
+            if(read)Prompt("Import",words?"Merge this dictionary? Existing words are kept.":"Replace appearance and typing preferences with this backup?",transfer);
+            else transfer();
+        }
+        async void RunTransfer(string path,int operation) {
+            var p=prefs;
+            int[] values={p.Theme,p.Accent,p.Scale,p.Spacing,p.Traditional?1:0,p.English?1:0,p.Completions?1:0,p.Emoji?1:0,
+                p.SwitchPopup?1:0,p.Idle,p.SuggestionDelayMs,p.HoverMs,p.TranslateOnPause?1:0,Lang.Mode,p.Pack};
+            IsEnabled=false;
+            try {
+                bool ok=await Task.Run(()=>Transfer.Run(path,operation,values));
+                if(!ok)throw new InvalidDataException();
+                if(operation==3) {
+                    var next=new Preferences(false) {
+                        Theme=values[0],Accent=values[1],Scale=values[2],Spacing=values[3],Traditional=values[4]!=0,
+                        English=values[5]!=0,Completions=values[6]!=0,Emoji=values[7]!=0,SwitchPopup=values[8]!=0,
+                        Idle=values[9],SuggestionDelayMs=values[10],HoverMs=values[11],TranslateOnPause=values[12]!=0,Pack=values[14]
+                    };
+                    next.Save(); Lang.Choose(values[13]); prefs=next; Draw();
+                }
+                Prompt("Backup",operation%2==1?"Import complete.":"Export complete.");
+            } catch(Exception) {Prompt("Backup","Transfer failed. Check the file, folder and installed version, then try again.");}
+            finally {IsEnabled=true;}
         }
         void Updates(Panel body) {
             statusCard=Box(null,Panel,12,20,18,Line);

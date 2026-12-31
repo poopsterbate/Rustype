@@ -151,6 +151,9 @@ static class Preview {
             Set(about,"page",3);
             Call(about,"Draw");
             take.Invoke(about,new object[]{Path.Combine(args[0],"about-"+lang+".png"),780,656});
+            Set(about,"page",4);
+            Call(about,"Draw");
+            take.Invoke(about,new object[]{Path.Combine(args[0],"backup-"+lang+".png"),780,656});
             about.Close();
             var reset=new Settings(new Preferences(true){Theme=lang==3?2:1},null);
             Call(reset,"Prompt","Restore defaults","Reset appearance and typing preferences? Your learned words and update settings will stay in place.",new Action(()=>{}));

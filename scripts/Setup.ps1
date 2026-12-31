@@ -38,7 +38,7 @@ if(!(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsI
     return
 }
 $loaderFiles=@('Rustype-x86.dll','Rustype-x64.dll','Rustype.ico')
-$engineFiles=@('RustypeEngine-x86.dll','RustypeEngine-x64.dll','LICENSE','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')
+$engineFiles=@('RustypeEngine-x86.dll','RustypeEngine-x64.dll','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')
 $engineFiles+='Rustype.dat'
 $channel=Join-Path $root 'channel-v1'
 $marker=Join-Path $channel 'current.txt'
@@ -239,6 +239,8 @@ function Remove-RustypeOldEngine {
         } elseif(![IO.File]::Exists((Join-Path $folder.FullName 'Rustype.dat'))){
             $names=@($engineFiles | Where-Object {$_ -ne 'Rustype.dat'})
         }
+        # Previous packages predate the application notices.
+        $names=@($names | Where-Object {$_ -notin @('NOTICE.txt','PRIVACY.md') -or $_ -in $files.Name})
         if($files.Count -ne $names.Count -or ($files|Where-Object {
             $_.PSIsContainer -or $_.Name -notin $names -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
         })){continue}

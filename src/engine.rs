@@ -40,6 +40,7 @@ pub struct Engine {
     unresolved: Option<View>,
     pub(crate) pinyin_only: bool,
     pub(crate) manual_english: bool,
+    pub(crate) pack: Option<&'static crate::packs::Pack>,
     pub traditional: bool,
     pub(crate) hide_completions: bool,
     pub(crate) hide_emoji: bool,
@@ -451,6 +452,7 @@ impl Engine {
             && !self.hide_completions
             && start == 0
             && self.required == 0
+            && self.pack.is_none()
             && (3..=6).contains(&self.code.len())
             && self.choices.len() >= 3
             && !dictionary::possible(&self.code, 1 << self.code.len())
@@ -511,8 +513,12 @@ impl Engine {
     // A completed word has no selection. Its definition must never capture Tab or Space.
     pub fn quiet_word(&self) -> Option<&str> {
         let w = self.english.as_ref()?;
-        (!w.visible() && w.prefix.len() >= 2 && w.prefix.bytes().all(|c| c.is_ascii_alphabetic()))
-            .then_some(w.prefix.as_str())
+        (!w.visible()
+            && w.prefix.len() >= 2
+            && w.prefix
+                .chars()
+                .all(|c| c.is_ascii_alphabetic() || self.pack.is_some_and(|p| p.accepts(c))))
+        .then_some(w.prefix.as_str())
     }
     // Look up a meaning only after a pause or hover.
     pub fn translation(&self, slot: usize) -> Option<String> {
@@ -534,6 +540,11 @@ impl Engine {
         } else {
             &choice?.text
         };
+        if let Some(pack) = self.pack
+            && let Some(results) = pack.translations(word, |s| self.output(s))
+        {
+            return Some(results);
+        }
         let mut results = Vec::new();
         if word.is_ascii() {
             self.resources
@@ -635,6 +646,19 @@ impl Engine {
     }
 
     // No mutation for a final choice until the target confirms insertion.
+    fn known_word(&self) -> bool {
+        self.pack.map_or_else(
+            || crate::english::known(&self.code),
+            |p| p.known(&self.code),
+        )
+    }
+    fn suggest_word(&self, text: &str, completions: bool, emoji: bool) -> Word {
+        if let Some(p) = self.pack {
+            p.suggest(text, completions, emoji)
+        } else {
+            Word::suggest(text, completions, emoji)
+        }
+    }
     pub fn handle(&mut self, action: Action) -> Option<Commit> {
         use Action::*;
         if let Some(view) = &self.unresolved {
@@ -787,7 +811,7 @@ impl Engine {
                 && self.required == 0
                 && self.code.len() >= 4
                 && !dictionary::possible(&self.code, 1 << self.code.len())
-                && crate::english::known(&self.code)
+                && self.known_word()
             {
                 // "went" and "bush" are words, but also start 问题 and 不是.
                 // Respect full-phrase predictions, including learned ones.
@@ -823,7 +847,7 @@ impl Engine {
         self.choices.clear();
         self.cursor = 0;
         let whole = start == 0 && self.required == 0;
-        let known = whole && !self.pinyin_only && crate::english::known(&self.code);
+        let known = whole && !self.pinyin_only && self.known_word();
         if !possible
             && whole
             && (self.pinyin_only || !known)
@@ -838,9 +862,10 @@ impl Engine {
             if self.pinyin_only
                 || self.hide_completions
                 || (!self.code.contains(['a', 'e', 'i', 'o', 'u'])
-                    && crate::english::common(&self.code, &self.original)
-                        .next()
-                        .is_none())
+                    && (self.pack.is_some()
+                        || crate::english::common(&self.code, &self.original)
+                            .next()
+                            .is_none()))
             {
                 for word in dictionary::abbreviated(&self.resources, key) {
                     if !self.choices.iter().any(|c| c.text == word.text) {
@@ -860,7 +885,7 @@ impl Engine {
         // never record a spelling error as a new Chinese word.
         let offer = whole && !self.pinyin_only && !self.hide_completions;
         let mut view = if offer {
-            Word::suggest(&raw.text, true, false).view()
+            self.suggest_word(&raw.text, true, false).view()
         } else {
             Word::default().view()
         };
@@ -885,7 +910,8 @@ impl Engine {
             }
             let mut word = previous.unwrap_or_default();
             word.prefix.push_str(&commit.text);
-            let mut next = Word::suggest(&word.prefix, !self.hide_completions, !self.hide_emoji);
+            let mut next =
+                self.suggest_word(&word.prefix, !self.hide_completions, !self.hide_emoji);
             if self.translate_words
                 && self.hide_completions
                 && next.prefix.is_empty()

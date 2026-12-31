@@ -60,7 +60,7 @@ namespace Rustype {
 
     sealed class Preferences {
         internal const string Key = @"Software\Rustype";
-        internal int Theme, Accent, Scale, Spacing, Idle, SwitchKey, SuggestionDelayMs, HoverMs;
+        internal int Pack, Theme, Accent, Scale, Spacing, Idle, SwitchKey, SuggestionDelayMs, HoverMs;
         internal const int DefaultDelay = 0, MaxDelay = 1000, DelayStep = 50;
         internal bool TranslateOnPause, English, Completions, Emoji, Automatic, Traditional, FirstRun, SwitchPopup, ModeButton;
         internal string Source;
@@ -75,6 +75,7 @@ namespace Rustype {
                     object value = k.GetValue(name);
                     return value is int ? (int)value : fallback;
                 };
+                Pack = read("Pack",0);
                 Theme = Math.Max(0, Math.Min(2, read("Theme",0)));
                 Traditional = read("Traditional",0)==1;
                 Accent = read("Accent",-1);
@@ -96,7 +97,7 @@ namespace Rustype {
             }
         }
         internal void Reset() {
-            Theme = 0; Accent = -1; Scale = 100; Spacing = 1; Idle = 3; SwitchKey=16;
+            Pack = 0; Theme = 0; Accent = -1; Scale = 100; Spacing = 1; Idle = 3; SwitchKey=16;
             SuggestionDelayMs = DefaultDelay; HoverMs=700; TranslateOnPause=true;
             English = Completions = Emoji = SwitchPopup = true; Traditional = ModeButton = false;
         }
@@ -106,7 +107,7 @@ namespace Rustype {
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wparam, IntPtr lparam);
         internal void Save() {
             using (var k = Registry.CurrentUser.CreateSubKey(Key)) {
-                k.SetValue("Theme", Theme); k.SetValue("Accent", Accent);
+                k.SetValue("Pack",Pack); k.SetValue("Theme", Theme); k.SetValue("Accent", Accent);
                 k.SetValue("Traditional",Traditional ? 1 : 0);
                 k.SetValue("SwitchKey",SwitchKey);
                 k.SetValue("SwitchPopup",SwitchPopup ? 1 : 0);
