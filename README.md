@@ -289,8 +289,11 @@ manual checks. Compatible engines switch between words. Changes to the
 Windows loader or Mac input method host can require reopening the affected
 app or reloading the input method.
 
-Use **Settings → Apps** in Windows to uninstall Rustype. Your preferences
-and learned words are kept.
+Use **Settings → Apps** in Windows to uninstall Rustype. Uninstalling
+asks open apps to release Rustype and keeps preferences and learned words.
+If Rustype is selected, setup tries to return to Microsoft Pinyin when
+it is already enabled. Windows removes any cached copies it is still using
+on its next restart.
 
 ## 简体中文
 
@@ -432,7 +435,7 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 可在「Rustype 设置 → 更新」中关闭自动更新或点击「检查更新」。Mac 更改自动更新设置需要管理员授权。Windows 的「手动更新来源」只用于手动检查。兼容的引擎会在当前词输入完毕后切换。若 Windows 加载器或 Mac 输入法主程序发生变化，可能需要重新打开相关应用或重新加载输入法。
 
-可以在 Windows 的「设置 → 应用」中卸载 Rustype，卸载后会保留偏好设置和选词记录。
+可以在 Windows 的「设置 → 应用」中卸载 Rustype。卸载时会通知已打开的应用停用 Rustype，并保留偏好设置和选词记录。如果当前选中 Rustype 且已启用微软拼音，卸载程序会尝试切回微软拼音。Windows 仍在使用的缓存文件会在下次重启时清理。
 
 ## Build / 构建
 

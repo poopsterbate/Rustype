@@ -856,6 +856,9 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
         pump();
         DestroyWindow(private);
         println!("Password-style edit bypass passed");
+        if let Some(fixture) = staged {
+            fixture.uninstall(&keys)?;
+        }
     }
     if background {
         service.Deactivate()?;

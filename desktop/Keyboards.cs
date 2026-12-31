@@ -29,9 +29,9 @@ namespace Rustype {
         [ComImport,Guid("71c6e74c-0f28-11d8-a82a-00065b84435c"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface Manager {
             [PreserveSig] int Activate(uint type,ushort lang,ref Guid cls,ref Guid id,IntPtr layout,uint flags);
-            void Unused1();void Unused2();
+            void DeactivateProfile();void GetProfile();
             [PreserveSig] int Enumerate(ushort lang,out Iterator profiles);
-            void Unused4();void Unused5();void Unused6();
+            void ReleaseInputProcessor();void RegisterProfile();void UnregisterProfile();
             [PreserveSig] int Active(ref Guid category,out Profile profile);
         }
         [ComImport,Guid("71c6e74d-0f28-11d8-a82a-00065b84435c"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

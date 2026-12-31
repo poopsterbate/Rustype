@@ -184,6 +184,21 @@ impl Fixture {
             pump();
         }
     }
+    pub(super) unsafe fn uninstall(&self, keys: &Keys) -> Result<()> {
+        // Model a cached TSF service that Windows did not deactivate.
+        press(keys, b'N')?;
+        assert!(self.loaded(A) && popup_visible());
+        fs::remove_file(self.root.join("channel-v1/current.txt")).unwrap();
+        self.until(A, false);
+        assert!(!popup_visible());
+        assert!(
+            !keys
+                .TestKeyDown(WPARAM(b'N' as usize), LPARAM(1))?
+                .as_bool()
+        );
+        println!("Uninstall closed the pending candidate and released the keyboard");
+        Ok(())
+    }
     pub(super) unsafe fn exercise(&self, keys: &Keys, edit: HWND) -> Result<()> {
         assert!(self.loaded(A) && !self.loaded(B) && !self.loaded(BAD));
         println!("Fallback to last good engine passed");

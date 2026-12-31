@@ -24,15 +24,54 @@ $clsid='{128F0DD7-BEC5-4AC0-8916-7E66D4ADA36C}'
 $tip="0x0804:$clsid{F40B4A10-7F29-4844-B6D3-865692494D9E}"
 if(!('Rustype.Installer' -as [type])){
     Add-Type -TypeDefinition @'
+using System;
 using System.Runtime.InteropServices;
 namespace Rustype {
     public static class Installer {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Profile {
+            public uint Type;
+            public ushort Language;
+            public Guid Class,Id,Category;
+            public IntPtr Substitute;
+            public uint Capabilities;
+            public IntPtr Layout;
+            public uint Flags;
+        }
+        [ComImport,Guid("71c6e74c-0f28-11d8-a82a-00065b84435c"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface ProfileManager {
+            [PreserveSig] int Activate(uint type,ushort lang,ref Guid cls,ref Guid id,IntPtr layout,uint flags);
+            [PreserveSig] int Deactivate(uint type,ushort lang,ref Guid cls,ref Guid id,IntPtr layout,uint flags);
+            [PreserveSig] int GetProfile(uint type,ushort lang,ref Guid cls,ref Guid id,IntPtr layout,out Profile profile);
+            void EnumProfiles();
+            [PreserveSig] int ReleaseInputProcessor(ref Guid cls,uint flags);
+            void RegisterProfile(); void UnregisterProfile();
+            [PreserveSig] int Active(ref Guid category,out Profile profile);
+        }
+        // Remove active key sinks before unregistering the profile. Only
+        // select Microsoft Pinyin if Rustype was active and Pinyin is enabled.
+        public static int Detach() {
+            var manager=(ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
+            Guid category=new Guid("34745C63-B2F0-4784-8B67-5E12C8701A31");
+            Guid cls=new Guid("128F0DD7-BEC5-4AC0-8916-7E66D4ADA36C"), id=new Guid("F40B4A10-7F29-4844-B6D3-865692494D9E");
+            Guid ms=new Guid("81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E"), py=new Guid("FA550B04-5AD7-411F-A5AC-CA038EC515D7");
+            const uint session=0x20000000, enabled=2;
+            Profile active,other;
+            if(manager.Active(ref category,out active)==0 && active.Class==cls && active.Id==id &&
+               manager.GetProfile(1,0x0804,ref ms,ref py,IntPtr.Zero,out other)==0 && (other.Flags&enabled)!=0)
+                manager.Activate(1,0x0804,ref ms,ref py,IntPtr.Zero,session);
+            manager.Deactivate(1,0x0804,ref cls,ref id,IntPtr.Zero,session);
+            return manager.ReleaseInputProcessor(ref cls,0);
+        }
         [DllImport("input.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         public static extern bool InstallLayoutOrTip(string layout,uint flags);
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true, ExactSpelling=true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         public static extern bool MoveFileExW(string source,string destination,uint flags);
+        [DllImport("kernel32.dll",EntryPoint="MoveFileExW",CharSet=CharSet.Unicode,SetLastError=true,ExactSpelling=true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        public static extern bool DeleteOnRestart(string source,IntPtr destination,uint flags);
     }
 }
 '@
@@ -194,6 +233,21 @@ function Remove-RustypeOldEngine {
         if(!(Get-ChildItem -LiteralPath $folder.FullName -Force)){Remove-Item -LiteralPath $folder.FullName}
     }
 }
+function Remove-RustypeComponent([string]$file) {
+    if(![IO.File]::Exists($file)){return}
+    Test-RustypePath $file
+    try { Remove-Item -LiteralPath $file -Force -ErrorAction Stop; return }
+    catch {
+        # Some Windows hosts cache the COM loader even after releasing the
+        # input service. Never schedule deletion under a reusable install path.
+        $retired=Join-Path $root ('retired-'+[guid]::NewGuid().ToString('N')+'.old')
+        try {
+            [IO.File]::Move($file,$retired)
+            if(![Rustype.Installer]::DeleteOnRestart($retired,[IntPtr]::Zero,4)){throw 'Could not schedule deferred cleanup.'}
+            Write-Output "Windows will remove the cached copy of $([IO.Path]::GetFileName($file)) at the next restart."
+        } catch {Write-Warning "Windows is still holding a Rustype file. $($_.Exception.Message)"}
+    }
+}
 Test-RustypePath $root
 Test-RustypePath $channel
 Test-RustypePath $marker
@@ -204,6 +258,8 @@ if($Uninstall) {
         Add-Type -AssemblyName System.Windows.Forms
         if([Windows.Forms.MessageBox]::Show('Remove Rustype from Windows? Learned words and preferences will be kept.','Uninstall Rustype','YesNo','Question') -ne 'Yes'){return}
     }
+    try {if([Rustype.Installer]::Detach() -lt 0){Write-Warning 'Windows could not release all Rustype input sessions.'}}
+    catch {Write-Warning "Windows could not release Rustype. $($_.Exception.Message)"}
     if($previous.x86 -or $previous.x64) {
         if(![Rustype.Installer]::InstallLayoutOrTip($tip,1)){Write-Warning 'The input profile was not enabled.'}
         foreach($arch in 'x86','x64') {
@@ -215,8 +271,11 @@ if($Uninstall) {
         $task=Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
         if($task -and $task.Actions.Execute -eq $program){Unregister-ScheduledTask -InputObject $task -Confirm:$false}
         if(Test-Path 'HKCU:\Software\Rustype'){Remove-ItemProperty -LiteralPath 'HKCU:\Software\Rustype' -Name Daily -ErrorAction SilentlyContinue}
-        foreach($file in $shortcut,$program,$installedScript){
-            if([IO.File]::Exists($file)){Remove-Item -LiteralPath $file -Force -ErrorAction Continue}
+        if([IO.File]::Exists($shortcut)){Remove-Item -LiteralPath $shortcut -Force -ErrorAction Continue}
+        Remove-RustypeComponent $program
+        Remove-RustypeComponent $installedScript
+        foreach($backup in (Get-ChildItem -LiteralPath $root -File -Filter '*.old' | Where-Object { $_.Name -match '^[0-9a-f]{32}\.old$' })){
+            Remove-RustypeComponent $backup.FullName
         }
         if(Test-Path $removeKey){Remove-Item -LiteralPath $removeKey -Force}
         if(Test-Path -LiteralPath $marker){Remove-Item -LiteralPath $marker -Force}
@@ -224,13 +283,13 @@ if($Uninstall) {
         foreach($folder in (Get-ChildItem -LiteralPath $root -Directory | Where-Object { $_.Name -match '^[hv][0-9A-F]{16}$' -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })) {
             foreach($name in ($loaderFiles+$engineFiles)) {
                 $file=Join-Path $folder.FullName $name
-                if(Test-Path -LiteralPath $file){Remove-Item -LiteralPath $file -Force -ErrorAction Continue}
+                Remove-RustypeComponent $file
             }
             if(!(Get-ChildItem -LiteralPath $folder.FullName -Force)){Remove-Item -LiteralPath $folder.FullName}
         }
         if(!(Get-ChildItem -LiteralPath $root -Force)){Remove-Item -LiteralPath $root}
     }
-    Write-Output 'Rustype removed. Learned choices were kept. If a DLL was in use, run this again after signing out and back in.'
+    Write-Output 'Rustype removed. Learned choices were kept.'
     return
 }
 $hostBuild='h'+(Get-FileHash "$PSScriptRoot\Rustype-x64.dll").Hash.Substring(0,8)+(Get-FileHash "$PSScriptRoot\Rustype-x86.dll").Hash.Substring(0,8)

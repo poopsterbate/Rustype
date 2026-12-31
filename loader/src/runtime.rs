@@ -103,12 +103,25 @@ impl Runtime {
         active.map_or(0, |engine| engine.send(op, ctx, key))
     }
     unsafe fn idle(&self, hwnd: HWND) {
-        if self.switching.get() || self.typed.replace(false) {
+        if self.switching.get() {
             return;
         }
         let Some(watch) = self.watch.get() else {
             return;
         };
+        if watch.removed() {
+            // TSF can keep a cached service in a different desktop or app.
+            // Close on the owning UI thread and pass all further keys through.
+            KillTimer(hwnd, SWITCH);
+            self.switching.set(true);
+            let active = self.active.take();
+            let deferred = self.deferred.take();
+            drop((active, deferred));
+            return;
+        }
+        if self.typed.replace(false) {
+            return;
+        }
         {
             let active = self.active.borrow();
             let Some(old) = active.as_ref() else { return };

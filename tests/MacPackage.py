@@ -94,8 +94,22 @@ for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype 
         assert full.count(art)==1
         assert entries[bundle+"Resources/Rustype.dat"][1][8:] == full.replace(art,b"",1)
         frameworks = [path for path in entries if path.endswith(".dylib")]
-        assert frameworks == [bundle+f"Frameworks/RustypeEngine-{version}.dylib"]
-        engine_mode, engine = entries[frameworks[0]]
+        ui = meta["RustypeTypingVersion"]
+        assert re.fullmatch(r"[a-f0-9]{24}",ui)
+        ui_path = bundle+f"Frameworks/RustypeTyping-{ui}.dylib"
+        engine_path = bundle+f"Frameworks/RustypeEngine-{version}.dylib"
+        assert set(frameworks) == {engine_path,ui_path}
+        mode, typing = entries[ui_path]
+        assert mode & 0o111 and typing[:8] == bytes.fromhex("cafebabe00000002")
+        remaining = cpus.copy()
+        for i in range(2):
+            cpu, _, offset, length, _ = struct.unpack_from(">5I",typing,8+i*20)
+            remaining.remove(cpu)
+            image = typing[offset:offset+length]
+            assert len(image)==length and struct.unpack_from("<II",image)==(0xfeedfacf,cpu)
+            assert f"RTBehavior_{ui}".encode() in image and f"RTStrip_{ui}".encode() in image
+        assert not remaining
+        engine_mode, engine = entries[engine_path]
         assert engine_mode & 0o111 and engine[:8] == bytes.fromhex("cafebabe00000002")
         for i in range(2):
             cpu, _, offset, length, _ = struct.unpack_from(">5I",engine,8+i*20)

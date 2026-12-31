@@ -34,6 +34,10 @@ impl Shared {
         let version = engine::releases(&self.dir)
             .and_then(|v| v.into_iter().next())
             .unwrap_or_default();
+        // Updates replace current.txt by atomic rename. Only a confirmed
+        // deletion means uninstall. Ignore unreadable or malformed updates.
+        let removed =
+            version.is_empty() && matches!(self.dir.join("current.txt").try_exists(), Ok(false));
         let discarded = {
             let mut slot = self.slot.lock().unwrap();
             slot.wanted.clone_from(&version);
@@ -41,6 +45,14 @@ impl Shared {
                 return;
             }
             let old = slot.ready.take();
+            if removed {
+                slot.stopping = true;
+                drop(slot);
+                unsafe {
+                    PostMessageW(self.destination as HWND, READY, 0, 0);
+                }
+                return;
+            }
             if version.is_empty() || slot.current == version {
                 drop(slot);
                 return;
@@ -127,9 +139,12 @@ impl Watch {
     pub fn take(&self) -> Option<Prepared> {
         self.shared.slot.lock().unwrap().ready.take()
     }
+    pub fn removed(&self) -> bool {
+        self.shared.slot.lock().unwrap().stopping
+    }
     pub fn activate_if_current(&self, release: &str) -> bool {
         let mut slot = self.shared.slot.lock().unwrap();
-        if slot.wanted != release || slot.current == release {
+        if slot.stopping || slot.wanted != release || slot.current == release {
             return false;
         }
         slot.current = release.to_owned();
