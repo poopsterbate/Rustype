@@ -406,7 +406,6 @@ impl Frame {
         let prev = SelectObject(dc, self.font.face);
         let oldpen = SelectObject(dc, GetStockObject(NULL_PEN));
         SetBkMode(dc, TRANSPARENT as i32);
-        fill(dc, rect(0, 0, w, h), p.bg, 0);
         if v.items.is_empty() {
             // Only the active language, at the composition anchor.
             // The compositor clips the whole surface once, including its edge.
@@ -417,6 +416,7 @@ impl Frame {
             SelectObject(dc, prev);
             return;
         }
+        fill(dc, rect(0, 0, w, h), p.bg, 0);
         fill(dc, rect(2 * u, m, w - 2 * u, m + 1), p.line, 0);
         if let Some(info) = &self.translation {
             label(dc, info, rect(2 * u, 0, w - 2 * u, m), DT_LEFT, p.fg);
@@ -611,36 +611,19 @@ impl Surface {
                 *pixel |= 0xff000000;
             }
         }
-        if f.view.items.is_empty() {
-            // A single analytic capsule avoids a one-pixel GDI ridge and
-            // mismatched corner radii at fractional display scales.
-            let r = h as f32 / 2.;
-            let line = (f.unit as f32 / 5.).max(1.);
-            for y in 0..h {
-                let dy = y as f32 + 0.5 - r;
-                for x in 0..w {
-                    let dx = (r - (x.min(w - 1 - x) as f32 + 0.5)).max(0.);
-                    let d = r - (dx * dx + dy * dy).sqrt();
-                    if d >= line + 0.5 {
-                        continue;
-                    }
-                    let px = &mut pixels[y * stride + x];
-                    let a = ((d + 0.5).clamp(0., 1.) * 255.) as u32;
-                    let rim = ((line + 0.5 - d).clamp(0., 1.) * 19.) as u32;
-                    let p = mix(*px, if *px & 0xff00 > 0x8000 { 0 } else { 0xffffff }, rim);
-                    let channel = |s: u32| (((p >> s) & 255) * a / 255) << s;
-                    *px = a << 24 | channel(16) | channel(8) | channel(0);
-                }
-            }
-            return;
-        }
-        let radius = (f.unit * 2) as usize;
-        let radius = radius.min(w / 2).min(h / 2);
-        for y in 0..radius {
-            for x in 0..radius {
-                let dx = (radius - x) as f32 - 0.5;
-                let dy = (radius - y) as f32 - 0.5;
-                let coverage = (radius as f32 + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0., 1.);
+        // Only coverage changes at the edge. A notice has a full semicircle
+        // at either end, including at scales where its height is odd.
+        let limit = w.min(h) as f32 / 2.;
+        let radius = if f.view.items.is_empty() {
+            limit
+        } else {
+            limit.min((f.unit * 2) as f32)
+        };
+        for y in 0..radius as usize {
+            let dy = radius - y as f32 - 0.5;
+            for x in 0..radius as usize {
+                let dx = radius - x as f32 - 0.5;
+                let coverage = (radius + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0., 1.);
                 if coverage == 1. {
                     break;
                 }
@@ -648,7 +631,7 @@ impl Surface {
                 for offset in [y * stride, (h - 1 - y) * stride] {
                     for i in [offset + x, offset + w - 1 - x] {
                         let p = pixels[i];
-                        let component = |s: u32| (((p >> s) & 255) * a / 255) << s;
+                        let component = |s: u32| ((((p >> s) & 255) * a + 127) / 255) << s;
                         pixels[i] = (a << 24) | component(16) | component(8) | component(0);
                     }
                 }

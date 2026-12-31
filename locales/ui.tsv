@@ -38,6 +38,19 @@ Chinese output	中文输出	中文輸出
 简体  Simplified	简体中文	簡體中文
 繁體  Traditional	繁体中文	繁體中文
 Full Pinyin	全拼	全拼
+About	关于	關於
+Privacy policy	隐私政策	隱私權政策
+Typing and translation	输入与翻译	輸入與翻譯
+Suggestions and translations run on this device. Rustype skips fields marked as protected. It sends no typing data or usage analytics.	候选词和翻译都在本机生成。Rustype 会跳过标记为受保护的输入框，不会上传输入内容或使用统计。	候選字詞與翻譯都在本機產生。Rustype 會略過標示為受保護的輸入欄位，不會上傳輸入內容或使用統計。
+Local learning	本地学习	本機學習
+To rank suggestions, Rustype saves confirmed Chinese choices, their Pinyin and usage on this device. Uninstalling keeps this history.	Rustype 在本机保存已确认的中文选词、拼音和使用情况，用于调整候选词顺序。卸载后仍会保留这些记录。	Rustype 在本機儲存已確認的中文選字、拼音和使用情況，用於調整候選字詞順序。解除安裝後仍會保留這些記錄。
+Update checks	更新检查	更新檢查
+By default, Rustype checks GitHub every 15 minutes. Download servers can see your IP address. Turn off automatic checks in Updates.	Rustype 默认每 15 分钟向 GitHub 检查更新。下载服务器可以看到你的 IP 地址。可在「更新」中关闭自动检查。	Rustype 預設每 15 分鐘向 GitHub 檢查更新。下載伺服器可以看到你的 IP 位址。可在「更新」中關閉自動檢查。
+Manual checks use the source you set in Updates.	手动检查会使用你在「更新」中设置的来源。	手動檢查會使用你在「更新」中設定的來源。
+View on GitHub	在 GitHub 上查看	在 GitHub 上檢視
+Data licenses	数据许可	資料授權
+Couldn’t open the link	无法打开链接	無法開啟連結
+Rustype Chinese Pinyin	Rustype 中文拼音输入法	Rustype 中文拼音輸入法
 Appearance	外观	外觀
 Typing	输入	輸入
 Updates	更新	更新

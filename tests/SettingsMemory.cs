@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Rustype;
 
-// Render the same three pages repeatedly without opening a foreground
+// Render the same four pages repeatedly without opening a foreground
 // window, changing preferences, checking a network source or typing text.
 static class SettingsMemory {
     static Button Find(DependencyObject root,string label) {
@@ -43,7 +43,7 @@ static class SettingsMemory {
         s.Top=SystemParameters.VirtualScreenTop-2000;
         s.Show();
         var shell=s.Content;
-        foreach(var page in new[]{"Typing","Updates","Appearance","Typing"})
+        foreach(var page in new[]{"Typing","Updates","About","Appearance","Typing"})
             Find(s,page).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var viewport=(ScrollViewer)typeof(Settings).GetField("viewport",
             System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(s);
@@ -67,12 +67,12 @@ static class SettingsMemory {
         var timer=Stopwatch.StartNew();
         var collections=GC.CollectionCount(0);
         for(int i=0;i<10;i++){
-            foreach(var title in new[]{"Typing","Updates","Appearance"}){
+            foreach(var title in new[]{"Typing","Updates","About","Appearance"}){
                 Find(s,title).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Measure(s);
             }
         }
-        Console.WriteLine("30 page changes: {0} ms; {1} Gen 0 collections",timer.ElapsedMilliseconds,GC.CollectionCount(0)-collections);
+        Console.WriteLine("40 page changes: {0} ms; {1} Gen 0 collections",timer.ElapsedMilliseconds,GC.CollectionCount(0)-collections);
         Sample("after navigation");
         if(Array.IndexOf(args,"--motion")>=0)Motion(s);
         s.Close();

@@ -224,14 +224,32 @@ fn notice_size_and_cache() {
             assert!(a.w < b.w && a.h == b.h);
             for f in [&a, &b] {
                 let mut surface = Surface::exact(dc, f.w, f.h).unwrap();
-                f.draw(surface.dc, None, Palette::system(true, None));
-                surface.finish(f);
-                let pix = std::slice::from_raw_parts(surface.pixels, (f.w * f.h) as usize);
-                assert_eq!(pix[0], 0);
-                assert_eq!(pix[pix.len() - 1], 0);
-                assert_eq!(pix[(f.h / 2 * f.w + f.w / 2) as usize] >> 24, 255);
-                for row in pix.chunks_exact(f.w as usize) {
-                    assert_eq!(row[0] >> 24, row[row.len() - 1] >> 24);
+                for dark in [true, false] {
+                    let colors = Palette::system(dark, Some(0x146cef));
+                    f.draw(surface.dc, None, colors);
+                    surface.finish(f);
+                    let (w, h) = (f.w as usize, f.h as usize);
+                    let pix = std::slice::from_raw_parts(surface.pixels, w * h);
+                    let background = rgb(colors.active);
+                    assert_eq!(pix[0], 0);
+                    assert_eq!(pix[w / 2] >> 24, 255);
+                    for (y, row) in pix.chunks_exact(w).enumerate() {
+                        for (x, &px) in row.iter().enumerate() {
+                            let alpha = px >> 24;
+                            assert_eq!(alpha, row[w - 1 - x] >> 24);
+                            if alpha < 255 || x.min(w - 1 - x) < 2 || y.min(h - 1 - y) < 2 {
+                                for shift in [0, 8, 16] {
+                                    let expected =
+                                        (((background >> shift) & 255u32) * alpha + 127) / 255;
+                                    assert_eq!(
+                                        (px >> shift) & 255u32,
+                                        expected,
+                                        "{dpi} dpi at {x}, {y}"
+                                    );
+                                }
+                            }
+                        }
+                    }
                 }
             }
             assert!(a.buttons.is_empty() && b.buttons.is_empty());

@@ -50,6 +50,11 @@ namespace Rustype {
         protected static readonly FontWeight Normal = FontWeights.Normal;
         protected static readonly FontFamily Icons = new FontFamily("Segoe MDL2 Assets");
         protected static readonly FontFamily Chinese = new FontFamily("Microsoft YaHei UI");
+        static Ui() {
+            // Small, mostly static control panels. Avoid a per-window graphics
+            // driver allocation. The input DLL never loads this UI assembly.
+            RenderOptions.ProcessRenderMode=System.Windows.Interop.RenderMode.SoftwareOnly;
+        }
         protected Ui(string name, int width, int height) {
             Title = T(name);
             Width = width; Height = height;

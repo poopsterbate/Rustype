@@ -189,7 +189,7 @@ static NSString *KeyName(NSEvent *event) {
         [self label:@"Choose your theme and Chinese output. You can change these later in Rustype Settings." y:362 width:492 size:12 bold:NO];
     }else if(!_tabs){
         _language=Language();
-        [self segments:nil key:@"Tab" values:@[@"Appearance",@"Typing",@"Updates"] y:410];
+        [self segments:nil key:@"Tab" values:@[@"Appearance",@"Typing",@"Updates",@"About"] y:410];
     }
     _tabs.selectedSegment=_tab;
     if(_quick || _tab==0) {
@@ -224,9 +224,9 @@ static NSString *KeyName(NSEvent *event) {
         [self step:@"Hover translation" key:@"HoverMs" min:0 max:2000 increment:100 y:68];
         [self toggle:@"Emoji suggestions" key:@"Emoji" y:28];
 
-    }else {
+    }else if(_tab==2) {
         [self updates];
-    }
+    }else [self about];
     if(changing && _window.visible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
         _body.wantsLayer=YES;
         CABasicAnimation *slide=[CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
@@ -234,6 +234,35 @@ static NSString *KeyName(NSEvent *event) {
         slide.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
         [_body.layer addAnimation:slide forKey:@"RustypePage"];
     }
+}
+- (void)project:(NSButton *)sender {
+    NSString *address=@"https://github.com/poopsterbate/Rustype";
+    if(sender.action==@selector(licenses:))
+        address=[address stringByAppendingString:@"/blob/main/README.md#data-and-licenses--%E6%95%B0%E6%8D%AE%E4%B8%8E%E8%AE%B8%E5%8F%AF"];
+    if(![NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:address]]) {
+        NSAlert *alert=[NSAlert new];alert.messageText=Tr(@"Couldn’t open the link");
+        alert.informativeText=address;[alert beginSheetModalForWindow:_window completionHandler:nil];
+    }
+}
+- (void)licenses:(NSButton *)sender { [self project:sender]; }
+- (void)about {
+    NSImageView *logo=[NSImageView imageViewWithImage:NSApp.applicationIconImage];
+    logo.frame=NSMakeRect(26,332,46,46);[_body addSubview:logo];
+    NSTextField *name=[NSTextField labelWithString:[NSString stringWithFormat:@"%@   v%@",Tr(@"Rustype Chinese Pinyin"),Version()]];
+    name.frame=NSMakeRect(86,355,434,24);name.font=[NSFont boldSystemFontOfSize:17];[_body addSubview:name];
+    NSTextField *credit=[NSTextField labelWithString:@"Made with Love by V-技术"];
+    credit.frame=NSMakeRect(86,331,434,20);credit.textColor=NSColor.secondaryLabelColor;[_body addSubview:credit];
+    [self label:@"Privacy policy" y:292 width:496 size:16 bold:YES];
+    [self label:@"Typing and translation" y:263 width:496 size:13 bold:YES];
+    [self label:@"Suggestions and translations run on this device. Rustype skips fields marked as protected. It sends no typing data or usage analytics." y:236 width:496 size:12 bold:NO];
+    [self label:@"Local learning" y:194 width:496 size:13 bold:YES];
+    [self label:@"To rank suggestions, Rustype saves confirmed Chinese choices, their Pinyin and usage on this device. Uninstalling keeps this history." y:167 width:496 size:12 bold:NO];
+    NSTextField *file=[NSTextField labelWithString:@"~/Library/Application Support/Rustype/choices.sqlite3"];
+    file.frame=NSMakeRect(26,117,496,19);file.font=[NSFont systemFontOfSize:12];file.textColor=NSColor.secondaryLabelColor;[_body addSubview:file];
+    [self label:@"Update checks" y:90 width:496 size:13 bold:YES];
+    [self label:@"By default, Rustype checks GitHub every 15 minutes. Download servers can see your IP address. Turn off automatic checks in Updates." y:63 width:496 size:12 bold:NO];
+    [self button:@"View on GitHub" action:@selector(project:) x:22 y:6 width:162];
+    [self button:@"Data licenses" action:@selector(licenses:) x:187 y:6 width:162];
 }
 - (void)automatic:(NSButton *)sender {
     // This is a machine-wide setting. Only fixed file names are used.
@@ -256,7 +285,7 @@ static NSString *KeyName(NSEvent *event) {
     icon.frame=NSMakeRect(45,296,40,40);icon.imageScaling=NSImageScaleProportionallyUpOrDown;
     icon.contentTintColor=_failure?NSColor.systemOrangeColor:_success?NSColor.systemGreenColor:Accent();
     [_body addSubview:icon];
-    NSTextField *title=[NSTextField labelWithString:@"Rustype  全拼"];
+    NSTextField *title=[NSTextField labelWithString:Tr(@"Rustype Chinese Pinyin")];
     title.font=[NSFont boldSystemFontOfSize:19];title.frame=NSMakeRect(98,314,394,24);[_body addSubview:title];
     NSTextField *version=[NSTextField labelWithString:[NSString stringWithFormat:@"%@   %@   ·   macOS",Tr(@"Installed version"),Version()]];
     version.textColor=NSColor.secondaryLabelColor;version.frame=NSMakeRect(98,292,394,20);[_body addSubview:version];
@@ -300,7 +329,7 @@ static NSString *KeyName(NSEvent *event) {
 }
 - (BOOL)verifyPages {
     [self createWindow];_quick=YES;[self draw];_quick=NO;
-    for(_tab=0;_tab<3;_tab++) {
+    for(_tab=0;_tab<4;_tab++) {
         [self draw];
         if(!_tabs || _tabs.selectedSegment!=_tab || !_body.subviews.count)return NO;
     }
@@ -311,6 +340,24 @@ static NSString *KeyName(NSEvent *event) {
         for(NSNumber *ms in @[@0,@300,@650,@1000]){
             [Prefs() removeVolatileDomainForName:NSArgumentDomain];
             [Prefs() setVolatileDomain:@{RTDelayKey:ms,@"Language":language,@"IdleSeconds":@3} forName:NSArgumentDomain];
+            if(!ms.integerValue) {
+                _tab=3;[self draw];
+                BOOL policy=NO,project=NO,licenses=NO;
+                for(NSView *child in _body.subviews) {
+                    if([child isKindOfClass:NSTextField.class]) {
+                        NSTextField *field=(NSTextField *)child;
+                        if([field.stringValue isEqual:Tr(@"Privacy policy")])policy=YES;
+                        if(field.fittingSize.height>NSHeight(field.frame)+2)return NO;
+                    }
+                    if([child isKindOfClass:NSButton.class]){
+                        SEL action=((NSButton *)child).action;
+                        if(action==@selector(project:))project=YES;
+                        if(action==@selector(licenses:))licenses=YES;
+                    }
+                }
+                if(!policy || !project || !licenses)return NO;
+                _tab=1;
+            }
             [self draw];
             BOOL valid=NO,readout=NO,hover=NO;
             NSString *expected=[NSString stringWithFormat:@"%@ %@",ms,Tr(@"ms")];

@@ -49,8 +49,8 @@ namespace Rustype {
         }
         readonly Preferences prefs;
         int page;
-        readonly string[] pages = { "Appearance", "Typing", "Updates" };
-        readonly string[] icons = { "\uE790", "\uE765", "\uE895" };
+        readonly string[] pages = { "Appearance", "Typing", "Updates", "About" };
+        readonly string[] icons = { "\uE790", "\uE765", "\uE895", "\uE946" };
         readonly int[] accents = { -1, 0x1476D4, 0x008577, 0x7354C7, 0xBF3678, 0xC85525 };
         readonly string[] swatches = { "Windows", "Blue", "Teal", "Violet", "Rose", "Orange" };
         Release available;
@@ -139,7 +139,7 @@ namespace Rustype {
             var root = new DockPanel { Background = Bg };
             sidebar = new DockPanel { Width = 174, Background = Side, LastChildFill = true };
             var brand = Space(Stack(true, Logo(38), Space(Stack(false,Text("Rustype",18,TextInk,Bold),
-                Text("全拼",12,Muted,Normal)),12,0,0,0)),20,26,8,31);
+                Text("Full Pinyin",12,Muted,Normal)),12,0,0,0)),20,26,8,31);
             DockPanel.SetDock(brand,Dock.Top); sidebar.Children.Add(brand);
             var info = Space(Stack(false,Text("Win + Space",13,TextInk,Bold),
                 Space(Text("Switch keyboards",12,Muted,Normal),0,2,0,15),
@@ -186,7 +186,8 @@ namespace Rustype {
             if (page == 0) Appearance(body);
             if (page == 1) Typing(body);
             if (page == 2) Updates(body);
-            if (page != 2) {
+            if (page == 3) About(body);
+            if (page < 2) {
                 var reset = ButtonOf(Text("Restore defaults",13,Primary,Bold),"Restore appearance and typing defaults",()=> {
                     Prompt("Restore defaults","Reset appearance and typing preferences? Your learned words and update settings will stay in place.",
                         ()=>{prefs.Reset();Save();});
@@ -384,6 +385,36 @@ namespace Rustype {
             body.Children.Add(Row("Emoji suggestions","Show matching emoji alongside words.",
                 Switch("Emoji suggestions",prefs.Emoji,()=>{prefs.Emoji=!prefs.Emoji;Save();})));
         }
+        const string Repository="https://github.com/poopsterbate/Rustype";
+        void OpenProject(bool licenses) {
+            var url=Repository+(licenses?"/blob/main/README.md#data-and-licenses--数据与许可":"");
+            try {
+                using(var browser=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url){UseShellExecute=true})){}
+            } catch (Exception) { Prompt("Couldn’t open the link",url); }
+        }
+        void About(Panel body) {
+            var brand=Stack(false,Text("Rustype Chinese Pinyin",18,TextInk,Bold),
+                Space(Text("Made with Love by V-技术",13,Muted,Normal),0,4,0,0));
+            var version=Box(Text("v"+Release.Current,13,Primary,Bold),Pale,6,10,5);
+            version.VerticalAlignment=VerticalAlignment.Center;
+            var product=Pair(Stack(true,Logo(48),Space(brand,14,0,0,0)),version);
+            body.Children.Add(Box(product,Panel,12,18,16,Line));
+            body.Children.Add(Space(Text("Privacy policy",18,TextInk,Bold),0,22,0,12));
+            var policy=Stack(false);
+            Action<string,string> section=(title,copy)=>{
+                policy.Children.Add(Text(title,14,TextInk,Bold));
+                policy.Children.Add(Space(Text(copy,13,Muted,Normal),0,4,0,0));
+            };
+            section("Typing and translation","Suggestions and translations run on this device. Rustype skips fields marked as protected. It sends no typing data or usage analytics.");
+            policy.Children.Add(new Border { Height=16 });
+            section("Local learning","To rank suggestions, Rustype saves confirmed Chinese choices, their Pinyin and usage on this device. Uninstalling keeps this history.");
+            policy.Children.Add(Space(Text(@"%LOCALAPPDATA%\Rustype\choices.sqlite3",12,Muted,Normal),0,4,0,16));
+            section("Update checks","By default, Rustype checks GitHub every 15 minutes. Download servers can see your IP address. Turn off automatic checks in Updates.");
+            policy.Children.Add(Space(Text("Manual checks use the source you set in Updates.",13,Muted,Normal),0,3,0,0));
+            body.Children.Add(Box(policy,Panel,12,18,16,Line));
+            body.Children.Add(Space(Stack(true,Command("View on GitHub",()=>OpenProject(false),true),
+                Space(Command("Data licenses",()=>OpenProject(true),false),10,0,0,0)),0,18,0,0));
+        }
         void Updates(Panel body) {
             statusCard=Box(null,Panel,12,20,18,Line);
             statusCard.MinHeight=142;
@@ -427,7 +458,7 @@ namespace Rustype {
             return !busy && (state==UpdateState.Complete || prefs.Source.Length>0 && source.Text.Trim()==prefs.Source);
         }
         void ShowStatus(bool animate) {
-            string heading="Rustype  全拼";
+            string heading="Rustype Chinese Pinyin";
             string subtitle=prefs.Source.Length==0?"Save a source to enable updates.":"Windows  ·  Stable";
             string icon="\uE895",action="Check for updates";
             Brush ink=Primary;

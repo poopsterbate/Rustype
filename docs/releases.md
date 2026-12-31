@@ -6,7 +6,8 @@ key is never part of the repository, installer or GitHub Actions.
 
 1. Update the package version in Cargo.toml and Cargo.lock. Use a new three-part
    version for each release. Keep the original loader binaries in dist between
-   routine builds. Build a replacement loader only for a deliberate loader change.
+   routine builds. Use `-Loader` for a deliberate loader or picker icon change.
+   Both icon builders use the stroke coordinates in `scripts/mark.txt`.
 2. On the signing machine, run these commands from Windows PowerShell.
 
 ```powershell
@@ -39,11 +40,11 @@ key is never part of the repository, installer or GitHub Actions.
    checks the signature and rejects modified packages and unsafe redirects.
    To check the actual older client's ability to recognize a new release
    without applying it, run
-   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.5` in Windows PowerShell
+   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.6` in Windows PowerShell
    with the version you published.
 
 The desktop checks render the installer and update states under
-`artifacts` in all three languages. The navigation test measures 30 page
+`artifacts` in all three languages. The navigation test measures 40 page
 changes offscreen and checks rapid transitions using the Windows motion
 preference. Forced garbage collection is confined to the measurement tool.
 The shortcut tests use isolated Rustype preferences and only read the

@@ -22,8 +22,7 @@ selected with the switch stays on through a pause. Automatic English lasts
 one word. A space, punctuation, accepting a suggestion or the three-second
 idle timeout returns you to Pinyin. One tap also returns you to Chinese.
 
-On Windows, new installs show only the system keyboard picker. It identifies
-Rustype and stays the same in both languages. For a live indicator, turn on
+On Windows, new installs show a single **R/中** logo with a red diagonal in the keyboard picker. It identifies Rustype and stays the same in both languages. For a live indicator, turn on
 **Typing → Show extra 中 / 英 button**. This adds a second button to the
 left of the picker. **中** means Chinese and **英** means English. Left-click
 to switch, right-click to open Settings or bring it forward. Updates keep your
@@ -83,7 +82,7 @@ The Mac input method uses InputMethodKit and AppKit. Compatible engine and
 dictionary updates take effect when you finish the current word. Reopen
 Settings to use its updated interface.
 
-**Upgrading from 1.2.4 or earlier** or installing a change to the input
+**Upgrading from 1.2.5 or earlier** or installing a change to the input
 method host itself? Finish typing and select another keyboard. Quit and
 reopen **Rustype Settings → Updates**. Click **Reload input method** if
 shown, then select Rustype again. If the old input method is still running,
@@ -173,11 +172,16 @@ several traditional forms, so check ambiguous names and phrases.
 
 ### Privacy and updates
 
-Typing and learning work offline. Your selections stay in
+Open **Settings → About** for the privacy policy, project link and data licenses.
+Typing, learning and translation work offline. To rank candidates, Rustype
+stores confirmed Chinese words, Pinyin and usage information in
 `%LOCALAPPDATA%\Rustype\choices.sqlite3` on Windows and
 `~/Library/Application Support/Rustype/choices.sqlite3` on Mac. Only completed Chinese selections
 are learned. Rustype bypasses protected fields when the app or system
-identifies them.
+identifies them. Rustype sends no usage analytics. GitHub and any manual
+download source can see your IP address when checking or downloading updates.
+Uninstalling keeps your learned choices. To remove them, quit any apps using
+Rustype, then delete `choices.sqlite3` and its `-wal` and `-shm` files if present.
 
 **Automatic updates are on by default.** With the computer awake, a
 scheduled check runs every 15 minutes. Windows uses Task Scheduler for
@@ -207,7 +211,7 @@ and learned words are kept.
 
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。自动英文只持续一个单词，按空格、输入标点、接受建议或停顿三秒后就会回到拼音。
 
-自动识别为英文后，轻按一次切换键即可回到中文。Windows 新安装时默认只显示系统键盘图标。这个图标表示当前选用了 Rustype，不随中英文模式变化。想随时查看输入模式，可以开启「输入 → 额外显示中 / 英按钮」。系统图标左侧会多出一个按钮，中文显示「中」，英文显示「英」。左键切换语言，右键打开设置或将已打开的设置窗口移到前台。更新会保留已有选择。如果图标没有刷新，请按 **Win + Space** 切换到其他键盘，再切回 Rustype。
+自动识别为英文后，轻按一次切换键即可回到中文。Windows 新安装时默认只显示一个带红色斜线的 **R/中** 系统键盘图标。这个图标表示当前选用了 Rustype，不随中英文模式变化。想随时查看输入模式，可以开启「输入 → 额外显示中 / 英按钮」。系统图标左侧会多出一个按钮，中文显示「中」，英文显示「英」。左键切换语言，右键打开设置或将已打开的设置窗口移到前台。更新会保留已有选择。如果图标没有刷新，请按 **Win + Space** 切换到其他键盘，再切回 Rustype。
 
 切换语言时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可在「输入 → 切换时显示输入模式」中关闭提示。
 
@@ -238,7 +242,7 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 
 Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后台加载，当前词输入完毕后自动切换。重新打开设置即可使用新版界面。
 
-**从 1.2.4 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
+**从 1.2.5 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
 
 如需卸载，先关闭自动更新，在键盘设置中移除 Rustype。注销并重新登录后，移除 `/Library/Input Methods/Rustype.app`、`/Applications/Rustype Settings.app`、`/Library/Application Support/Rustype` 和 `/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`。下次开机时系统将不再加载此任务。移除任一应用后，更新程序会直接退出。
 
@@ -287,7 +291,7 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 ### 隐私与更新
 
-打字和选词学习都能离线使用。Rustype 只学习已经确认的中文选词。Windows 版记录保存在 `%LOCALAPPDATA%\Rustype\choices.sqlite3`，Mac 版保存在 `~/Library/Application Support/Rustype/choices.sqlite3`。如果应用或系统将输入框标记为密码框等受保护区域，Rustype 会跳过该输入框。
+打开「设置 → 关于」可查看隐私政策、项目链接和数据许可。打字、选词学习和翻译都能离线使用。Rustype 只学习已经确认的中文选词，保留拼音和使用情况以调整排序。Windows 版记录保存在 `%LOCALAPPDATA%\Rustype\choices.sqlite3`，Mac 版保存在 `~/Library/Application Support/Rustype/choices.sqlite3`。如果应用或系统将输入框标记为密码框等受保护区域，Rustype 会跳过该输入框。Rustype 不会上传使用统计。检查或下载更新时，GitHub 和手动指定的下载服务器可看到你的 IP 地址。卸载后选词记录会保留。如需清除，先退出所有使用 Rustype 的应用，再删除 `choices.sqlite3` 及其可能存在的 `-wal` 和 `-shm` 文件。
 
 **自动更新默认开启**。电脑处于唤醒状态时，每 15 分钟检查一次 GitHub 官方发布页。Windows 使用安装账户的任务计划程序，在该账户登录时运行。Mac 使用系统级 launchd 任务。发现新版本后，更新程序先验证签名、版本、文件大小和 SHA-256 哈希值，再自动安装。离线时会等到下次检查再尝试。每次检查完成后程序就会退出，不会上传输入内容或学习记录。
 

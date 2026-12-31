@@ -8,14 +8,14 @@ work=$(mktemp -d "$PWD/target-mac.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 ime="$work/payload/Library/Input Methods/Rustype.app"
 settings="$work/payload/Applications/Rustype Settings.app"
+clang -fobjc-arc mac/Menu.m -framework Cocoa -o "$work/menu"
+"$work/menu" "$work/Menu.tiff" "$work/Rustype.png"
 mkdir -p "$work/Rustype.iconset"
 for size in 16 32 128 256 512; do
-    sips -z "$size" "$size" mac/Rustype.png --out "$work/Rustype.iconset/icon_""$size""x$size.png" >/dev/null
-    sips -z "$((size*2))" "$((size*2))" mac/Rustype.png --out "$work/Rustype.iconset/icon_""$size""x$size@2x.png" >/dev/null
+    sips -z "$size" "$size" "$work/Rustype.png" --out "$work/Rustype.iconset/icon_""$size""x$size.png" >/dev/null
+    sips -z "$((size*2))" "$((size*2))" "$work/Rustype.png" --out "$work/Rustype.iconset/icon_""$size""x$size@2x.png" >/dev/null
 done
 iconutil -c icns "$work/Rustype.iconset" -o "$work/Rustype.icns"
-clang -fobjc-arc mac/Menu.m -framework Cocoa -o "$work/menu"
-"$work/menu" "$work/Menu.tiff"
 python3 mac/bundles.py "$work" "$version"
 mkdir -p "$ime/Contents/Frameworks"
 engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"

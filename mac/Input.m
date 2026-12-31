@@ -82,10 +82,10 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     NSRectFillUsingOperation(self.bounds,NSCompositingOperationClear);
     [NSGraphicsContext restoreGraphicsState];
     if(_notice) {
-        CGFloat radius=(NSHeight(self.bounds)-1)/2;
-        NSBezierPath *pill=[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,0.5,0.5) xRadius:radius yRadius:radius];
-        [[NSColor.windowBackgroundColor blendedColorWithFraction:0.14 ofColor:_accent] setFill];[pill fill];
-        [NSColor.separatorColor setStroke];[pill stroke];
+        CGFloat radius=NSHeight(self.bounds)/2;
+        NSBezierPath *pill=[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:radius yRadius:radius];
+        [[[NSColor.windowBackgroundColor blendedColorWithFraction:0.14 ofColor:_accent] colorWithAlphaComponent:1] setFill];
+        [pill fill];
         NSDictionary *attrs=@{NSFontAttributeName:_font,NSForegroundColorAttributeName:NSColor.labelColor};
         NSSize size=[_notice sizeWithAttributes:attrs];
         [_notice drawAtPoint:NSMakePoint(round((NSWidth(self.bounds)-size.width)/2),round((NSHeight(self.bounds)-size.height)/2)) withAttributes:attrs];
@@ -186,7 +186,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     if(!_noticeTimer)return;
     [_noticeTimer invalidate];_noticeTimer=nil;
     [_strip.layer removeAnimationForKey:@"RustypeNotice"];
-    _strip.notice=nil;_panel.ignoresMouseEvents=NO;
+    _strip.notice=nil;_panel.ignoresMouseEvents=NO;_panel.hasShadow=YES;
 }
 - (void)hide {
     [_suggestionTimer invalidate];_suggestionTimer=nil;
@@ -283,7 +283,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     _strip.font=_font;_strip.accent=_accent;
     [_strip cancelHover];
     _strip.notice=_manualEnglish?@"English":@"中文";
-    _panel.ignoresMouseEvents=YES;
+    _panel.ignoresMouseEvents=YES;_panel.hasShadow=NO;
     CGFloat width=ceil([_strip.notice sizeWithAttributes:@{NSFontAttributeName:_font}].width+_font.pointSize*1.6);
     [self present:screen width:width height:ceil(_font.pointSize*2)];
     BOOL motion=!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
