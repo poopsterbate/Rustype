@@ -115,7 +115,12 @@ pub(super) struct Fixture {
 impl Fixture {
     pub(super) unsafe fn stage(root: &Path) -> Self {
         let project = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let dist = project.join("dist");
+        // Allow the same harness to compare two local release folders.
+        let dist = std::env::args_os()
+            .skip_while(|arg| arg != "--dist")
+            .nth(1)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| project.join("dist"));
         let name = format!("Rustype-{ARCH}.dll");
         let loader = root.join("host").join(&name);
         for d in ["host", "channel-v1", A, B, BAD] {

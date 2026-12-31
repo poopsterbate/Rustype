@@ -131,7 +131,6 @@ Open installer	打开安装包	開啟安裝程式
 Download verified. Follow the installer, then log out and back in to finish the update.	下载已验证。安装后请注销再登录，以完成更新。	下載已驗證。安裝後請登出再登入以完成更新。
 Updates are verified before the macOS installer opens.	打开 macOS 安装包前会验证更新签名。	開啟 macOS 安裝程式前會驗證更新簽章。
 Update installed	更新已安装	更新已安裝
-Rustype {0} is ready. You can leave your apps open.	Rustype {0} 已就绪。无需关闭正在使用的应用。	Rustype {0} 已就緒。無需關閉正在使用的應用程式。
 Reopen Settings	重新打开设置	重新開啟設定
 Update canceled	已取消更新	已取消更新
 Update failed	更新失败	更新失敗
@@ -142,3 +141,7 @@ Installed version	当前版本	目前版本
 Keep typing while the update downloads.	下载更新时可以继续输入。	下載更新時可以繼續輸入。
 Approve the Windows prompt to finish updating.	请在 Windows 提示中确认以完成更新。	請在 Windows 提示中確認以完成更新。
 Check the release source	请检查更新来源	請檢查更新來源
+Disable five-Shift shortcut	禁用连按五次 Shift 快捷键	停用連按五次 Shift 快速鍵
+Stops the Windows Sticky Keys prompt in all apps.	所有应用中都不再弹出 Windows 粘滞键提示。	所有應用程式都不再顯示 Windows 相黏鍵提示。
+Windows couldn’t change the Sticky Keys shortcut.	Windows 无法更改粘滞键快捷键。	Windows 無法變更相黏鍵快速鍵。
+Unavailable	不可用	無法使用

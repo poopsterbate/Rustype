@@ -231,6 +231,17 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
     let mut old = TF_INPUTPROCESSORPROFILE::default();
     if background {
         println!("Private client id {app_id}");
+        // With Rustype selected, RichEdit can attach the installed language
+        // button before the staged service starts. Only detach that duplicate
+        // on this private test thread, so GetItem observes the fixture.
+        let bar = tm.cast::<ITfLangBarItemMgr>()?;
+        if let Ok(item) = bar.GetItem(&GUID_LBI_INPUTMODE) {
+            let mut info = TF_LANGBARITEMINFO::default();
+            item.GetInfo(&mut info)?;
+            if info.clsidService == CLSID {
+                bar.RemoveItem(&item)?;
+            }
+        }
         memory_sample("before");
         // The test client owns its own sink dispatch. With NOACTIVATETIP,
         // TSF will reject registration as its foreground keystroke handler.
