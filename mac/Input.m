@@ -194,10 +194,13 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
 }
 @end
 
-@interface RustypeController : IMKInputController
+static int verify(RTInput *s);
+@interface RTBehavior : NSObject <RTTypingV1>
+@property(readonly) id client;
 @end
-@implementation RustypeController {
-    RTInput *_session;
+@implementation RTBehavior {
+    __weak RTInput *_session;
+    __weak IMKInputController *_owner;
     NSPanel *_panel;
     Strip *_strip;
     NSTimer *_timer,*_noticeTimer,*_suggestionTimer;
@@ -214,11 +217,16 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
     NSTimeInterval _suggestionDelay, _lastSuggestionKey;
     NSRect _anchor;
 }
-- (id)initWithServer:(IMKServer *)server delegate:(id)delegate client:(id)client {
-    self=[super initWithServer:server delegate:delegate client:client];
++ (int)verify:(RTInput *)session {return verify(session);}
+- (id)client {return _owner.client;}
+- (BOOL)isActive {return _live;}
+- (BOOL)canReload {
+    return !_editing && !_marked && !_alone && !_noticeTimer && !_suggestionTimer && !_panel.visible;
+}
+- (instancetype)initWithSession:(RTInput *)session owner:(id)owner active:(BOOL)active manual:(BOOL)manual {
+    self=[super init];
     if(self) {
-        _session=[RTInput new];
-        if(!_session)return nil;
+        _owner=owner;_session=session;_live=active;_manualEnglish=manual;
         [NSDistributedNotificationCenter.defaultCenter addObserver:self selector:@selector(preferences:) name:RTChange object:nil];
         [self preferences:nil];
     }
@@ -254,7 +262,7 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
     if(_panel.visible && _live)[self refresh:self.client];
 }
 - (void)activateServer:(id)sender {
-    [super activateServer:sender]; _live=YES;
+    _live=YES;
     [self preferences:nil];
 }
 - (void)cancelNotice {
@@ -274,10 +282,10 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
 }
 - (void)deactivateServer:(id)sender {
     if(_marked && !_editing)[self commitComposition:sender];
-    _live=NO;_alone=NO;[self clear];[super deactivateServer:sender];
+    _live=NO;_alone=NO;[self clear];
 }
 - (void)inputControllerWillClose {
-    _live=NO;[self clear];[super inputControllerWillClose];
+    _live=NO;[self clear];
 }
 - (void)commitComposition:(id)sender {
     if(_editing)return;
@@ -286,9 +294,9 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
 }
 - (NSUInteger)recognizedEvents:(id)sender {return NSEventMaskKeyDown|NSEventMaskFlagsChanged;}
 - (void)scheduleIdle:(NSTimeInterval)interval {
-    __weak RustypeController *weakSelf=self;
+    __weak RTBehavior *weakSelf=self;
     _timer=[NSTimer scheduledTimerWithTimeInterval:interval repeats:NO block:^(NSTimer *t){
-        RustypeController *owner=weakSelf;
+        RTBehavior *owner=weakSelf;
         if(!owner || owner->_timer!=t)return;
         owner->_timer=nil;
         NSTimeInterval remaining=owner->_deadline-NSProcessInfo.processInfo.systemUptime;
@@ -317,9 +325,9 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
     _panel.animationBehavior=NSWindowAnimationBehaviorNone;_panel.appearance=Theme();
     _strip=[[Strip alloc] initWithFrame:_panel.contentView.bounds];
     _strip.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
-    __weak RustypeController *weakSelf=self;
+    __weak RTBehavior *weakSelf=self;
     _strip.translation=^NSArray<NSString *> *(NSUInteger i) {
-        RustypeController *c=weakSelf;
+        RTBehavior *c=weakSelf;
         if(!c || !c->_live || c->_editing || IsSecureEventInputEnabled())return nil;
         NSArray *pages=[c->_session meanings:i];
         if(!c->_traditional || !pages.count)return pages;
@@ -328,7 +336,7 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
         return converted;
     };
     _strip.selectKey=^(unichar key){
-        RustypeController *controller=weakSelf;
+        RTBehavior *controller=weakSelf;
         if(controller && controller->_live && ![controller expired] && !IsSecureEventInputEnabled())
             [controller process:key client:controller.client];
     };
@@ -370,9 +378,9 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
         fade.fillMode=kCAFillModeForwards;fade.removedOnCompletion=NO;
         [_strip.layer addAnimation:fade forKey:@"RustypeNotice"];
     }
-    __weak RustypeController *weakSelf=self;
+    __weak RTBehavior *weakSelf=self;
     _noticeTimer=[NSTimer scheduledTimerWithTimeInterval:motion?0.74:0.65 repeats:NO block:^(NSTimer *t){
-        RustypeController *owner=weakSelf;
+        RTBehavior *owner=weakSelf;
         if(owner && owner->_noticeTimer==t)[owner hide];
     }];
 }
@@ -395,10 +403,10 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
     if(_definitionPending || (_suggestionDelay>0 && (page.english || page.unnumbered))) {
         // English is already inserted or marked. Only defer the panel.
         [self hide];
-        __weak RustypeController *weakSelf=self;
+        __weak RTBehavior *weakSelf=self;
         _lastSuggestionKey=NSProcessInfo.processInfo.systemUptime;
         _suggestionTimer=[NSTimer scheduledTimerWithTimeInterval:(_definitionPending?_translationDelay:_suggestionDelay) repeats:NO block:^(NSTimer *timer){
-            RustypeController *owner=weakSelf;
+            RTBehavior *owner=weakSelf;
             if(!owner || owner->_suggestionTimer!=timer)return;
             owner->_suggestionTimer=nil;
             if(!owner->_live || owner->_editing || IsSecureEventInputEnabled() || [owner expired])return;
@@ -553,7 +561,7 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
 }
 @end
 
-static int verify(void) {
+static int verify(RTInput *s) {
     NSRect screen=NSMakeRect(-1440,-100,1440,900);
     NSRect caret=NSMakeRect(-500,400,1,24);
     if(NSMinY(popupFrame(screen,caret,80,30,YES))<=NSMaxY(caret))return 34;
@@ -567,7 +575,6 @@ static int verify(void) {
            NSMaxY(notice)!=NSMaxY(screen))return 37;
     }
     puts("Language notice above caret, side fallback and candidate placement passed.");
-    RTInput *s=[RTInput new];
     if(!s)return 1;
     const char *text,*replace;
     for(const char *p="nih";*p;p++)if(![s key:*p text:&text replace:&replace])return 2;
@@ -641,60 +648,5 @@ static int verify(void) {
     [strip cancelHover];[panel orderOut:nil];
     puts("Input method bundle, data mapping, Chinese conversion and Rust bridge passed. Both language notices and spelling selection passed.");
     puts("Automatic translation, canceled lookup and complete English word passed.");
-    return 0;
-}
-// Used only by the disposable macOS runner. Keep two unfinished sessions
-// and one idle controller open while Installer replaces this app on disk.
-static int verifyUpdate(void) {
-    RTInput *cn=[RTInput new],*en=[RTInput new],*idle=[RTInput new];
-    if(!cn || !en || !idle)return 11;
-    [en configure:YES completions:YES emoji:YES manual:YES];
-    NSString *old=cn.version;
-    const char *text,*replace;
-    for(const char *p="nih";*p;p++)if(![cn key:*p text:&text replace:&replace] || text)return 12;
-    for(const char *p="numb";*p;p++){
-        if(![en key:*p text:&text replace:&replace] || !text)return 13;
-        [en finish:YES];
-    }
-    puts("WAITING for package");fflush(stdout);
-    NSDate *end=[NSDate dateWithTimeIntervalSinceNow:55];
-    while([idle.version isEqual:old] && end.timeIntervalSinceNow>0)
-        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.04]];
-    if([idle.version isEqual:old] || ![cn.version isEqual:old] || ![en.version isEqual:old])return 14;
-    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.35]];
-    [cn beginEdit];
-    if(![cn key:' ' text:&text replace:&replace] || !text || strcmp(text,"你好"))return 15;
-    [cn finish:YES];[cn endEdit];
-    if(![cn.version isEqual:idle.version] || ![en.version isEqual:old])return 16;
-    [en beginEdit];
-    for(const char *p="ar";*p;p++){
-        if(![en key:*p text:&text replace:&replace] || !text)return 17;
-        [en finish:YES];
-    }
-    if(![en key:'\t' text:&text replace:&replace] || !text || !replace ||
-       strcmp(text,"number") || strcmp(replace,"numbar"))return 18;
-    [en finish:YES];[en endEdit];
-    if(![en.version isEqual:idle.version] || ![en key:'n' text:&text replace:&replace] || !text || strcmp(text,"n"))return 19;
-    [en finish:YES];
-    for(const char *p="sjb";*p;p++)if(![cn key:*p text:&text replace:&replace] || text)return 20;
-    if(![cn key:' ' text:&text replace:&replace] || !text || strcmp(text,"神经病"))return 21;
-    [cn finish:YES];
-    printf("Live engine %s -> %s passed in PID %d, including Pinyin, spelling and manual English.\n",
-           old.UTF8String,idle.version.UTF8String,NSProcessInfo.processInfo.processIdentifier);
-    return 0;
-}
-static IMKServer *server;
-int main(int argc,const char **argv) {
-    @autoreleasepool {
-        BOOL test=argc==2 && !strcmp(argv[1],"--test");
-        if(![RTInput startWatching:!test])return 10;
-        if(test)return verify();
-        if(argc==2 && !strcmp(argv[1],"--test-update"))return verifyUpdate();
-        [NSApplication sharedApplication];
-        NSBundle *bundle=NSBundle.mainBundle;
-        server=[[IMKServer alloc] initWithName:[bundle objectForInfoDictionaryKey:@"InputMethodConnectionName"] bundleIdentifier:bundle.bundleIdentifier];
-        if(!server)return 1;
-        [NSApp run];
-    }
     return 0;
 }

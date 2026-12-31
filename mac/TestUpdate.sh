@@ -10,6 +10,12 @@ ditto "$2" "$fixture"
 frameworks="$fixture/Contents/Frameworks"
 plutil -replace CFBundleVersion -string 0.0.1 "$fixture/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string 0.0.1 "$fixture/Contents/Info.plist"
+ui=$(plutil -extract RustypeTypingVersion raw "$fixture/Contents/Info.plist")
+oldUI=000000000000000000000001
+plutil -replace RustypeTypingVersion -string "$oldUI" "$fixture/Contents/Info.plist"
+mv "$work/fixture-typing.dylib" "$frameworks/RustypeTyping-$oldUI.dylib"
+rm "$frameworks/RustypeTyping-$ui.dylib"
+codesign --force --sign - "$frameworks/RustypeTyping-$oldUI.dylib"
 mv "$work/fixture.dylib" "$frameworks/RustypeEngine-0.0.1.dylib"
 rm "$frameworks/RustypeEngine-$3.dylib"
 codesign --force --sign - "$frameworks/RustypeEngine-0.0.1.dylib"
@@ -28,6 +34,7 @@ grep -q WAITING "$work/live.log"
 sudo /usr/sbin/installer -pkg "$PWD/dist/Rustype.pkg" -target /
 wait "$pid"
 grep -Fq "0.0.1 -> $3 passed in PID $pid" "$work/live.log"
+grep -Fq 'Typing UI reloaded automatically after idle' "$work/live.log"
 codesign --verify --strict --deep "$target"
 sudo launchctl print system/io.github.poopsterbate.Rustype.Updater | grep 'Updater'
 helper="/Library/Application Support/Rustype"

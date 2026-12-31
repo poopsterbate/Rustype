@@ -19,6 +19,14 @@ iconutil -c icns "$work/Rustype.iconset" -o "$work/Rustype.icns"
 python3 mac/bundles.py "$work" "$version"
 mkdir -p "$ime/Contents/Frameworks"
 engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"
+ui=$(shasum -a 256 mac/Input.m mac/Live.h mac/Common.h mac/Rustype.h locales/ui.tsv | shasum -a 256 | cut -c 1-24)
+typing="$ime/Contents/Frameworks/RustypeTyping-$ui.dylib"
+plutil -insert RustypeTypingVersion -string "$ui" "$ime/Contents/Info.plist"
+link_typing() {
+    clang -dynamiclib mac/Input.m -DStrip="RTStrip_$1" -DRTBehavior="RTBehavior_$1" \
+        -install_name "@rpath/RustypeTyping-$1.dylib" -framework InputMethodKit \
+        -framework Carbon -framework QuartzCore "${options[@]}" -o "$2"
+}
 link_engine() {
     clang -arch "$arch" -Os -dynamiclib mac/Exports.c "$lib" -DRT_VERSION="\"$1\"" \
         -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1,-exported_symbol,_rt_translation,-exported_symbol,_rt_translate_words,-exported_symbol,_rt_meanings -install_name "@rpath/RustypeEngine-$1.dylib" \
@@ -47,10 +55,12 @@ PY
     if [[ "$arch" == arm64 ]]; then cp "$pack" "$ime/Contents/Resources/Rustype.dat"; else cmp "$pack" "$ime/Contents/Resources/Rustype.dat"; fi
     options=(-arch "$arch" -Os -fobjc-arc -fblocks -framework Cocoa -framework Security -Wl,-dead_strip)
     link_engine "$version" "$work/engine-$arch"
+    link_typing "$ui" "$work/typing-$arch"
     if [[ "$arch" == "$(uname -m)" && "${RUSTYPE_TEST_INSTALL:-}" == 1 ]]; then
         link_engine 0.0.1 "$work/fixture.dylib"
+        link_typing 000000000000000000000001 "$work/fixture-typing.dylib"
     fi
-    clang mac/Input.m mac/Live.m -framework InputMethodKit -framework Carbon -framework CoreServices -framework QuartzCore "${options[@]}" -o "$work/input-$arch"
+    clang mac/Server.m mac/Live.m -framework InputMethodKit -framework CoreServices "${options[@]}" -o "$work/input-$arch"
     clang mac/Background.m -DRT_VERSION="\"$version\"" -arch "$arch" -Os -fobjc-arc -framework Foundation -framework Security -o "$work/auto-$arch"
     clang mac/Settings.m -framework Carbon -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
 done
@@ -65,6 +75,11 @@ strip -x "$engine"
 codesign --force --sign "${MAC_APP_IDENTITY:--}" "$engine"
 codesign --verify --strict "$engine"
 otool -L "$engine" | grep libsqlite3
+lipo -create "$work/typing-arm64" "$work/typing-x86_64" -output "$typing"
+lipo "$typing" -verify_arch arm64 x86_64
+strip -x "$typing"
+codesign --force --sign "${MAC_APP_IDENTITY:--}" "$typing"
+codesign --verify --strict "$typing"
 lipo -create "$work/input-arm64" "$work/input-x86_64" -output "$ime/Contents/MacOS/Rustype"
 lipo -create "$work/settings-arm64" "$work/settings-x86_64" -output "$settings/Contents/MacOS/Rustype Settings"
 mkdir -p "$PWD/artifacts/mac-previews"

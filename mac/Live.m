@@ -44,6 +44,24 @@ static BOOL validBundle(void) {
     return status==errSecSuccess;
 }
 
+// The image and both Objective-C class names are keyed by the typing
+// sources. An engine-only update reuses the same classes. Never unload
+// registered AppKit classes or keep old view/controller instances alive.
+static Class typingClass(void) {
+    NSString *plist=[bundlePath stringByAppendingPathComponent:@"Contents/Info.plist"];
+    NSString *key=[NSDictionary dictionaryWithContentsOfFile:plist][@"RustypeTypingVersion"];
+    if(![key isKindOfClass:NSString.class] || key.length!=24 ||
+       [key rangeOfString:@"^[a-f0-9]{24}$" options:NSRegularExpressionSearch].location!=0)return Nil;
+    NSString *name=[@"RTBehavior_" stringByAppendingString:key];
+    Class cls=NSClassFromString(name);
+    if(!cls){
+        NSString *path=[bundlePath stringByAppendingFormat:@"/Contents/Frameworks/RustypeTyping-%@.dylib",key];
+        if(!protectedPath(path) || !dlopen(path.fileSystemRepresentation,RTLD_NOW|RTLD_LOCAL|RTLD_FIRST))return Nil;
+        cls=NSClassFromString(name);
+    }
+    return [cls conformsToProtocol:@protocol(RTTypingV1)]?cls:Nil;
+}
+
 @interface RTModule : NSObject {
 @public
     const RTApi *api;
@@ -51,6 +69,7 @@ static BOOL validBundle(void) {
     const char *(*meanings)(Session *,uint32_t);
     void (*translateWords)(Session *,bool);
     NSString *version;
+    Class behavior;
 }
 - (instancetype)initVersion:(NSString *)v update:(BOOL)update;
 @end
@@ -75,6 +94,8 @@ static BOOL validBundle(void) {
        !api->reset || !api->config || !api->key || !api->finish || !api->view)return nil;
     _map=api->map(data.fileSystemRepresentation);
     if(!_map || ![diskVersion() isEqual:v])return nil;
+    behavior=typingClass();
+    if(!behavior || ![diskVersion() isEqual:v])return nil;
     version=v;
     return self;
 }
@@ -137,6 +158,9 @@ static void filesChanged(ConstFSEventStreamRef stream,void *context,size_t count
 
 @implementation RTInput {
     RTSession *_current,*_pending;
+    __weak id _owner;
+    NSTimer *_reload;
+    BOOL _reloadPending;
     BOOL _automatic,_words,_emoji,_manual;
     NSUInteger _editing;
 }
@@ -171,6 +195,45 @@ static void filesChanged(ConstFSEventStreamRef stream,void *context,size_t count
     return self;
 }
 - (NSString *)version {return _current->module->version;}
++ (int)verifyTyping {
+    RTInput *s=[RTInput new];
+    return s?[active->behavior verify:s]:1;
+}
+- (BOOL)attachTo:(id)owner {
+    _owner=owner;
+    _typing=[[_current->module->behavior alloc] initWithSession:self owner:owner active:NO manual:_manual];
+    return _typing!=nil;
+}
+- (void)dealloc {[_reload invalidate];}
+- (void)scheduleReload {
+    if(!_reloadPending)return;
+    if(_reload){
+        _reload.fireDate=[NSDate dateWithTimeIntervalSinceNow:2.0];
+        return;
+    }
+    __weak RTInput *weakSelf=self;
+    _reload=[NSTimer scheduledTimerWithTimeInterval:2.0 repeats:NO block:^(NSTimer *timer){
+        RTInput *s=weakSelf;
+        if(!s || s->_reload!=timer)return;
+        s->_reload=nil;
+        // Never replace a delegate during an IMK edit, an unfinished
+        // composition (including English), or a visible candidate/notice.
+        // If busy, the next event or reset will rearm the one-shot timer.
+        if(s->_editing || ![s.typing canReload] ||
+           !s->_current->module->api->idle(s->_current->session))return;
+        Class next=s->_current->module->behavior;
+        id<RTTypingV1> replacement=[[next alloc] initWithSession:s owner:s->_owner
+            active:[s.typing isActive] manual:s->_manual];
+        if(replacement){
+            s->_typing=replacement;
+            s->_reloadPending=NO;
+        }
+    }];
+}
+- (id<RTTypingV1>)typingForEvent {
+    if(_reloadPending)[self scheduleReload];
+    return _typing;
+}
 - (void)prepare:(NSNotification *)event {
     RTModule *generation=event.object;
     __weak RTInput *weakSelf=self;
@@ -190,6 +253,9 @@ static void filesChanged(ConstFSEventStreamRef stream,void *context,size_t count
     if(_pending->module==active){
         _current=_pending;
         [self configure:_automatic completions:_words emoji:_emoji manual:_manual];
+        _reloadPending=_typing && [_typing class]!=_current->module->behavior;
+        if(_reloadPending)[self scheduleReload];
+        else {[_reload invalidate];_reload=nil;}
     }
     _pending=nil;
 }
@@ -203,6 +269,7 @@ static void filesChanged(ConstFSEventStreamRef stream,void *context,size_t count
 - (void)reset {
     _current->module->api->reset(_current->session);
     [self adoptIfIdle];
+    if(_reloadPending)[self scheduleReload];
 }
 - (BOOL)key:(uint32_t)key text:(const char **)text replace:(const char **)replace {
     return _current->module->api->key(_current->session,key,text,replace);
