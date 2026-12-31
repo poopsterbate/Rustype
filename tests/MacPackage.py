@@ -109,5 +109,8 @@ for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype 
         print("Versioned engine, V1 bridge and system SQLite passed on both architectures")
     else:
         assert entries[bundle+"Resources/publisher.der"][1]
+        mark = entries[bundle+"Resources/About.png"][1]
+        assert mark.startswith(b"\x89PNG\r\n\x1a\n")
+        assert mark[16:24] == (128).to_bytes(4, "big") * 2
     print(f"{exe} {version} universal executable, permissions, settings and resources passed")
 print("Mac product archive and localized installer checks passed")

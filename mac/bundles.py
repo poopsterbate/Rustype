@@ -39,6 +39,7 @@ for app,identifier,exe in [(ime,input_id,"Rustype"),(settings,"io.github.poopste
     shutil.copy("locales/ui.tsv",r)
     shutil.copy(work/"Rustype.icns",r)
 shutil.copy(work/"Menu.tiff",ime/"Resources")
+shutil.copy(work/"Rustype.iconset/icon_128x128.png",settings/"Resources/About.png")
 for name in ["LICENSE","ENGLISH.md","CC-BY-SA-4.0.txt","EMOJI.md","UNICODE-LICENSE.txt","TWEMOJI-LICENSE.txt"]:
     shutil.copy(Path("data")/name,ime/"Resources")
 

@@ -246,7 +246,12 @@ static NSString *KeyName(NSEvent *event) {
 }
 - (void)licenses:(NSButton *)sender { [self project:sender]; }
 - (void)about {
-    NSImageView *logo=[NSImageView imageViewWithImage:NSApp.applicationIconImage];
+    // Fetching NSApp.applicationIconImage can wait indefinitely for the
+    // system icon service. Use only the bundled small image in this view.
+    NSString *path=[NSBundle.mainBundle pathForResource:@"About" ofType:@"png"];
+    NSImage *mark=path?[[NSImage alloc] initWithContentsOfFile:path]:nil;
+    NSImageView *logo=[NSImageView new];logo.image=mark;
+    logo.imageScaling=NSImageScaleProportionallyUpOrDown;
     logo.frame=NSMakeRect(26,332,46,46);[_body addSubview:logo];
     NSTextField *name=[NSTextField labelWithString:[NSString stringWithFormat:@"%@   v%@",Tr(@"Rustype Chinese Pinyin"),Version()]];
     name.frame=NSMakeRect(86,355,434,24);name.font=[NSFont boldSystemFontOfSize:17];[_body addSubview:name];
@@ -342,8 +347,9 @@ static NSString *KeyName(NSEvent *event) {
             [Prefs() setVolatileDomain:@{RTDelayKey:ms,@"Language":language,@"IdleSeconds":@3} forName:NSArgumentDomain];
             if(!ms.integerValue) {
                 _tab=3;[self draw];
-                BOOL policy=NO,project=NO,licenses=NO;
+                BOOL policy=NO,project=NO,licenses=NO,icon=NO;
                 for(NSView *child in _body.subviews) {
+                    if([child isKindOfClass:NSImageView.class] && [[(NSImageView *)child image] isValid])icon=YES;
                     if([child isKindOfClass:NSTextField.class]) {
                         NSTextField *field=(NSTextField *)child;
                         if([field.stringValue isEqual:Tr(@"Privacy policy")])policy=YES;
@@ -355,7 +361,7 @@ static NSString *KeyName(NSEvent *event) {
                         if(action==@selector(licenses:))licenses=YES;
                     }
                 }
-                if(!policy || !project || !licenses)return NO;
+                if(!icon || !policy || !project || !licenses)return NO;
                 _tab=1;
             }
             [self draw];

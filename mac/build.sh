@@ -75,7 +75,10 @@ for bundle in "$ime" "$settings"; do
     strip -x "$binary"
     codesign --force --sign "${MAC_APP_IDENTITY:--}" "$bundle"
     codesign --verify --strict "$bundle"
-    HOME="$work/test-home" "$binary" --test
+    HOME="$work/test-home" python3 - "$binary" <<'PY'
+import subprocess,sys
+subprocess.run([sys.argv[1], "--test"],check=True,timeout=45)
+PY
 done
 pkgbuild --analyze --root "$work/payload" "$work/components.plist"
 python3 - "$work/components.plist" <<'PY'
