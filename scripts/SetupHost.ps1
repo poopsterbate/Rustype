@@ -1,20 +1,20 @@
 #Requires -Version 5.1
-param([Parameter(Mandatory=$true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version)
+param([switch]$Settings,[string]$Source="poopsterbate/Rustype",[Parameter(Mandatory=$true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version)
 $ErrorActionPreference='Stop'
-$vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-$vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if(!$vs){throw 'Install Visual C++ x64 build tools.'}
-$toolset=Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1'
-$before=Get-Location
+$kits=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
+$compiler=Get-ChildItem -Path "$kits\bin\*\x64\rc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+if(!$compiler){throw 'Install Windows SDK resource tools.'}
+$oldFeed=$env:RUSTYPE_FEED
 try {
-    & $toolset -Arch amd64 -HostArch amd64 -SkipAutomaticLocation |Out-Null
-    Set-Location -LiteralPath $before
+    $env:RUSTYPE_FEED=$Source
+    $description=if($Settings){'Rustype Settings'}else{'Rustype Setup'}
+    $payload=if($Settings){''}else{'102 RCDATA "payload.zip"'}
+    $product=if($Settings){'RustypeSettings'}else{'RustypeSetup'}
     $numbers=$Version.Replace('.',',')+',0'
     $rc=@"
 1 ICON "Rustype.ico"
 1 24 "desktop.manifest"
-101 RCDATA "SetupUI.exe"
-102 RCDATA "payload.zip"
+$payload
 1 VERSIONINFO
 FILEVERSION $numbers
 PRODUCTVERSION $numbers
@@ -25,7 +25,7 @@ BEGIN
  BEGIN
   BLOCK "040904b0"
   BEGIN
-   VALUE "FileDescription", "Rustype Setup"
+   VALUE "FileDescription", "$description"
    VALUE "FileVersion", "$Version.0"
    VALUE "ProductVersion", "$Version.0"
    VALUE "ProductName", "Rustype"
@@ -38,8 +38,10 @@ BEGIN
 END
 "@
     Set-Content -LiteralPath artifacts\pack\host.rc -Value $rc -Encoding Ascii
-    & rc.exe /nologo /i dist /i desktop /i artifacts\pack /fo artifacts\pack\host.res artifacts\pack\host.rc
+    $res="$PWD\artifacts\pack\$product.res"
+    & $compiler.FullName /nologo /i dist /i desktop /i artifacts\pack /fo $res artifacts\pack\host.rc
     if($LASTEXITCODE){throw 'Could not embed installer files'}
-    & cl.exe /nologo /utf-8 /std:c++17 /MT /O1 /GL /W3 /EHsc /I "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319" /Foartifacts\pack\SetupHost.obj desktop\SetupHost.cpp /link /LTCG /OPT:REF /OPT:ICF /MANIFEST:NO /SUBSYSTEM:WINDOWS,6.01 /OUT:dist\RustypeSetup.exe artifacts\pack\host.res user32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib
+    cargo rustc --locked --release -p rustype-desktop --bin rustype-desktop -- -C opt-level=z -C "link-arg=$res" -C link-arg=/MANIFEST:NO
     if($LASTEXITCODE){throw 'Installer host build failed'}
-}finally {Set-Location -LiteralPath $before}
+    Copy-Item -LiteralPath target\release\rustype-desktop.exe -Destination "dist\$product.exe"
+}finally {$env:RUSTYPE_FEED=$oldFeed}

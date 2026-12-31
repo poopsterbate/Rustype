@@ -119,3 +119,30 @@ pub unsafe extern "C" fn main(argc: i32, argv: *const *const c_char) -> i32 {
         }
     }
 }
+// Only the foreground Settings bundle can fetch a user-selected repository.
+#[cfg(settings)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rt_pack_fetch(repo: *const c_char) -> *mut c_char {
+    let Ok(repo) = unsafe { CStr::from_ptr(repo) }.to_str() else {
+        return std::ptr::null_mut();
+    };
+    pages::languages::download(repo)
+        .ok()
+        .and_then(|s| CString::new(s).ok())
+        .map_or(std::ptr::null_mut(), CString::into_raw)
+}
+#[cfg(settings)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rt_pack_finish(data: *mut c_char, save: bool) -> bool {
+    let data = unsafe { CString::from_raw(data) };
+    save && data
+        .to_str()
+        .is_ok_and(|s| pages::languages::install(s).is_ok())
+}
+#[cfg(settings)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rt_pack_remove(code: *const c_char) -> bool {
+    unsafe { CStr::from_ptr(code) }
+        .to_str()
+        .is_ok_and(|id| pages::languages::remove(id).is_ok())
+}

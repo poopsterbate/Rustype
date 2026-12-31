@@ -46,7 +46,7 @@ try {
             $bin='target\i686-pc-windows-msvc\release'
         }
         $packages=@('-p','rustype')
-        if($Loader){$packages=@('--workspace')}
+        if($Loader){$packages+=@('-p','rustype-loader')}
         $pack=$null
         cargo build --locked --release @opt --features rustype/shared-data --message-format json-render-diagnostics @packages @flags |
             ForEach-Object {

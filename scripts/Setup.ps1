@@ -4,6 +4,7 @@ $ErrorActionPreference='Stop'
 if(![Environment]::Is64BitProcess){throw "Run from a 64-bit PowerShell window."}
 $root=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Rustype'
 $program=Join-Path $root 'RustypeSettings.exe'
+$maintenance=Join-Path $root 'RustypeMaintenance.exe'
 function Test-RustypePath([string]$path) {
     if((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "Unexpected reparse point at $path"
@@ -14,11 +15,11 @@ function Test-RustypePath([string]$path) {
 $removal=$null
 if($Uninstall -and $ConfirmRemove){
     Test-RustypePath $root
-    Test-RustypePath $program
-    if([IO.File]::Exists($program)){
+    Test-RustypePath $maintenance
+    if([IO.File]::Exists($maintenance)){
         try {
             Add-Type -AssemblyName PresentationFramework
-            $removal=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($program)).GetType('Rustype.Removal')
+            $removal=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($maintenance)).GetType('Rustype.Removal')
         } catch {Write-Warning 'Could not load Rustype Settings.'}
     }
     if($removal){
@@ -146,7 +147,7 @@ function Set-RustypeMarker([string]$content) {
 }
 function Install-RustypeDesktop {
     # Preserve a stable path for shortcuts and the optional per-user check task.
-    foreach($name in 'RustypeSettings.exe','Setup.ps1'){
+    foreach($name in 'RustypeMaintenance.exe','RustypeSettings.exe','Setup.ps1'){
         $source=Join-Path $PSScriptRoot $name
         $target=Join-Path $root $name
         Test-RustypePath $target
@@ -175,7 +176,7 @@ function Install-RustypeDesktop {
     $link.WorkingDirectory=$root
     $link.Description='Adjust Rustype appearance, typing and updates'
     $link.Save()
-    $version=[Reflection.AssemblyName]::GetAssemblyName($program).Version.ToString(3)
+    $version=[Reflection.AssemblyName]::GetAssemblyName($maintenance).Version.ToString(3)
     $uninstall='"'+$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$installedScript+'" -Uninstall -ConfirmRemove'
     New-Item -Path $removeKey -Force | Out-Null
     $props=@{ DisplayName='Rustype'; DisplayVersion=$version; Publisher='Rustype'; DisplayIcon=$program; InstallLocation=$root; UninstallString=$uninstall }
@@ -291,6 +292,7 @@ if($Uninstall) {
         if(Test-Path 'HKCU:\Software\Rustype'){Remove-ItemProperty -LiteralPath 'HKCU:\Software\Rustype' -Name Daily -ErrorAction SilentlyContinue}
         if([IO.File]::Exists($shortcut)){Remove-Item -LiteralPath $shortcut -Force -ErrorAction Continue}
         Remove-RustypeComponent $program
+        Remove-RustypeComponent $maintenance
         Remove-RustypeComponent $installedScript
         foreach($backup in (Get-ChildItem -LiteralPath $root -File -Filter '*.old' | Where-Object { $_.Name -match '^[0-9a-f]{32}\.old$' })){
             Remove-RustypeComponent $backup.FullName

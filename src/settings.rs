@@ -45,6 +45,11 @@ impl Preferences {
         })
     }
     fn read(get: impl Fn(*const u16, u32) -> u32) -> Self {
+        static REVISION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let revision = get(w!("PackGeneration"), 0);
+        if REVISION.swap(revision, std::sync::atomic::Ordering::Relaxed) != revision {
+            crate::packs::languages::refresh()
+        }
         let color = get(w!("Accent"), u32::MAX);
         Self {
             theme: get(w!("Theme"), 0),

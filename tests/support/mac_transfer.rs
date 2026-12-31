@@ -44,14 +44,17 @@ fn main() {
     let data = CString::new(format!("{bundle}/Resources/Rustype.dat")).unwrap();
     let path = |name: &str| CString::new(root.join(name).to_str().unwrap()).unwrap();
     let words = path("词库.rtwords");
-    let prefs = path("Türkçe.rtprefs");
+    let prefs = path("输入.rtprefs");
     let sample = "Rustype words 1\nnihao\t你好\t36\t3\t2\t1\n";
-    let mut values = vec![2, 0x123456, 110, 1, 0, 1, 1, 0, 1, 3, 0, 700, 1, 4];
-    values.extend(
-        include_str!("../../plugins/languages.tsv")
-            .lines()
-            .map(|_| 1),
-    );
+    let mut values = vec![2, 0x123456, 110, 1, 0, 1, 1, 0, 1, 3, 0, 700, 1, 3];
+    let plugins = root.join("Library/Application Support/Rustype/Languages");
+    fs::create_dir_all(&plugins).unwrap();
+    fs::write(
+        plugins.join("xx.rtlang"),
+        "Rustype language 1\txx\tExample\nL\tçÇ\tc\nG\tfrancais\tfrançais\t法语\tfǎ yǔ\nW\tfrancais\tfrançais\n",
+    )
+    .unwrap();
+    values.push(1);
     let originals = values.clone();
     fs::write(root.join("词库.rtwords"), sample).unwrap();
     unsafe {
@@ -112,10 +115,10 @@ fn main() {
         let lines = meanings(session, 0);
         assert!(!lines.is_null());
         let text = CStr::from_ptr(lines).to_str().unwrap();
-        assert!(text.contains("merhaba") && text.contains("hello"), "{text}");
+        assert!(text.contains("hello"), "{text}");
         assert_eq!(send(' '), "你好");
         (api.config)(session, true, true, true, true);
-        for (word, expected) in [("tesekkurler", "teşekkürler"), ("numbar", "number")] {
+        for (word, expected) in [("numbar", "number"), ("francais", "français")] {
             for c in word.chars() {
                 send(c);
             }
@@ -123,6 +126,6 @@ fn main() {
         }
         (api.release)(session);
         (api.unmap)(map);
-        println!("Installed macOS engine passed simultaneous Chinese, English and Turkish.");
+        println!("Installed macOS engine passed simultaneous Chinese and English.");
     }
 }

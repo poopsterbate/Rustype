@@ -11,7 +11,7 @@ try {
     $common = @('/nologo','/codepage:65001','/optimize+','/platform:x64','/r:System.Net.Http.dll','/r:System.Security.dll')
     $wpf = @('/target:winexe',"/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll",
         "/r:$fx\WPF\WindowsBase.dll",'/r:System.Xaml.dll','/r:System.IO.Compression.dll',
-        '/win32icon:dist\Rustype.ico','/resource:dist\Rustype.ico,icon','/resource:locales\ui.tsv,ui.tsv','/resource:plugins\languages.tsv,languages.tsv')
+        '/win32icon:dist\Rustype.ico','/resource:dist\Rustype.ico,icon','/resource:locales\ui.tsv,ui.tsv')
     New-Item -ItemType Directory -Path 'artifacts\pack' -Force | Out-Null
     if($InitializePublisher -or $Sign) {
         & $csc @common /out:artifacts\pack\Publisher.exe scripts\Publisher.cs desktop\Updates.cs
@@ -29,9 +29,10 @@ using System.Reflection;
 namespace Rustype { static class Build { internal const string Feed = "$Source"; } }
 "@
     [IO.File]::WriteAllText("$PWD\artifacts\pack\Build.cs",$config)
-    $editor=@('artifacts\pack\Build.cs','desktop\Language.cs','desktop\Ui.cs','desktop\ColorPicker.cs','desktop\Preferences.cs','desktop\Transfer.cs','desktop\Keyboards.cs','desktop\Settings.cs','desktop\Updates.cs','/resource:desktop\publisher.xml,publisher.xml')
-    & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeSettings.exe @editor desktop\Removal.cs desktop\ExplorerRestart.cs
+    $editor=@('artifacts\pack\Build.cs','desktop\Language.cs','desktop\Ui.cs','desktop\Maintenance.cs','desktop\Preferences.cs','desktop\Transfer.cs','desktop\Keyboards.cs','desktop\Updates.cs','/resource:desktop\publisher.xml,publisher.xml')
+    & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeMaintenance.exe @editor desktop\Removal.cs desktop\ExplorerRestart.cs
     if($LASTEXITCODE){throw 'Settings failed to build'}
+    & .\scripts\SetupHost.ps1 -Version $Version -Source $Source -Settings
     if($SettingsOnly){return}
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip="$PWD\artifacts\pack\payload.zip"
@@ -39,13 +40,11 @@ namespace Rustype { static class Build { internal const string Feed = "$Source";
     $archive=[IO.Compression.ZipFile]::Open($zip,'Create')
     try {
         foreach ($name in @('Rustype-x64.dll','Rustype-x86.dll','RustypeEngine-x64.dll','RustypeEngine-x86.dll',
-            'Rustype.dat','RustypeSettings.exe','Rustype.ico','Setup.ps1','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')) {
+            'Rustype.dat','RustypeSettings.exe','RustypeMaintenance.exe','Rustype.ico','Setup.ps1','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')) {
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,"$PWD\dist\$name",$name,'Optimal') | Out-Null
         }
     }finally{$archive.Dispose()}
-    & $csc @common @wpf /unsafe /main:Rustype.Installer /out:artifacts\pack\SetupUI.exe @editor desktop\Installer.cs
-    if($LASTEXITCODE){throw 'Installer failed to build'}
-    & .\scripts\SetupHost.ps1 -Version $Version
+    & .\scripts\SetupHost.ps1 -Version $Version -Source $Source
     if([IO.File]::Exists("$PWD\dist\Rustype.update")){[IO.File]::Delete("$PWD\dist\Rustype.update")}
     if($Sign){
         & .\artifacts\pack\Publisher.exe sign $Version

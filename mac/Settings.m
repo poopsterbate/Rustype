@@ -42,7 +42,11 @@ static NSString *KeyName(NSEvent *event) {
 @interface Settings : NSObject <NSApplicationDelegate>
 - (BOOL)verifyPages;
 @end
+extern char *rt_pack_fetch(const char *);
+extern bool rt_pack_finish(char *,bool);
+extern bool rt_pack_remove(const char *);
 @implementation Settings {
+    BOOL _fetchingPack;
     PickerWindow *_window;
     NSView *_body;
     RTCanvas *_root;
@@ -156,6 +160,17 @@ static NSString *KeyName(NSEvent *event) {
 - (CGFloat)rowHeight {return !_quick && _tab==0 ? 68 : _quick && _setupStep==0?68:58;}
 - (void)segments:(NSString *)title key:(NSString *)key values:(NSArray *)values y:(CGFloat)y {
     CGFloat height=self.rowHeight;
+    if([key isEqual:@"Language"] && Packs().count){
+        CGFloat w=NSWidth(_body.bounds);
+        RTCard(_body,y,height,title,nil,w-260);
+        NSPopUpButton *menu=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(w-246,y+(height-32)/2,230,32) pullsDown:NO];
+        for(NSString *text in values){ [menu addItemWithTitle:Tr(text)];menu.lastItem.tag=menu.numberOfItems-1; }
+        for(NSString *code in PackKeys()){
+            [menu addItemWithTitle:Packs()[code]];menu.lastItem.tag=PackMode([code substringFromIndex:5]);
+        }
+        [menu selectItemWithTag:[Prefs() integerForKey:@"Language"]];
+        menu.target=self;menu.action=@selector(selectLocale:);[_body addSubview:menu];return;
+    }
     CGFloat width=0,sizes[5]={};
     NSAssert(values.count<=5,@"Unexpected number of segments");
     NSInteger selected=[Prefs() integerForKey:key];
@@ -276,13 +291,69 @@ static void mountControl(void *owner,const RTControl *row){[(__bridge Settings *
 - (void)controls {
     rt_panel((int)(_quick?_setupStep:_tab),_quick,HasPack(),(int)TranslationDelayMs(),TranslateOnPause(),(__bridge void *)self,mountControl);
 }
+- (void)selectLocale:(NSPopUpButton *)button {
+    [Prefs() setInteger:button.selectedItem.tag forKey:@"Language"];[self notify];[self draw];
+}
+- (void)packChanged:(NSString *)code added:(BOOL)added {
+    [Prefs() setInteger:added?1:0 forKey:[@"Pack." stringByAppendingString:code]];
+    if(!added && [Prefs() integerForKey:@"Language"]==PackMode(code))[Prefs() removeObjectForKey:@"Language"];
+    [Prefs() setInteger:1+[Prefs() integerForKey:@"PackGeneration"] forKey:@"PackGeneration"];
+    [self notify];[self draw];
+}
+- (void)removePack:(RTButton *)sender {
+    NSString *code=sender.identifier;
+    NSAlert *ask=[NSAlert new];ask.messageText=Tr(@"Remove language pack?");
+    ask.informativeText=Packs()[[@"Pack." stringByAppendingString:code]];
+    [ask addButtonWithTitle:Tr(@"Cancel")];[ask addButtonWithTitle:Tr(@"Remove")];
+    if(ask.runModal==NSAlertSecondButtonReturn && rt_pack_remove(code.UTF8String))[self packChanged:code added:NO];
+}
+- (void)addPack:(RTButton *)sender {
+    if(_fetchingPack)return;
+    NSAlert *ask=[NSAlert new];ask.messageText=Tr(@"Add from GitHub");
+    ask.informativeText=Tr(@"Paste a public GitHub repository link. Only install packs from authors you trust.");
+    NSTextField *field=[[NSTextField alloc]initWithFrame:NSMakeRect(0,0,336,26)];
+    field.placeholderString=@"https://github.com/owner/repository";ask.accessoryView=field;
+    [ask.window setInitialFirstResponder:field];
+    [ask addButtonWithTitle:Tr(@"Next")];[ask addButtonWithTitle:Tr(@"Cancel")];
+    if(ask.runModal!=NSAlertFirstButtonReturn)return;
+    NSString *repo=[field.stringValue copy];
+    _fetchingPack=YES;[self draw];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+        char *data=rt_pack_fetch(repo.UTF8String);
+        dispatch_async(dispatch_get_main_queue(),^{
+            self->_fetchingPack=NO;[self draw];
+            if(data){
+                NSArray *header=[[[NSString stringWithUTF8String:data] componentsSeparatedByString:@"\n"].firstObject componentsSeparatedByString:@"\t"];
+                NSAlert *confirm=[NSAlert new];confirm.messageText=header[2];
+                confirm.informativeText=[NSString stringWithFormat:@"%@\nGitHub · %@",header[1],repo];
+                [confirm addButtonWithTitle:Tr(@"Cancel")];[confirm addButtonWithTitle:Tr(@"Install")];
+                BOOL save=confirm.runModal==NSAlertSecondButtonReturn;
+                BOOL ok=rt_pack_finish(data,save);
+                if(!save)return;
+                if(ok){[self packChanged:header[1] added:YES];return;}
+            }
+            NSAlert *failure=[NSAlert new];failure.messageText=Tr(@"Could not add this pack. Check the link and the latest release.");[failure runModal];
+        });
+    });
+}
+- (void)languagePacks {
+    RTBox(_body,NSMakeRect(0,79,546,138),RTSurface(),10,BorderInk());
+    RTLabel(_body,@"Paste a public GitHub repository link. Only install packs from authors you trust.",NSMakeRect(18,96,510,52),14,NO,RTDetail());
+    MakeButton(_body,self,_fetchingPack?@"Downloading…":@"Add from GitHub",@selector(addPack:),NSMakeRect(18,159,200,38),RTPrimary);
+    int y=229;
+    for(NSString *key in PackKeys()){
+        RTCard(_body,y,68,Packs()[key],@"Use alongside Chinese and English.",370);
+        RTButton *b=MakeButton(_body,self,@"Remove",@selector(removePack:),NSMakeRect(404,y+16,119,36),RTPlain);
+        b.identifier=[key substringFromIndex:5];y+=76;
+    }
+}
 - (void)appearancePage {
     [self controls];
     RTLabel(_body,@"Changes apply to your next word.",NSMakeRect(0,605,350,24),12,NO,RTDetail());
     MakeButton(_body,self,@"Restore defaults",@selector(restoreDefaults:),NSMakeRect(407,596,139,33),RTLink);
 }
 - (void)navigation:(NSArray *)pages {
-    NSArray *icons=@[@"paintpalette",@"keyboard",@"arrow.triangle.2.circlepath",@"info.circle",@"externaldrive"];
+    NSArray *icons=@[@"paintpalette",@"keyboard",@"arrow.triangle.2.circlepath",@"info.circle",@"externaldrive",@"globe"];
     NSView *side=RTBox(_root,NSMakeRect(0,0,174,656),RTSide(),0,nil);
     RTMark(side,20,27,38);
     RTLabel(side,@"Rustype",NSMakeRect(70,28,95,25),18,YES,RTInk());
@@ -311,7 +382,7 @@ static void mountControl(void *owner,const RTControl *row){[(__bridge Settings *
     [_root removeFromSuperview];
     _root=RTBox(_window.contentView,NSMakeRect(0,0,size.width,size.height),RTPaper(),0,nil);
     _progress=nil;_scroll=nil;
-    NSArray *pages=@[@"Appearance",@"Typing",@"Updates",@"About",@"Backup"];
+    NSArray *pages=@[@"Appearance",@"Typing",@"Updates",@"About",@"Backup",@"Language packs"];
     if(_quick){
         _body=RTBox(_root,NSMakeRect(24,0,486,555),RTPaper(),0,nil);
         [self setup];
@@ -322,7 +393,7 @@ static void mountControl(void *owner,const RTControl *row){[(__bridge Settings *
         _scroll.drawsBackground=NO;_scroll.scrollerStyle=NSScrollerStyleOverlay;
         _scroll.borderType=NSNoBorder;
         [_root addSubview:_scroll];
-        CGFloat height=_tab==1?rt_panel(1,false,HasPack(),(int)TranslationDelayMs(),TranslateOnPause(),NULL,NULL):656;
+        CGFloat height=_tab==5?MAX(656,250+76*Packs().count):_tab==1?rt_panel(1,false,HasPack(),(int)TranslationDelayMs(),TranslateOnPause(),NULL,NULL):656;
         RTCanvas *doc=[[RTCanvas alloc]initWithFrame:NSMakeRect(0,0,592,height)];
         doc.fill=RTPaper();_scroll.documentView=doc;
         _body=RTBox(doc,NSMakeRect(30,0,546,height),RTPaper(),0,nil);
@@ -331,7 +402,8 @@ static void mountControl(void *owner,const RTControl *row){[(__bridge Settings *
         else if(_tab==1)[self controls];
         else if(_tab==2)[self updates];
         else if(_tab==3)[self about];
-        else [self backup];
+        else if(_tab==4)[self backup];
+        else [self languagePacks];
         [doc scrollPoint:NSMakePoint(0,MIN(height-656,previous))];
     }
     if(changing && _window.visible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
@@ -579,11 +651,11 @@ static void mountControl(void *owner,const RTControl *row){[(__bridge Settings *
     NSString *folder=NSProcessInfo.processInfo.environment[@"RUSTYPE_PREVIEWS"];
     if(!folder.length)return YES;
     for(NSNumber *theme in @[@1,@2]) {
-        for(int page=0;page<11;page++){
-            NSInteger lang=page>=9?4:(page==0 && theme.intValue==1)?2:(page==1 || page==5?3:1);
+        for(int page=0;page<10;page++){
+            NSInteger lang=(page==0 && theme.intValue==1)?2:(page==1 || page==5?3:1);
             [Prefs() removeVolatileDomainForName:NSArgumentDomain];
-            [Prefs() setVolatileDomain:@{@"Theme":theme,@"Language":@(lang),@"Pack.tr":@(page==9),@"SwitchPopup":@YES,@"Scale":@100,@"TranslateOnPause":@YES,@"HoverMs":@700} forName:NSArgumentDomain];
-            _quick=page>=4 && page<8;_tab=page==8?4:page==10?0:page%4;_setupStep=page%4;_selected=YES;
+            [Prefs() setVolatileDomain:@{@"Theme":theme,@"Language":@(lang),@"SwitchPopup":@YES,@"Scale":@100,@"TranslateOnPause":@YES,@"HoverMs":@700} forName:NSArgumentDomain];
+            _quick=page>=4 && page<8;_tab=page==8?4:page==9?5:page%4;_setupStep=page%4;_selected=YES;
             _otherKeyboards=@{@"example":@"Pinyin – Simplified"};
             [self draw];[_window.contentView layoutSubtreeIfNeeded];
             NSBitmapImageRep *rep=[_root bitmapImageRepForCachingDisplayInRect:_root.bounds];
@@ -606,14 +678,14 @@ static void mountControl(void *owner,const RTControl *row){[(__bridge Settings *
        OtherPinyin(@"other",@"Pinyin",@[@"zh-Hant"]))return NO;
     if(SuggestionDelayMs()!=0 || TranslationDelayMs()!=700 || !TranslateOnPause())return NO;
     if(![self capturePages])return NO;
-    for(_tab=0;_tab<5;_tab++) {
+    for(_tab=0;_tab<6;_tab++) {
         [self draw];
         if(_root.subviews.count!=2 || !_scroll || !_body.subviews.count)return NO;
     }
     // Test the real controls with process-local defaults. Do not write to
     // the builder's preferences or send a system-wide change notification.
     _tab=1;
-    for(NSNumber *language in @[@1,@2,@3,@4]){
+    for(NSNumber *language in @[@1,@2,@3]){
         for(NSNumber *ms in @[@0,@300,@650,@1000]){
             [Prefs() removeVolatileDomainForName:NSArgumentDomain];
             [Prefs() setVolatileDomain:@{RTDelayKey:ms,@"Language":language,@"IdleSeconds":@3} forName:NSArgumentDomain];
@@ -672,7 +744,7 @@ static void mountControl(void *owner,const RTControl *row){[(__bridge Settings *
         }
     }
     [Prefs() removeVolatileDomainForName:NSArgumentDomain];
-    puts("English suggestion delay controls passed in all four languages, including immediate and maximum.");
+    puts("English suggestion delay controls passed in all three built-in languages, including immediate and maximum.");
     _tab=2;_busy=YES;_expected=[NSData data];_length=100;[self draw];
     return _progress && !_progress.indeterminate;
 }

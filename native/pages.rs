@@ -17,20 +17,25 @@ pub struct Row {
     pub hint: &'static str,
     pub kind: Kind,
 }
-pub const TABS: [&str; 5] = ["Appearance", "Typing", "Updates", "About", "Backup"];
-pub const LANGUAGES: &[&str] = &["System", "English", "简体中文", "繁體中文", "Türkçe"];
+pub const TABS: [&str; 6] = [
+    "Appearance",
+    "Typing",
+    "Updates",
+    "About",
+    "Backup",
+    "Language packs",
+];
+pub const LANGUAGES: &[&str] = &["System", "English", "简体中文", "繁體中文"];
 pub const THEME: &[&str] = &["System", "Light", "Dark"];
 pub const OUTPUT: &[&str] = &["简体  Simplified", "繁體  Traditional"];
 pub const RANK_HINT: &str =
     "Ctrl + Shift + P to pin, D to demote or F to forget the highlighted Chinese candidate.";
-pub const PACKS: &str = include_str!("../plugins/languages.tsv");
+#[path = "languages.rs"]
+pub mod languages;
 pub fn packs() -> impl Iterator<Item = (&'static str, &'static str)> {
-    PACKS
-        .lines()
-        .filter_map(|line| line.split_once('\t'))
-        .filter(|(id, _)| id.len() == 2)
+    languages::installed().into_iter().map(|p| (p.id, p.name))
 }
-pub type Text = &'static str;
+
 pub fn rows(
     page: i32,
     quick: bool,

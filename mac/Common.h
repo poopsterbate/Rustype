@@ -37,11 +37,48 @@ static NSEventModifierFlags ModifierFlag(unsigned short code) {
         default:return 0;
     }
 }
+static NSInteger PackMode(NSString *code) {
+    return 4+([code characterAtIndex:0]-'a')*26+[code characterAtIndex:1]-'a';
+}
+static NSDictionary *PackStrings;
+static NSDictionary<NSString *,NSString *> *Packs(void) {
+    static NSDictionary *packs;
+    static NSInteger revision;
+    NSInteger current=[Prefs() integerForKey:@"PackGeneration"];
+    if(!packs || current!=revision) {
+        NSMutableDictionary *list=[NSMutableDictionary dictionary],*tables=[NSMutableDictionary dictionary];
+        NSString *folder=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Rustype/Languages"];
+        NSFileManager *fs=NSFileManager.defaultManager;
+        for(NSString *file in [fs contentsOfDirectoryAtPath:folder error:nil]) {
+            if(list.count>=32)break;
+            if([file rangeOfString:@"^[a-z]{2}\\.rtlang$" options:NSRegularExpressionSearch].location==NSNotFound)continue;
+            NSString *path=[folder stringByAppendingPathComponent:file],*code=file.stringByDeletingPathExtension;
+            NSDictionary *attrs=[fs attributesOfItemAtPath:path error:nil];
+            if(![attrs.fileType isEqual:NSFileTypeRegular]||attrs.fileSize>2097152)continue;
+            NSString *data=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+            NSArray *lines=[data componentsSeparatedByString:@"\n"];
+            NSArray *header=[lines.firstObject componentsSeparatedByString:@"\t"];
+            if(header.count!=3||![header[0] isEqual:@"Rustype language 1"]||![header[1] isEqual:code])continue;
+            list[[@"Pack." stringByAppendingString:code]]=header[2];
+            NSMutableDictionary *table=[NSMutableDictionary dictionary];
+            for(NSString *line in lines)if([line hasPrefix:@"U\t"]){
+                NSArray *c=[line componentsSeparatedByString:@"\t"];
+                if(c.count==3)table[c[1]]=c[2];
+            }
+            tables[@(PackMode(code))]=table;
+        }
+        packs=[list copy];PackStrings=[tables copy];revision=current;
+    }
+    return packs;
+}
 static NSInteger Language(void) {
     NSInteger choice = [Prefs() integerForKey:@"Language"];
-    if (choice>=1 && choice<=4) return choice;
+    if (choice>=1 && choice<=3) return choice;
     NSString *preferred=NSLocale.preferredLanguages.firstObject.lowercaseString;
-    if ([preferred isEqual:@"tr"] || [preferred hasPrefix:@"tr-"])return 4;
+    Packs();
+    if(choice>=4&&PackStrings[@(choice)])return choice;
+    NSString *code=[preferred componentsSeparatedByString:@"-"].firstObject;
+    if(code.length==2&&Packs()[[@"Pack." stringByAppendingString:code]])return PackMode(code);
     if ([preferred hasPrefix:@"yue"]) return 3;
     if (![preferred hasPrefix:@"zh"]) return 1;
     if ([preferred containsString:@"hans"]) return 2;
@@ -52,32 +89,18 @@ static NSString *Tr(NSString *key) {
     static NSDictionary *strings;
     NSInteger lang=Language();
     if(lang==1)return key;
+    if(lang>=4)return PackStrings[@(lang)][key] ?: key;
     if(!strings){
         NSString *path=[NSBundle.mainBundle pathForResource:@"ui" ofType:@"tsv"];
         NSString *table=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
         NSMutableDictionary *dict=[NSMutableDictionary dictionary];
         for(NSString *row in [table componentsSeparatedByString:@"\n"]){
             NSArray *cols=[row componentsSeparatedByString:@"\t"];
-            if(cols.count==4) dict[cols[0]]=cols;
+            if(cols.count==3) dict[cols[0]]=cols;
         }
         strings=[dict copy];
     }
     return [strings[key] objectAtIndex:lang-1] ?: key;
-}
-static NSDictionary<NSString *,NSString *> *Packs(void) {
-    static NSDictionary *packs;
-    if(!packs) {
-        NSMutableDictionary *list=[NSMutableDictionary dictionary];
-        NSString *path=[NSBundle.mainBundle pathForResource:@"languages" ofType:@"tsv"];
-        NSString *table=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-        for(NSString *row in [table componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
-            NSArray<NSString *> *pair=[row componentsSeparatedByString:@"\t"];
-            if(pair.count!=2 || pair[0].length!=2)continue;
-            list[[@"Pack." stringByAppendingString:pair[0]]]=pair[1];
-        }
-        packs=[list copy];
-    }
-    return packs;
 }
 static NSArray<NSString *> *PackKeys(void) {
     return [Packs().allKeys sortedArrayUsingSelector:@selector(compare:)];

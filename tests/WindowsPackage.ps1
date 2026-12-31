@@ -5,7 +5,7 @@ Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     Add-Type -AssemblyName System.IO.Compression
     $expected=@('Rustype-x64.dll','Rustype-x86.dll','RustypeEngine-x64.dll','RustypeEngine-x86.dll',
-        'Rustype.dat','RustypeSettings.exe','Rustype.ico','Setup.ps1','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md',
+        'Rustype.dat','RustypeSettings.exe','RustypeMaintenance.exe','Rustype.ico','Setup.ps1','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md',
         'CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')
     $seen=@{}
     $utf8=[Text.UTF8Encoding]::new($false,$true)
@@ -13,7 +13,7 @@ try {
     $keys=@{}
     foreach($line in $lines) {
         $row=$line.Split([char]9)
-        if($row.Length -ne 4 -or $row -contains '' -or $keys.ContainsKey($row[0])){throw "Invalid translation $line"}
+        if($row.Length -ne 3 -or $row -contains '' -or $keys.ContainsKey($row[0])){throw "Invalid translation $line"}
         $keys[$row[0]]=$true
     }
     Add-Type -TypeDefinition @'
@@ -40,18 +40,18 @@ public static class SetupResources {
 }
 '@
     $setup="$PWD\dist\RustypeSetup.exe"
+    $app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PWD\dist\RustypeMaintenance.exe"))
+    $removal=$app.GetType('Rustype.Removal',$true)
+    if(!$removal.GetMethod('Confirm') -or !$removal.GetMethod('Complete')){throw 'Missing uninstall dialogs'}
+    $table=$app.GetManifestResourceStream('ui.tsv')
+    try {
+        if((Get-FileHash -InputStream $table).Hash -ne (Get-FileHash 'locales\ui.tsv').Hash){throw 'Incorrect translations'}
+    }finally{$table.Dispose()}
     foreach($file in 'RustypeSettings.exe','RustypeSetup.exe'){
-        if($file -eq 'RustypeSetup.exe'){$app=[Reflection.Assembly]::Load([SetupResources]::Read($setup,101))}
-        else{
-            $app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PWD\dist\$file"))
-            $removal=$app.GetType('Rustype.Removal',$true)
-            if(!$removal.GetMethod('Confirm') -or !$removal.GetMethod('Complete')){throw 'Missing uninstall dialogs'}
-        }
-        if($app.GetName().Version.ToString() -ne (Get-Item $setup).VersionInfo.FileVersion){throw 'Setup version mismatch'}
-        $table=$app.GetManifestResourceStream('ui.tsv')
-        try {
-            if((Get-FileHash -InputStream $table).Hash -ne (Get-FileHash 'locales\ui.tsv').Hash){throw "Incorrect translations in $file"}
-        }finally{$table.Dispose()}
+        $path="$PWD\dist\$file"
+        if($app.GetName().Version.ToString() -ne (Get-Item $path).VersionInfo.FileVersion){throw 'Desktop version mismatch'}
+        $p=Start-Process -FilePath $path -ArgumentList '--check' -WindowStyle Hidden -PassThru
+        if(!$p.WaitForExit(30000) -or $p.ExitCode){throw "Native UI check failed for $file ($($p.ExitCode))"}
     }
     if((Get-FileHash scripts\Setup.ps1).Hash -ne (Get-FileHash dist\Setup.ps1).Hash){throw 'Stale setup script'}
     $errors=$null
@@ -75,5 +75,5 @@ public static class SetupResources {
     }finally{$archive.Dispose()}
     $p=Start-Process -FilePath $setup -ArgumentList '--check' -WindowStyle Hidden -PassThru
     if(!$p.WaitForExit(15000) -or $p.ExitCode){throw 'Bundled installer could not start.'}
-    'Native OS and Framework check, WPF startup and embedded ZIP passed.'
+    'Native installer, Settings, maintenance adapter and compressed payload passed.'
 }finally{Pop-Location}

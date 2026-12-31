@@ -6,7 +6,7 @@ on:
     paths:
       - 'src/**'
       - 'data/**'
-      - 'plugins/**'
+      - 'native/**'
       - 'build.rs'
       - 'Cargo.*'
       - '.github/workflows/engine.yml'

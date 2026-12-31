@@ -16,7 +16,7 @@ on:
       - 'src/**'
       - 'locales/**'
       - 'data/**'
-      - 'plugins/**'
+      - 'native/**'
       - 'Cargo.*'
       - 'build.rs'
       - 'desktop/publisher.xml'

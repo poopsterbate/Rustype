@@ -7,19 +7,19 @@ using Microsoft.Win32;
 
 namespace Rustype {
     static class Lang {
-        internal static readonly string[] Names={"System","English","简体中文","繁體中文","Türkçe"};
+        internal static readonly string[] Names={"System","English","简体中文","繁體中文"};
         static readonly Dictionary<string,string[]> Words=new Dictionary<string,string[]>(StringComparer.Ordinal);
         internal static int Mode;
         internal static readonly List<string> PackNames=new List<string>();
         internal static readonly List<string> PackKeys=new List<string>();
         static Lang() {
-            using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("languages.tsv"))
-            using(var file=new StreamReader(input)) {
-                string row;
-                while((row=file.ReadLine())!=null) {
-                    var pair=row.Split('\t');
-                    if(pair.Length!=2 || pair[0].Length!=2)continue;
-                    PackKeys.Add("Pack."+pair[0]);PackNames.Add(pair[1]);
+            string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Rustype","Languages");
+            if(Directory.Exists(folder)){
+                var list=Directory.GetFiles(folder,"*.rtlang");
+                Array.Sort(list,StringComparer.Ordinal);
+                foreach(string path in list){
+                    string code=Path.GetFileNameWithoutExtension(path);
+                    if(System.Text.RegularExpressions.Regex.IsMatch(code,"^[a-z]{2}$"))PackKeys.Add("Pack."+code);
                 }
             }
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("ui.tsv"))
@@ -27,11 +27,11 @@ namespace Rustype {
                 string row;
                 while((row=file.ReadLine())!=null) {
                     var columns=row.Split('\t');
-                    if(columns.Length==4)Words[columns[0]]=columns;
+                    if(columns.Length==3)Words[columns[0]]=columns;
                 }
             }
             var stored=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Rustype","Language",0);
-            if(stored is int && (int)stored>0 && (int)stored<5)Mode=(int)stored;
+            if(stored is int && (int)stored>0 && (int)stored<4)Mode=(int)stored;
         }
         internal static void Choose(int mode) {
             using(var k=Registry.CurrentUser.CreateSubKey(@"Software\Rustype")) k.SetValue("Language", mode);
@@ -39,7 +39,6 @@ namespace Rustype {
         }
         internal static int Resolve(string name) {
             string id=name.Replace('_','-').ToLowerInvariant();
-            if(id=="tr" || id.StartsWith("tr-"))return 4;
             if(id!="zh" && !id.StartsWith("zh-") && !id.StartsWith("yue"))return 1;
             if(id.Contains("hans"))return 2;
             return id.Contains("hant") || id.Contains("-tw") || id.Contains("-hk") || id.Contains("-mo") ||

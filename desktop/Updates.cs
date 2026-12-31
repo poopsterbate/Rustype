@@ -128,7 +128,7 @@ namespace Rustype {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Rustype");
         }
         static bool StillCurrent() {
-            string path=Path.Combine(Product(),"RustypeSettings.exe");
+            string path=Path.Combine(Product(),"RustypeMaintenance.exe");
             return string.Equals(path,Assembly.GetExecutingAssembly().Location,StringComparison.OrdinalIgnoreCase)
                 && File.Exists(path) && AssemblyName.GetAssemblyName(path).Version==Installed
                 && (File.GetAttributes(Product()) & FileAttributes.ReparsePoint)==0

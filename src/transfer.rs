@@ -28,10 +28,12 @@ const FIELDS: [(&str, i32, i32); 14] = [
     ("SuggestionDelayMs", 0, 1000),
     ("HoverMs", 0, 2000),
     ("TranslateOnPause", 0, 1),
-    ("Language", 0, 4),
+    ("Language", 0, 679),
 ];
-const SIZE: usize = FIELDS.len() + crate::packs::PACKS.len();
-type Settings = [i32; SIZE];
+fn size() -> usize {
+    FIELDS.len() + crate::packs::languages::installed().len()
+}
+type Settings = [i32];
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn settings_out(values: &Settings) -> Result<String> {
@@ -42,20 +44,23 @@ fn settings_out(values: &Settings) -> Result<String> {
         }
         writeln!(output, "{key}\t{value}")?;
     }
-    for (pack, n) in crate::packs::PACKS.iter().zip(&values[FIELDS.len()..]) {
+    for (pack, n) in crate::packs::languages::installed()
+        .iter()
+        .zip(&values[FIELDS.len()..])
+    {
         if !matches!(n, 0 | 1) {
             return Err("bad language switch".into());
         }
-        writeln!(output, "{}\t{n}", pack.key)?;
+        writeln!(output, "{}\t{n}", pack.key())?;
     }
     Ok(output)
 }
-fn settings_in(text: &str) -> Result<Settings> {
+fn settings_in(text: &str) -> Result<Vec<i32>> {
     let mut lines = text.lines();
     if lines.next() != Some(PREFS) {
         return Err("wrong format".into());
     }
-    let mut values = [0; SIZE];
+    let mut values = vec![0; size()];
     for (i, (key, min, max)) in FIELDS.iter().enumerate() {
         let (k, value) = lines
             .next()
@@ -74,7 +79,10 @@ fn settings_in(text: &str) -> Result<Settings> {
         {
             return Err("unknown field".into());
         }
-        if let Some(i) = crate::packs::PACKS.iter().position(|p| p.key == key) {
+        if let Some(i) = crate::packs::languages::installed()
+            .iter()
+            .position(|p| p.key() == key)
+        {
             values[FIELDS.len() + i] = i32::from(raw == "1");
         }
     }
@@ -227,7 +235,7 @@ fn transfer(path: &Path, mode: u32, settings: &mut Settings) -> Result<()> {
     } else if mode == 2 {
         export(path, settings_out(settings)?)?
     } else if mode == 3 {
-        *settings = settings_in(&text)?
+        settings.copy_from_slice(&settings_in(&text)?)
     } else {
         return Err("unknown mode".into());
     }
@@ -242,7 +250,7 @@ pub unsafe extern "C" fn rt_transfer(
     values: *mut i32,
     count: usize,
 ) -> i32 {
-    if path.is_null() || values.is_null() || count != SIZE {
+    if path.is_null() || values.is_null() || count != size() {
         return 0;
     }
     std::panic::catch_unwind(|| {
@@ -251,7 +259,7 @@ pub unsafe extern "C" fn rt_transfer(
         };
         i32::from(
             transfer(Path::new(path), mode, unsafe {
-                &mut *values.cast::<Settings>()
+                std::slice::from_raw_parts_mut(values, count)
             })
             .is_ok(),
         )
@@ -288,7 +296,7 @@ mod tests {
     }
     #[test]
     fn only_portable_fields_are_accepted() {
-        let mut values = [0; SIZE];
+        let mut values = vec![0; size()];
         values[..14].copy_from_slice(&[2, -1, 110, 1, 0, 1, 1, 0, 1, 3, 0, 700, 1, 4]);
         let text = settings_out(&values).unwrap();
         assert_eq!(settings_in(&text).unwrap(), values);

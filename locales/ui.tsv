@@ -1,249 +1,255 @@
-Language	界面语言	介面語言	Dil
-System	跟随系统	跟隨系統	Sistem
-Setup	安装	安裝	Kurulum
-Rustype Setup	安装 Rustype	安裝 Rustype	Rustype Kurulumu
-Uninstall Rustype	卸载 Rustype	解除安裝 Rustype	Rustype’ı kaldır
-Remove Rustype from Windows?	要从 Windows 卸载 Rustype 吗？	要從 Windows 解除安裝 Rustype 嗎？	Rustype Windows’tan kaldırılsın mı?
-Finish typing before you continue. Your preferences and learned words will be kept.	请先完成当前输入。卸载后会保留偏好设置和选词记录。	請先完成目前的輸入。解除安裝後會保留偏好設定和選字記錄。	Önce yazmayı bitirin. Tercihleriniz ve öğrenilen sözcükler korunacak.
-Uninstall	卸载	解除安裝	Kaldır
-Rustype has been removed	已卸载 Rustype	已解除安裝 Rustype	Rustype kaldırıldı
-Your preferences and learned words are still on this PC.	偏好设置和选词记录仍保留在这台电脑上。	偏好設定和選字記錄仍保留在這台電腦上。	Tercihleriniz ve öğrenilen sözcükler bu bilgisayarda kaldı.
-If suggestions are missing	如果候选框没有显示	如果候選字視窗沒有顯示	Öneriler görünmüyorsa
-Restarting Windows Explorer may bring back your keyboard suggestions. The taskbar will briefly disappear. Folder windows may close and file transfers may be interrupted.	重启 Windows 资源管理器可能会恢复候选框。任务栏会短暂消失，文件夹窗口可能会关闭，文件传输也可能中断。	重新啟動 Windows 檔案總管可能會恢復候選字視窗。工作列會短暫消失，資料夾視窗可能會關閉，檔案傳輸也可能中斷。	Windows Gezgini’ni yeniden başlatmak klavye önerilerini geri getirebilir. Görev çubuğu kısa süre kaybolur. Klasörler kapanabilir ve dosya aktarımları kesilebilir.
-Restart Explorer	重启资源管理器	重新啟動檔案總管	Gezgini yeniden başlat
-Finish	完成	完成	Bitir
-Restarting Windows Explorer…	正在重启 Windows 资源管理器…	正在重新啟動 Windows 檔案總管…	Windows Gezgini yeniden başlatılıyor…
-Windows Explorer could not restart	未能重启 Windows 资源管理器	無法重新啟動 Windows 檔案總管	Windows Gezgini yeniden başlatılamadı
-Save your work and sign out of Windows, then sign back in. If the taskbar is missing, press Ctrl + Shift + Esc and run explorer.exe from Task Manager.	请保存工作，注销并重新登录 Windows。如果任务栏没有显示，请按 Ctrl + Shift + Esc 打开任务管理器，运行 explorer.exe。	請儲存工作，登出並重新登入 Windows。如果工作列沒有顯示，請按 Ctrl + Shift + Esc 開啟工作管理員，執行 explorer.exe。	Çalışmanızı kaydedin, Windows oturumunu kapatıp yeniden açın. Görev çubuğu yoksa Ctrl + Shift + Esc ile Görev Yöneticisi’ni açıp explorer.exe’yi çalıştırın.
-Rustype Settings	Rustype 设置	Rustype 設定	Rustype Ayarları
-Rustype · Quick setup	Rustype · 快速设置	Rustype · 快速設定	Rustype · Hızlı kurulum
-Install Rustype	安装 Rustype	安裝 Rustype	Rustype’ı yükle
-Update Rustype	更新 Rustype	更新 Rustype	Rustype’ı güncelle
-Install	安装	安裝	Yükle
-Update	更新	更新	Güncelle
-Installing…	正在安装…	正在安裝…	Yükleniyor…
-Full Pinyin with offline learning and translations. Automatic updates are on by default. Change this in Settings.	全拼输入，支持离线学习和双向翻译。默认开启自动更新，可在设置中关闭。	全拼輸入，支援離線學習和雙向翻譯。預設開啟自動更新，可在設定中關閉。	Çevrimdışı öğrenme ve çeviriyle tam Pinyin. Otomatik güncellemeleri Ayarlar’dan kapatabilirsiniz.
-Your keyboards and Windows default will stay the same.	保留现有键盘和默认输入法。	保留現有鍵盤和預設輸入法。	Klavyeleriniz ve Windows varsayılanınız korunur.
-Setting up the Windows input method and Rustype Settings.	正在安装 Windows 输入法和 Rustype 设置。	正在安裝 Windows 輸入法和 Rustype 設定。	Windows giriş yöntemi ve Rustype Ayarları kuruluyor.
-You can leave your apps open.	无需关闭正在使用的应用。	無需關閉正在使用的應用程式。	Uygulamalarınızı açık bırakabilirsiniz.
-Rustype is ready	Rustype 已安装	Rustype 已安裝	Rustype hazır
-Open Rustype Settings from Start to customize typing and translations.	从开始菜单打开 Rustype 设置，调整输入和翻译选项。	從開始功能表開啟 Rustype 設定，調整輸入和翻譯選項。	Yazma ve çeviri seçenekleri için Başlat’tan Rustype Ayarları’nı açın.
-Press Win + Space and select Rustype 全拼.	按 Win + 空格，选择 Rustype 全拼。	按 Win + 空白鍵，選擇 Rustype 全拼。	Win + Boşluk ile Rustype 全拼 seçin.
-Setup couldn’t finish	未能完成安装	未能完成安裝	Kurulum tamamlanamadı
-Check that your account can install Windows input methods and try again.	请确认你的账户有权安装 Windows 输入法，然后重试。	請確認你的帳號有權安裝 Windows 輸入法，然後重試。	Hesabınızın Windows giriş yöntemi yükleme iznini kontrol edip tekrar deneyin.
-If another installation is running, wait for it to finish.	如有其他安装程序正在运行，请等它完成。	若其他安裝程式正在執行，請等候操作完成。	Başka bir kurulum çalışıyorsa bitmesini bekleyin.
-Setup is already running.	安装程序正在运行。	安裝程式正在執行。	Kurulum zaten çalışıyor.
-Rustype requires 64-bit Windows.	Rustype 需要 64 位 Windows。	Rustype 需要 64 位元 Windows。	Rustype 64 bit Windows gerektirir.
-The Rustype install folder must be a regular directory.	安装位置必须是普通文件夹。	安裝位置必須是一般資料夾。	Rustype kurulum klasörü normal bir klasör olmalıdır.
-Windows registration failed.	注册 Windows 输入法失败。	註冊 Windows 輸入法失敗。	Windows’a kaydedilemedi.
-Retry	重试	重試	Tekrar dene
-Cancel	取消	取消	İptal
-Done	完成	完成	Tamam
-Close	关闭	關閉	Kapat
-Welcome to Rustype	欢迎使用 Rustype	歡迎使用 Rustype	Rustype’a hoş geldiniz
-Press Win + Space and choose Rustype 全拼.	按 Win + 空格，选择 Rustype 全拼。	按 Win + 空白鍵，選擇 Rustype 全拼。	Win + Boşluk ile Rustype 全拼 seçin.
-Try typing nihao and press Space for 你好. You can change these options anytime in Rustype Settings.	试着输入 nihao，按空格打出「你好」。随时可在 Rustype 设置中调整这些选项。	試著輸入 nihao，按空白鍵打出「你好」。隨時可在 Rustype 設定中調整這些選項。	你好 için nihao yazıp Boşluk’a basın. Tercihlerinizi Rustype Ayarları’ndan değiştirebilirsiniz.
-More settings	更多设置	更多設定	Diğer ayarlar
-Theme	主题	佈景主題	Tema
-Light	浅色	淺色	Açık
-Dark	深色	深色	Koyu
-Chinese output	中文输出	中文輸出	Çince yazı
-简体  Simplified	简体中文	簡體中文	简体  Basit
-繁體  Traditional	繁体中文	繁體中文	繁體  Geleneksel
-Full Pinyin	全拼	全拼	Tam Pinyin
-About	关于	關於	Hakkında
-Privacy policy	隐私政策	隱私權政策	Gizlilik politikası
-Typing and translation	输入与翻译	輸入與翻譯	Yazma ve çeviri
-Suggestions and translations run on this device. Rustype skips fields marked as protected. It sends no typing data or usage analytics.	候选词和翻译都在本机生成。Rustype 会跳过标记为受保护的输入框，不会上传输入内容或使用统计。	候選字詞與翻譯都在本機產生。Rustype 會略過標示為受保護的輸入欄位，不會上傳輸入內容或使用統計。	Öneriler ve çeviriler bu cihazda çalışır. Rustype korumalı alanları atlar. Yazdıklarınız ve kullanım verileriniz gönderilmez.
-Local learning	本地学习	本機學習	Yerel öğrenme
-To rank suggestions, Rustype saves confirmed Chinese choices, their Pinyin and usage on this device. Uninstalling keeps this history.	Rustype 在本机保存已确认的中文选词、拼音和使用情况，用于调整候选词顺序。卸载后仍会保留这些记录。	Rustype 在本機儲存已確認的中文選字、拼音和使用情況，用於調整候選字詞順序。解除安裝後仍會保留這些記錄。	Rustype, sıralama için seçtiğiniz Çince sözcükleri, Pinyin’i ve kullanım sayılarını cihazınıza kaydeder. Uygulamayı kaldırınca bu bilgiler korunur.
-Update checks	更新检查	更新檢查	Güncelleme denetimi
-By default, Rustype checks GitHub every 15 minutes. Download servers can see your IP address. Turn off automatic checks in Updates.	Rustype 默认每 15 分钟向 GitHub 检查更新。下载服务器可以看到你的 IP 地址。可在「更新」中关闭自动检查。	Rustype 預設每 15 分鐘向 GitHub 檢查更新。下載伺服器可以看到你的 IP 位址。可在「更新」中關閉自動檢查。	Rustype varsayılan olarak 15 dakikada bir GitHub’a bağlanır. Sunucular IP adresinizi görebilir. Güncellemeler’den otomatik denetimi kapatabilirsiniz.
-Manual checks use the source you set in Updates.	手动检查会使用你在「更新」中设置的来源。	手動檢查會使用你在「更新」中設定的來源。	Elle denetimde Güncellemeler’deki kaynak kullanılır.
-View on GitHub	在 GitHub 上查看	在 GitHub 上檢視	GitHub’da aç
-Licenses	开源许可	開源授權	Lisanslar
-Couldn’t open the link	无法打开链接	無法開啟連結	Bağlantı açılamadı
-Rustype Chinese Pinyin	Rustype 中文拼音输入法	Rustype 中文拼音輸入法	Rustype Çince Pinyin
-Appearance	外观	外觀	Görünüm
-Typing	输入	輸入	Yazma
-Updates	更新	更新	Güncellemeler
-Win + Space	Win + 空格	Win + 空白鍵	Win + Boşluk
-Switch keyboards	切换输入法	切換輸入法	Klavye değiştir
-Restore defaults	恢复默认设置	還原預設值	Varsayılana dön
-Restore appearance and typing defaults	恢复外观和输入的默认设置	還原外觀與輸入的預設值	Görünüm ve yazmayı sıfırla
-Reset appearance and typing preferences? Your learned words and update settings will stay in place.	恢复默认外观和输入设置？选词记录和更新设置会保留。	還原外觀與輸入設定？選字記錄和更新設定會保留。	Görünüm ve yazma ayarları sıfırlansın mı? Öğrenilen sözcükler ve güncelleme ayarları korunur.
-Changes apply to your next word.	从下一个词开始生效。	從下一個詞開始生效。	Değişiklikler sonraki sözcükte geçerli olur.
-Accent color	主题色	強調色	Vurgu rengi
-Windows	跟随 Windows	跟隨 Windows	Windows
-Blue	蓝色	藍色	Mavi
-Teal	青色	青色	Turkuaz
-Violet	紫色	紫色	Mor
-Rose	玫红色	玫瑰紅	Pembe
-Orange	橙色	橘色	Turuncu
-Custom	自定义	自訂	Özel
-Custom color	自定义颜色	自訂顏色	Özel renk
-Red	红色	紅色	Kırmızı
-Green	绿色	綠色	Yeşil
-Apply	应用	套用	Uygula
-Switch Chinese / English	中英文切换	中英文切換	Çince / İngilizce geçişi
-Show language on switch	切换时显示输入模式	切換時顯示輸入模式	Geçişte dili göster
-Briefly show 中文 or English above the cursor.	在光标上方短暂显示「中文」或「English」。	在游標上方短暫顯示「中文」或「English」。	İmlecin üstünde kısa süre 中文 veya English göster.
-Tab accepts a completion, spelling or punctuation fix.	按 Tab 接受补全、拼写或标点建议。	按 Tab 接受補全、拼字或標點建議。	Tamamlama ve düzeltmeler için Tab’a basın.
-Tap once to switch. Tap again to return.	轻按切换语言，再按一次切回。	輕按切換語言，再按一次切回。	Geçmek ve dönmek için bir kez basın.
-Press a key…	请按一个键…	請按一個鍵…	Tuşa basın…
-Change key	更改按键	更改按鍵	Tuşu değiştir
-Reset	重置	重設	Sıfırla
-Use Windows accent	使用 Windows 主题色	使用 Windows 強調色	Windows rengini kullan
-Candidate size	候选字大小	候選字大小	Yazı boyutu
-Relative to the Windows font	相对于 Windows 字体大小	相對於 Windows 字型大小	Windows yazı boyutuna göre
-Relative to the macOS font	相对于 macOS 字体大小	相對於 macOS 字型大小	macOS yazı boyutuna göre
-Character spacing	字距	字距	Harf aralığı
-Compact	紧凑	緊密	Dar
-Regular	标准	標準	Normal
-Wide	宽松	寬鬆	Geniş
-Automatic English	自动切换英文	自動切換英文	Otomatik İngilizce
-Switch only for a recognized English word.	仅识别到完整的英文单词时切换。	僅辨識到完整的英文單字時切換。	Yalnızca tanınan İngilizce sözcüklerde geç.
-Return to Pinyin after a pause	停顿后切回拼音	暫停後切回拼音	Bekleyince Pinyin’e dön
-Keeps your English text. Space ends the word.	保留已输入的英文。空格结束当前单词。	保留已輸入的英文。空白鍵結束目前單字。	İngilizce metin kalır. Boşluk sözcüğü bitirir.
-On	开	開	Açık
-Off	关	關	Kapalı
-sec	秒	秒	sn
-English suggestions	英文建议	英文建議	İngilizce öneriler
-English suggestion delay	英文建议延迟	英文建議延遲	İngilizce öneri gecikmesi
-Set to 0 ms for immediate suggestions.	设为 0 毫秒可即时显示建议。	設為 0 毫秒可即時顯示建議。	Anında öneri için 0 ms seçin.
-Increase English suggestion delay	增加英文建议延迟	增加英文建議延遲	İngilizce öneri gecikmesini artır
-Decrease English suggestion delay	减少英文建议延迟	減少英文建議延遲	İngilizce öneri gecikmesini azalt
-ms	毫秒	毫秒	ms
-Press Tab to complete an English word.	按 Tab 键补全英文单词。	按 Tab 鍵補全英文單字。	İngilizce sözcüğü tamamlamak için Tab’a basın.
-Emoji suggestions	表情推荐	表情符號建議	Emoji önerileri
-Show matching emoji alongside words.	在候选词旁显示相关表情。	在候選詞旁顯示相關表情符號。	Sözcüklerin yanında ilgili emojileri göster.
-Only completed Chinese selections are learned. Your history stays on this PC.	只学习已确认的中文选词，记录保存在本机。	只學習已確認的中文選字，記錄儲存在本機。	Yalnızca onayladığınız Çince seçimler bu cihazda öğrenilir.
-Windows  ·  Stable	Windows  ·  正式版	Windows  ·  正式版	Windows  ·  Kararlı
-Enter a GitHub owner/repository or an HTTPS folder.	输入 GitHub 用户名/仓库名或 HTTPS 目录地址。	輸入 GitHub 使用者名稱/儲存庫名稱或 HTTPS 資料夾網址。	GitHub sahibi/deposu veya HTTPS klasörü girin.
-Save	保存	儲存	Kaydet
-No release source configured.	尚未设置更新来源。	尚未設定更新來源。	Güncelleme kaynağı ayarlanmadı.
-Release source saved.	已保存更新来源。	已儲存更新來源。	Güncelleme kaynağı kaydedildi.
-Automatic updates	自动更新	自動更新	Otomatik güncellemeler
-Check every 15 minutes and install signed releases.	每 15 分钟检查并自动安装已签名的版本。	每 15 分鐘檢查並自動安裝已簽署的版本。	15 dakikada bir denetle ve imzalı sürümleri yükle.
-Automatic updates every 15 minutes	每 15 分钟自动检查并安装更新	每 15 分鐘自動檢查並安裝更新	15 dakikada bir otomatik güncelle
-Manual update source	手动更新来源	手動更新來源	Elle güncelleme kaynağı
-Save a source to enable updates.	保存更新来源后可检查更新。	儲存更新來源後即可檢查更新。	Güncellemeler için bir kaynak kaydedin.
-Ready to check for updates.	可以检查更新。	可以檢查更新。	Güncellemeler denetlenebilir.
-Check for updates	检查更新	檢查更新	Güncellemeleri denetle
-Install update	安装更新	安裝更新	Güncellemeyi yükle
-Automatic updates use official GitHub releases. Manual installs may ask for Windows permission.	自动更新使用 GitHub 官方版本。手动安装时，Windows 可能会请求授权。	自動更新使用 GitHub 官方版本。手動安裝時，Windows 可能會要求授權。	Otomatik güncellemeler resmî GitHub sürümlerini kullanır. Elle yükleme Windows izni gerektirebilir.
-Checking for updates…	正在检查更新…	正在檢查更新…	Güncellemeler denetleniyor…
-Downloading…	正在下载…	正在下載…	İndiriliyor…
-Downloading	正在下载	正在下載	İndiriliyor
-Verifying and installing…	正在验证并安装…	正在驗證並安裝…	Doğrulanıyor ve yükleniyor…
-You're up to date.	已是最新版本。	已是最新版本。	En son sürümü kullanıyorsunuz.
-Version {0} is available.	发现新版本 {0}。	有新版本 {0} 可用。	{0} sürümü mevcut.
-Version {0} is ready to install.	版本 {0} 已可安装。	版本 {0} 已可安裝。	{0} sürümü yüklenmeye hazır.
-Rustype has been updated. Reopen Settings to see the new version.	Rustype 已更新。重新打开设置即可查看新版本。	Rustype 已更新。重新開啟設定即可查看新版本。	Rustype güncellendi. Yeni sürüm için Ayarlar’ı yeniden açın.
-The update check timed out.	检查更新超时。	檢查更新逾時。	Güncelleme denetimi zaman aşımına uğradı.
-Enter an HTTPS folder or a GitHub owner/repository.	请输入 HTTPS 目录地址或 GitHub 用户名/仓库名。	請輸入 HTTPS 資料夾網址或 GitHub 使用者名稱/儲存庫名稱。	HTTPS klasörü veya GitHub sahibi/deposu girin.
-Unrecognized update information.	无法识别更新信息。	無法識別更新資訊。	Güncelleme bilgileri tanınmadı.
-The publisher signature is invalid.	发布者签名无效。	發行者簽章無效。	Yayıncı imzası geçersiz.
-Invalid package size.	安装包大小无效。	安裝檔大小無效。	Paket boyutu geçersiz.
-The installer does not match its signed release.	安装包与签名不符。	安裝檔與簽章不符。	Yükleyici imzalanan sürümle eşleşmiyor.
-Choose a release source first.	请先选择更新来源。	請先選擇更新來源。	Önce bir güncelleme kaynağı seçin.
-This update host is not supported.	不支持此更新服务器。	不支援此更新伺服器。	Bu güncelleme sunucusu desteklenmiyor.
-Unexpected download size.	下载大小与预期不符。	下載大小與預期不符。	Beklenmeyen indirme boyutu.
-Download exceeds the expected size.	下载内容超过预期大小。	下載內容超過預期大小。	İndirme beklenen boyutu aşıyor.
-Too many download redirects.	下载重定向次数过多。	下載重新導向次數過多。	Çok fazla indirme yönlendirmesi.
-This release is already installed or older.	已安装此版本或更新的版本。	已安裝此版本或更新的版本。	Bu sürüm zaten yüklü veya daha eski.
-Setup did not finish. Check Windows permissions and try again.	安装未完成。请检查 Windows 权限后重试。	安裝尚未完成。請檢查 Windows 權限後重試。	Kurulum bitmedi. Windows izinlerini kontrol edip tekrar deneyin.
-Unable to check for updates. Check your connection and try again.	无法检查更新。请检查网络连接后重试。	無法檢查更新。請檢查網路連線後重試。	Güncellemeler denetlenemedi. Bağlantınızı kontrol edip tekrar deneyin.
-Keyboard Settings	键盘设置	鍵盤設定	Klavye ayarları
-Open Keyboard Settings	打开键盘设置	開啟鍵盤設定	Klavye ayarlarını aç
-Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in.	在「键盘 → 文本输入 → 编辑 → +」中找到简体中文，添加 Rustype。若未显示，请注销后重新登录。	在「鍵盤 → 文字輸入 → 編輯 → +」中找到簡體中文，加入 Rustype。若未顯示，請登出後重新登入。	Klavye → Metin Girişi → Düzenle → + ile Basitleştirilmiş Çince’den Rustype’ı ekleyin. Görünmüyorsa oturumu yeniden açın.
-Choose your theme and Chinese output. You can change these later in Rustype Settings.	选择主题和中文输出方式，之后可在 Rustype 设置中更改。	選擇佈景主題和中文輸出方式，之後可在 Rustype 設定中更改。	Temayı ve Çince yazı türünü seçin. Daha sonra Ayarlar’dan değiştirebilirsiniz.
-Open installer	打开安装包	開啟安裝程式	Yükleyiciyi aç
-Download verified. Follow the installer. Finish your word to switch engines.	下载已验证。请按提示安装。当前词输入完毕后会切换到新引擎。	下載已驗證。請依提示安裝。目前的詞輸入完畢後會切換到新引擎。	İndirme doğrulandı. Yükleyiciyi izleyin. Sözcüğü bitirince yeni motor devreye girer.
-Typing updates apply automatically after a pause.	完成输入后暂停两秒即可自动更新。	完成輸入後暫停兩秒即可自動更新。	Yazma güncellemeleri kısa bir duraklamada uygulanır.
-Reload input method	重新加载输入法	重新載入輸入法	Girişi yeniden yükle
-Switch to a different keyboard first, then click Reload input method.	请先切换到其他键盘，再点击「重新加载输入法」。	請先切換到其他鍵盤，再按一下「重新載入輸入法」。	Önce başka bir klavye seçin, sonra Girişi yeniden yükle’ye tıklayın.
-Select Rustype again in the input menu to use the installed version.	从输入法菜单重新选择 Rustype 即可使用新版本。	從輸入法選單重新選擇 Rustype 即可使用新版本。	Yeni sürüm için giriş menüsünden Rustype’ı tekrar seçin.
-Quit Rustype in Activity Monitor, then select it in the input menu.	在「活动监视器」中退出 Rustype，然后从输入法菜单重新选择它。	在「活動監視器」中結束 Rustype，然後從輸入法選單重新選擇它。	Etkinlik Monitörü’nde Rustype’ı kapatıp giriş menüsünden tekrar seçin.
-Show extra 中 / 英 button	额外显示中 / 英按钮	額外顯示中 / 英按鈕	Ek 中 / 英 düğmesi
-Quick setup	快速设置	快速設定	Hızlı kurulum
-Back	上一步	上一步	Geri
-Next	下一步	下一步	İleri
-Translations	翻译	翻譯	Çeviriler
-Translation delay	翻译延迟	翻譯延遲	Çeviri gecikmesi
-Hover only	仅悬停	僅限滑鼠停留	Üzerine gel
-On pause	停顿时	停頓時	Bekle
-Look up words offline before pressing Space.	按空格前，停一下就能离线查词。	按空白鍵前，停一下就能離線查詞。	Boşluk’a basmadan önce çevrimdışı anlamına bakın.
-Space ends automatic English and returns to Pinyin.	自动切换到英文后，按空格即可返回拼音。	自動切換到英文後，按空白鍵即可回到拼音。	Boşluk İngilizce sözcüğü bitirir ve Pinyin’e döner.
-Pause on a word or hover over a suggestion.	停止输入片刻，或将鼠标停在候选词上。	暫停輸入片刻，或將滑鼠停在候選字詞上。	Bir sözcükte durun veya önerinin üzerine gelin.
-Move the pointer over a suggestion and wait.	将鼠标停在候选词上片刻。	將滑鼠停在候選字詞上片刻。	İşaretçiyi önerinin üzerine getirip bekleyin.
-You can turn translations back on in Typing.	在「输入」中可以重新开启翻译。	在「輸入」中可以重新開啟翻譯。	Çevirileri Yazma bölümünden açabilirsiniz.
-Pause on the highlighted word or a complete English word. Only dictionary matches appear.	在高亮候选词或完整英文单词上停顿片刻。仅显示离线词典收录的释义。	在反白的候選字詞或完整英文單字上停頓片刻。僅顯示離線字典收錄的釋義。	Vurgulanan ya da tamamlanmış İngilizce sözcükte durun. Yalnızca sözlükteki karşılıklar gösterilir.
-Hover over a Chinese or English suggestion. Only dictionary matches appear.	将鼠标停在中文或英文候选词上。仅显示离线词典收录的释义。	將滑鼠停在中文或英文候選字詞上。僅顯示離線字典收錄的釋義。	Çince veya İngilizce önerinin üzerine gelin. Yalnızca sözlükteki karşılıklar gösterilir.
-Increase Translation delay	增加翻译延迟	增加翻譯延遲	Çeviri gecikmesini artır
-Decrease Translation delay	减少翻译延迟	減少翻譯延遲	Çeviri gecikmesini azalt
-Left-click to switch. Right-click for Settings.	左键切换中英文，右键打开设置。	按左鍵切換中英文，按右鍵開啟設定。	Sol tıkla dili değiştir, sağ tıkla ayarları aç.
-Updates are verified before the macOS installer opens.	打开 macOS 安装包前会验证更新签名。	開啟 macOS 安裝程式前會驗證更新簽章。	Güncellemeler macOS yükleyicisi açılmadan önce doğrulanır.
-Update installed	更新已安装	更新已安裝	Güncelleme yüklendi
-Reopen Settings	重新打开设置	重新開啟設定	Ayarları yeniden aç
-Update canceled	已取消更新	已取消更新	Güncelleme iptal edildi
-Update failed	更新失败	更新失敗	Güncelleme başarısız
-Settings couldn’t be saved	无法保存设置	無法儲存設定	Ayarlar kaydedilemedi
-Preparing files…	正在准备文件…	正在準備檔案…	Dosyalar hazırlanıyor…
-Registering the keyboard…	正在注册输入法…	正在註冊輸入法…	Klavye kaydediliyor…
-Installed version	当前版本	目前版本	Yüklü sürüm
-Keep typing while the update downloads.	下载更新时可以继续输入。	下載更新時可以繼續輸入。	Güncelleme indirilirken yazmaya devam edebilirsiniz.
-Approve the Windows prompt to finish updating.	请在 Windows 提示中确认以完成更新。	請在 Windows 提示中確認以完成更新。	Güncellemeyi bitirmek için Windows istemini onaylayın.
-Check the release source	请检查更新来源	請檢查更新來源	Güncelleme kaynağını kontrol edin
-Disable five-Shift shortcut	禁用连按五次 Shift 快捷键	停用連按五次 Shift 快速鍵	Beş Shift kısayolunu kapat
-Stops the Windows Sticky Keys prompt in all apps.	所有应用中都不再弹出 Windows 粘滞键提示。	所有應用程式都不再顯示 Windows 相黏鍵提示。	Tüm uygulamalarda Yapışkan Tuşlar uyarısını engeller.
-Windows couldn’t change the Sticky Keys shortcut.	Windows 无法更改粘滞键快捷键。	Windows 無法變更相黏鍵快速鍵。	Windows, Yapışkan Tuşlar kısayolunu değiştiremedi.
-Unavailable	不可用	無法使用	Kullanılamıyor
-Setup will switch to Rustype so you can try it. Your Windows default stays the same.	安装完成后将切换到 Rustype，方便你试打。Windows 默认输入法保持不变。	安裝完成後將切換至 Rustype，方便你試打。Windows 預設輸入法保持不變。	Denemeniz için Rustype seçilecek. Windows varsayılanı değişmez.
-Waiting for administrator approval…	正在等待管理员授权…	正在等候管理員授權…	Yönetici onayı bekleniyor…
-Rustype is active. Try typing below.	已切换到 Rustype。试试在下方输入。	已切換至 Rustype。試試在下方輸入。	Rustype etkin. Aşağıda deneyin.
-Try nihao + Space → 你好	试试 nihao + 空格 → 你好	試試 nihao + 空白鍵 → 你好	nihao + Boşluk → 你好
-Other Pinyin keyboards	其他拼音输入法	其他拼音輸入法	Diğer Pinyin klavyeleri
-Want to use only Rustype? Removing other keyboards is optional.	想只用 Rustype？可以移除其他拼音输入法，也可以全部保留。	想只用 Rustype？可移除其他拼音輸入法，也可全部保留。	Yalnızca Rustype mı? Diğer klavyeleri kaldırmak isteğe bağlıdır.
-Microsoft Pinyin	微软拼音	微軟拼音	Microsoft Pinyin
-Remove	移除	移除	Kaldır
-Add back	重新添加	重新加入	Geri ekle
-Removed from input menu	已从输入法列表移除	已從輸入法選單移除	Giriş menüsünden kaldırıldı
-Remove keyboard	移除输入法	移除輸入法	Klavyeyi kaldır
-Keyboard unchanged	输入法未更改	輸入法未變更	Klavye değişmedi
-Remove this keyboard from your input menu? The language and app stay installed. You can add it back in Windows language settings.	要从输入法列表中移除此键盘吗？语言和应用仍会保留。可在 Windows 语言设置中重新添加。	要從輸入法選單移除此鍵盤嗎？語言和應用程式仍會保留。可在 Windows 語言設定中重新加入。	Klavye giriş menüsünden kaldırılsın mı? Dil ve uygulama korunur. Klavyeyi Windows dil ayarlarından geri ekleyebilirsiniz.
-Keep any keyboards you still use. You can add them back in Windows language settings.	保留仍在用的输入法。移除后可在 Windows 语言设置中重新添加。	保留仍在用的輸入法。移除後可在 Windows 語言設定中重新加入。	Kullandığınız klavyeleri koruyun. Windows dil ayarlarından geri ekleyebilirsiniz.
-Select Rustype first, then try again or use Windows language settings.	请先切换到 Rustype 后重试，或在 Windows 语言设置中操作。	請先切換至 Rustype 後再試一次，或在 Windows 語言設定中操作。	Önce Rustype’ı seçin. Tekrar deneyin veya Windows dil ayarlarına gidin.
-Remove this input source? Its app stays installed. You can add it back in Keyboard Settings.	要从输入法列表中移除此输入法吗？应用仍会保留。可在键盘设置中重新添加。	要從輸入法選單移除此輸入法嗎？應用程式仍會保留。可在鍵盤設定中重新加入。	Bu giriş kaynağı kaldırılsın mı? Uygulama korunur. Klavye ayarlarından geri ekleyebilirsiniz.
-Select Rustype first, then try again or open Keyboard Settings.	请先切换到 Rustype 后重试，或打开键盘设置。	請先切換至 Rustype 後再試一次，或開啟鍵盤設定。	Önce Rustype’ı seçin. Tekrar deneyin veya klavye ayarlarını açın.
-You can add keyboards back in Keyboard Settings.	可在键盘设置中重新添加已移除的输入法。	可在鍵盤設定中重新加入已移除的輸入法。	Klavyeleri Klavye ayarlarından geri ekleyebilirsiniz.
-Backup	备份	備份	Yedekleme
-Personal dictionary	个人词库	個人詞庫	Kişisel sözlük
-Preferences	偏好设置	偏好設定	Tercihler
-Import	导入	匯入	İçe aktar
-Export	导出	匯出	Dışa aktar
-Merge learned words and usage counts.	合并已学习的词语和使用次数。	合併已學習的詞語和使用次數。	Öğrenilen sözcükleri ve kullanım sayılarını birleştir.
-Appearance, language and typing options.	外观、语言和输入选项。	外觀、語言和輸入選項。	Görünüm, dil ve yazma seçenekleri.
-Keep your backup private	请妥善保管备份	請妥善保管備份	Yedeğinizi gizli tutun
-Files are readable text. Save them in a private folder. Rustype does not upload them.	备份是明文文件，请保存在私人文件夹中。Rustype 不会上传这些文件。	備份是明文檔案，請儲存在私人資料夾中。Rustype 不會上傳這些檔案。	Dosyalar düz metindir. Özel bir klasöre kaydedin. Rustype bu dosyaları yüklemez.
-Windows and Mac share the same format. Shortcuts, update settings and system keyboards stay unchanged.	Windows 和 Mac 的备份格式相同。导入不会更改快捷键、更新设置或系统键盘。	Windows 和 Mac 的備份格式相同。匯入不會變更快速鍵、更新設定或系統鍵盤。	Windows ve Mac aynı biçimi kullanır. Kısayollar, güncellemeler ve sistem klavyeleri değişmez.
-Merge this dictionary? Existing words are kept.	要合并此词库吗？已有词语将保留。	要合併此詞庫嗎？已有詞語將保留。	Sözlük birleştirilsin mi? Mevcut sözcükler korunur.
-Replace appearance and typing preferences with this backup?	用此备份替换外观和输入偏好设置吗？	要用此備份取代外觀與輸入偏好設定嗎？	Görünüm ve yazma tercihleri bu yedekle değiştirilsin mi?
-Import complete.	导入完成。	匯入完成。	İçe aktarma tamamlandı.
-Export complete.	导出完成。	匯出完成。	Dışa aktarma tamamlandı.
-Transfer failed. Check the file, folder and installed version, then try again.	操作失败。请检查文件、文件夹及安装版本后重试。	操作失敗。請檢查檔案、資料夾及安裝版本後重試。	Aktarım başarısız. Dosyayı, klasörü ve yüklü sürümü kontrol edip tekrar deneyin.
-Use alongside Chinese and English.	与中文和英文一起使用。	與中文和英文一起使用。	Çince ve İngilizce ile birlikte kullan.
-Switch typing language	切换输入语言	切換輸入語言	Yazma dilini değiştir
-Show the language above the cursor.	在光标上方显示当前语言。	在游標上方顯示目前語言。	Dili imlecin üstünde göster.
-Show extra language button	显示额外的语言按钮	顯示額外的語言按鈕	Ek dil düğmesi
-Automatic switching	自动切换语言	自動切換語言	Otomatik geçiş
-Switch only for a recognized word.	仅识别到完整单词时切换。	僅在辨識出完整單字時切換。	Yalnızca tanınan sözcüklerde geç.
-Keep your text. Space ends the word.	保留已输入的内容。按空格结束单词。	保留已輸入的內容。按空白鍵結束單字。	Metin korunur. Boşluk sözcüğü bitirir.
-Word suggestions	单词建议	單字建議	Sözcük önerileri
-Press Tab for completions and spelling fixes.	按 Tab 补全单词或纠正拼写。	按 Tab 補全單字或修正拼字。	Öneri ve düzeltmeler için Tab’a basın.
-Word suggestion delay	单词建议延迟	單字建議延遲	Öneri gecikmesi
-Space ends the word and returns to Pinyin.	按空格结束单词并返回拼音。	按空白鍵結束單字並回到拼音。	Boşluk sözcüğü bitirir ve Pinyin’e döner.
-Pause on the highlighted word or a complete word to look it up offline.	在高亮候选词或完整单词上停顿片刻即可离线查词。	在反白的候選字詞或完整單字上停頓片刻即可離線查詞。	Çevrimdışı anlamı için vurgulanan veya tamamlanmış sözcükte durun.
-Hover over a suggestion to look it up offline.	将鼠标停在候选词上即可离线查词。	將滑鼠停在候選字詞上即可離線查詞。	Çevrimdışı anlamı için önerinin üzerine gelin.
-Candidate shortcuts	候选词快捷键	候選詞快速鍵	Aday kısayolları
-Ctrl + Shift + P to pin, D to demote or F to forget the highlighted Chinese candidate.	按住 Ctrl + Shift，按 P 置顶、D 降权或 F 忘记当前选中的中文候选词。	按住 Ctrl + Shift，按 P 置頂、D 降權或 F 忘記目前選取的中文候選詞。	Seçili Çince adayı sabitlemek için Ctrl + Shift + P, geri almak için D, unutmak için F tuşunu kullanın.
+Language	界面语言	介面語言
+System	跟随系统	跟隨系統
+Setup	安装	安裝
+Rustype Setup	安装 Rustype	安裝 Rustype
+Uninstall Rustype	卸载 Rustype	解除安裝 Rustype
+Remove Rustype from Windows?	要从 Windows 卸载 Rustype 吗？	要從 Windows 解除安裝 Rustype 嗎？
+Finish typing before you continue. Your preferences and learned words will be kept.	请先完成当前输入。卸载后会保留偏好设置和选词记录。	請先完成目前的輸入。解除安裝後會保留偏好設定和選字記錄。
+Uninstall	卸载	解除安裝
+Rustype has been removed	已卸载 Rustype	已解除安裝 Rustype
+Your preferences and learned words are still on this PC.	偏好设置和选词记录仍保留在这台电脑上。	偏好設定和選字記錄仍保留在這台電腦上。
+If suggestions are missing	如果候选框没有显示	如果候選字視窗沒有顯示
+Restarting Windows Explorer may bring back your keyboard suggestions. The taskbar will briefly disappear. Folder windows may close and file transfers may be interrupted.	重启 Windows 资源管理器可能会恢复候选框。任务栏会短暂消失，文件夹窗口可能会关闭，文件传输也可能中断。	重新啟動 Windows 檔案總管可能會恢復候選字視窗。工作列會短暫消失，資料夾視窗可能會關閉，檔案傳輸也可能中斷。
+Restart Explorer	重启资源管理器	重新啟動檔案總管
+Finish	完成	完成
+Restarting Windows Explorer…	正在重启 Windows 资源管理器…	正在重新啟動 Windows 檔案總管…
+Windows Explorer could not restart	未能重启 Windows 资源管理器	無法重新啟動 Windows 檔案總管
+Save your work and sign out of Windows, then sign back in. If the taskbar is missing, press Ctrl + Shift + Esc and run explorer.exe from Task Manager.	请保存工作，注销并重新登录 Windows。如果任务栏没有显示，请按 Ctrl + Shift + Esc 打开任务管理器，运行 explorer.exe。	請儲存工作，登出並重新登入 Windows。如果工作列沒有顯示，請按 Ctrl + Shift + Esc 開啟工作管理員，執行 explorer.exe。
+Rustype Settings	Rustype 设置	Rustype 設定
+Rustype · Quick setup	Rustype · 快速设置	Rustype · 快速設定
+Install Rustype	安装 Rustype	安裝 Rustype
+Update Rustype	更新 Rustype	更新 Rustype
+Install	安装	安裝
+Update	更新	更新
+Installing…	正在安装…	正在安裝…
+Full Pinyin with offline learning and translations. Automatic updates are on by default. Change this in Settings.	全拼输入，支持离线学习和双向翻译。默认开启自动更新，可在设置中关闭。	全拼輸入，支援離線學習和雙向翻譯。預設開啟自動更新，可在設定中關閉。
+Your keyboards and Windows default will stay the same.	保留现有键盘和默认输入法。	保留現有鍵盤和預設輸入法。
+Setting up the Windows input method and Rustype Settings.	正在安装 Windows 输入法和 Rustype 设置。	正在安裝 Windows 輸入法和 Rustype 設定。
+You can leave your apps open.	无需关闭正在使用的应用。	無需關閉正在使用的應用程式。
+Rustype is ready	Rustype 已安装	Rustype 已安裝
+Open Rustype Settings from Start to customize typing and translations.	从开始菜单打开 Rustype 设置，调整输入和翻译选项。	從開始功能表開啟 Rustype 設定，調整輸入和翻譯選項。
+Press Win + Space and select Rustype 全拼.	按 Win + 空格，选择 Rustype 全拼。	按 Win + 空白鍵，選擇 Rustype 全拼。
+Setup couldn’t finish	未能完成安装	未能完成安裝
+Check that your account can install Windows input methods and try again.	请确认你的账户有权安装 Windows 输入法，然后重试。	請確認你的帳號有權安裝 Windows 輸入法，然後重試。
+If another installation is running, wait for it to finish.	如有其他安装程序正在运行，请等它完成。	若其他安裝程式正在執行，請等候操作完成。
+Setup is already running.	安装程序正在运行。	安裝程式正在執行。
+Rustype requires 64-bit Windows.	Rustype 需要 64 位 Windows。	Rustype 需要 64 位元 Windows。
+The Rustype install folder must be a regular directory.	安装位置必须是普通文件夹。	安裝位置必須是一般資料夾。
+Windows registration failed.	注册 Windows 输入法失败。	註冊 Windows 輸入法失敗。
+Retry	重试	重試
+Cancel	取消	取消
+Done	完成	完成
+Close	关闭	關閉
+Welcome to Rustype	欢迎使用 Rustype	歡迎使用 Rustype
+Press Win + Space and choose Rustype 全拼.	按 Win + 空格，选择 Rustype 全拼。	按 Win + 空白鍵，選擇 Rustype 全拼。
+Try typing nihao and press Space for 你好. You can change these options anytime in Rustype Settings.	试着输入 nihao，按空格打出「你好」。随时可在 Rustype 设置中调整这些选项。	試著輸入 nihao，按空白鍵打出「你好」。隨時可在 Rustype 設定中調整這些選項。
+More settings	更多设置	更多設定
+Theme	主题	佈景主題
+Light	浅色	淺色
+Dark	深色	深色
+Chinese output	中文输出	中文輸出
+简体  Simplified	简体中文	簡體中文
+繁體  Traditional	繁体中文	繁體中文
+Full Pinyin	全拼	全拼
+About	关于	關於
+Privacy policy	隐私政策	隱私權政策
+Typing and translation	输入与翻译	輸入與翻譯
+Suggestions and translations run on this device. Rustype skips fields marked as protected. It sends no typing data or usage analytics.	候选词和翻译都在本机生成。Rustype 会跳过标记为受保护的输入框，不会上传输入内容或使用统计。	候選字詞與翻譯都在本機產生。Rustype 會略過標示為受保護的輸入欄位，不會上傳輸入內容或使用統計。
+Local learning	本地学习	本機學習
+To rank suggestions, Rustype saves confirmed Chinese choices, their Pinyin and usage on this device. Uninstalling keeps this history.	Rustype 在本机保存已确认的中文选词、拼音和使用情况，用于调整候选词顺序。卸载后仍会保留这些记录。	Rustype 在本機儲存已確認的中文選字、拼音和使用情況，用於調整候選字詞順序。解除安裝後仍會保留這些記錄。
+Update checks	更新检查	更新檢查
+By default, Rustype checks GitHub every 15 minutes. Download servers can see your IP address. Turn off automatic checks in Updates.	Rustype 默认每 15 分钟向 GitHub 检查更新。下载服务器可以看到你的 IP 地址。可在「更新」中关闭自动检查。	Rustype 預設每 15 分鐘向 GitHub 檢查更新。下載伺服器可以看到你的 IP 位址。可在「更新」中關閉自動檢查。
+Manual checks use the source you set in Updates.	手动检查会使用你在「更新」中设置的来源。	手動檢查會使用你在「更新」中設定的來源。
+View on GitHub	在 GitHub 上查看	在 GitHub 上檢視
+Licenses	开源许可	開源授權
+Couldn’t open the link	无法打开链接	無法開啟連結
+Rustype Chinese Pinyin	Rustype 中文拼音输入法	Rustype 中文拼音輸入法
+Appearance	外观	外觀
+Typing	输入	輸入
+Updates	更新	更新
+Win + Space	Win + 空格	Win + 空白鍵
+Switch keyboards	切换输入法	切換輸入法
+Restore defaults	恢复默认设置	還原預設值
+Restore appearance and typing defaults	恢复外观和输入的默认设置	還原外觀與輸入的預設值
+Reset appearance and typing preferences? Your learned words and update settings will stay in place.	恢复默认外观和输入设置？选词记录和更新设置会保留。	還原外觀與輸入設定？選字記錄和更新設定會保留。
+Changes apply to your next word.	从下一个词开始生效。	從下一個詞開始生效。
+Accent color	主题色	強調色
+Windows	跟随 Windows	跟隨 Windows
+Blue	蓝色	藍色
+Teal	青色	青色
+Violet	紫色	紫色
+Rose	玫红色	玫瑰紅
+Orange	橙色	橘色
+Custom	自定义	自訂
+Custom color	自定义颜色	自訂顏色
+Red	红色	紅色
+Green	绿色	綠色
+Apply	应用	套用
+Switch Chinese / English	中英文切换	中英文切換
+Show language on switch	切换时显示输入模式	切換時顯示輸入模式
+Briefly show 中文 or English above the cursor.	在光标上方短暂显示「中文」或「English」。	在游標上方短暫顯示「中文」或「English」。
+Tab accepts a completion, spelling or punctuation fix.	按 Tab 接受补全、拼写或标点建议。	按 Tab 接受補全、拼字或標點建議。
+Tap once to switch. Tap again to return.	轻按切换语言，再按一次切回。	輕按切換語言，再按一次切回。
+Press a key…	请按一个键…	請按一個鍵…
+Change key	更改按键	更改按鍵
+Reset	重置	重設
+Use Windows accent	使用 Windows 主题色	使用 Windows 強調色
+Candidate size	候选字大小	候選字大小
+Relative to the Windows font	相对于 Windows 字体大小	相對於 Windows 字型大小
+Relative to the macOS font	相对于 macOS 字体大小	相對於 macOS 字型大小
+Character spacing	字距	字距
+Compact	紧凑	緊密
+Regular	标准	標準
+Wide	宽松	寬鬆
+Automatic English	自动切换英文	自動切換英文
+Switch only for a recognized English word.	仅识别到完整的英文单词时切换。	僅辨識到完整的英文單字時切換。
+Return to Pinyin after a pause	停顿后切回拼音	暫停後切回拼音
+Keeps your English text. Space ends the word.	保留已输入的英文。空格结束当前单词。	保留已輸入的英文。空白鍵結束目前單字。
+On	开	開
+Off	关	關
+sec	秒	秒
+English suggestions	英文建议	英文建議
+English suggestion delay	英文建议延迟	英文建議延遲
+Set to 0 ms for immediate suggestions.	设为 0 毫秒可即时显示建议。	設為 0 毫秒可即時顯示建議。
+Increase English suggestion delay	增加英文建议延迟	增加英文建議延遲
+Decrease English suggestion delay	减少英文建议延迟	減少英文建議延遲
+ms	毫秒	毫秒
+Press Tab to complete an English word.	按 Tab 键补全英文单词。	按 Tab 鍵補全英文單字。
+Emoji suggestions	表情推荐	表情符號建議
+Show matching emoji alongside words.	在候选词旁显示相关表情。	在候選詞旁顯示相關表情符號。
+Only completed Chinese selections are learned. Your history stays on this PC.	只学习已确认的中文选词，记录保存在本机。	只學習已確認的中文選字，記錄儲存在本機。
+Windows  ·  Stable	Windows  ·  正式版	Windows  ·  正式版
+Enter a GitHub owner/repository or an HTTPS folder.	输入 GitHub 用户名/仓库名或 HTTPS 目录地址。	輸入 GitHub 使用者名稱/儲存庫名稱或 HTTPS 資料夾網址。
+Save	保存	儲存
+No release source configured.	尚未设置更新来源。	尚未設定更新來源。
+Release source saved.	已保存更新来源。	已儲存更新來源。
+Automatic updates	自动更新	自動更新
+Check every 15 minutes and install signed releases.	每 15 分钟检查并自动安装已签名的版本。	每 15 分鐘檢查並自動安裝已簽署的版本。
+Automatic updates every 15 minutes	每 15 分钟自动检查并安装更新	每 15 分鐘自動檢查並安裝更新
+Manual update source	手动更新来源	手動更新來源
+Save a source to enable updates.	保存更新来源后可检查更新。	儲存更新來源後即可檢查更新。
+Ready to check for updates.	可以检查更新。	可以檢查更新。
+Check for updates	检查更新	檢查更新
+Install update	安装更新	安裝更新
+Automatic updates use official GitHub releases. Manual installs may ask for Windows permission.	自动更新使用 GitHub 官方版本。手动安装时，Windows 可能会请求授权。	自動更新使用 GitHub 官方版本。手動安裝時，Windows 可能會要求授權。
+Checking for updates…	正在检查更新…	正在檢查更新…
+Downloading…	正在下载…	正在下載…
+Downloading	正在下载	正在下載
+Verifying and installing…	正在验证并安装…	正在驗證並安裝…
+You're up to date.	已是最新版本。	已是最新版本。
+Version {0} is available.	发现新版本 {0}。	有新版本 {0} 可用。
+Version {0} is ready to install.	版本 {0} 已可安装。	版本 {0} 已可安裝。
+Rustype has been updated. Reopen Settings to see the new version.	Rustype 已更新。重新打开设置即可查看新版本。	Rustype 已更新。重新開啟設定即可查看新版本。
+The update check timed out.	检查更新超时。	檢查更新逾時。
+Enter an HTTPS folder or a GitHub owner/repository.	请输入 HTTPS 目录地址或 GitHub 用户名/仓库名。	請輸入 HTTPS 資料夾網址或 GitHub 使用者名稱/儲存庫名稱。
+Unrecognized update information.	无法识别更新信息。	無法識別更新資訊。
+The publisher signature is invalid.	发布者签名无效。	發行者簽章無效。
+Invalid package size.	安装包大小无效。	安裝檔大小無效。
+The installer does not match its signed release.	安装包与签名不符。	安裝檔與簽章不符。
+Choose a release source first.	请先选择更新来源。	請先選擇更新來源。
+This update host is not supported.	不支持此更新服务器。	不支援此更新伺服器。
+Unexpected download size.	下载大小与预期不符。	下載大小與預期不符。
+Download exceeds the expected size.	下载内容超过预期大小。	下載內容超過預期大小。
+Too many download redirects.	下载重定向次数过多。	下載重新導向次數過多。
+This release is already installed or older.	已安装此版本或更新的版本。	已安裝此版本或更新的版本。
+Setup did not finish. Check Windows permissions and try again.	安装未完成。请检查 Windows 权限后重试。	安裝尚未完成。請檢查 Windows 權限後重試。
+Unable to check for updates. Check your connection and try again.	无法检查更新。请检查网络连接后重试。	無法檢查更新。請檢查網路連線後重試。
+Keyboard Settings	键盘设置	鍵盤設定
+Open Keyboard Settings	打开键盘设置	開啟鍵盤設定
+Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in.	在「键盘 → 文本输入 → 编辑 → +」中找到简体中文，添加 Rustype。若未显示，请注销后重新登录。	在「鍵盤 → 文字輸入 → 編輯 → +」中找到簡體中文，加入 Rustype。若未顯示，請登出後重新登入。
+Choose your theme and Chinese output. You can change these later in Rustype Settings.	选择主题和中文输出方式，之后可在 Rustype 设置中更改。	選擇佈景主題和中文輸出方式，之後可在 Rustype 設定中更改。
+Open installer	打开安装包	開啟安裝程式
+Download verified. Follow the installer. Finish your word to switch engines.	下载已验证。请按提示安装。当前词输入完毕后会切换到新引擎。	下載已驗證。請依提示安裝。目前的詞輸入完畢後會切換到新引擎。
+Typing updates apply automatically after a pause.	完成输入后暂停两秒即可自动更新。	完成輸入後暫停兩秒即可自動更新。
+Reload input method	重新加载输入法	重新載入輸入法
+Switch to a different keyboard first, then click Reload input method.	请先切换到其他键盘，再点击「重新加载输入法」。	請先切換到其他鍵盤，再按一下「重新載入輸入法」。
+Select Rustype again in the input menu to use the installed version.	从输入法菜单重新选择 Rustype 即可使用新版本。	從輸入法選單重新選擇 Rustype 即可使用新版本。
+Quit Rustype in Activity Monitor, then select it in the input menu.	在「活动监视器」中退出 Rustype，然后从输入法菜单重新选择它。	在「活動監視器」中結束 Rustype，然後從輸入法選單重新選擇它。
+Show extra 中 / 英 button	额外显示中 / 英按钮	額外顯示中 / 英按鈕
+Quick setup	快速设置	快速設定
+Back	上一步	上一步
+Next	下一步	下一步
+Translations	翻译	翻譯
+Translation delay	翻译延迟	翻譯延遲
+Hover only	仅悬停	僅限滑鼠停留
+On pause	停顿时	停頓時
+Look up words offline before pressing Space.	按空格前，停一下就能离线查词。	按空白鍵前，停一下就能離線查詞。
+Space ends automatic English and returns to Pinyin.	自动切换到英文后，按空格即可返回拼音。	自動切換到英文後，按空白鍵即可回到拼音。
+Pause on a word or hover over a suggestion.	停止输入片刻，或将鼠标停在候选词上。	暫停輸入片刻，或將滑鼠停在候選字詞上。
+Move the pointer over a suggestion and wait.	将鼠标停在候选词上片刻。	將滑鼠停在候選字詞上片刻。
+You can turn translations back on in Typing.	在「输入」中可以重新开启翻译。	在「輸入」中可以重新開啟翻譯。
+Pause on the highlighted word or a complete English word. Only dictionary matches appear.	在高亮候选词或完整英文单词上停顿片刻。仅显示离线词典收录的释义。	在反白的候選字詞或完整英文單字上停頓片刻。僅顯示離線字典收錄的釋義。
+Hover over a Chinese or English suggestion. Only dictionary matches appear.	将鼠标停在中文或英文候选词上。仅显示离线词典收录的释义。	將滑鼠停在中文或英文候選字詞上。僅顯示離線字典收錄的釋義。
+Increase Translation delay	增加翻译延迟	增加翻譯延遲
+Decrease Translation delay	减少翻译延迟	減少翻譯延遲
+Left-click to switch. Right-click for Settings.	左键切换中英文，右键打开设置。	按左鍵切換中英文，按右鍵開啟設定。
+Updates are verified before the macOS installer opens.	打开 macOS 安装包前会验证更新签名。	開啟 macOS 安裝程式前會驗證更新簽章。
+Update installed	更新已安装	更新已安裝
+Reopen Settings	重新打开设置	重新開啟設定
+Update canceled	已取消更新	已取消更新
+Update failed	更新失败	更新失敗
+Settings couldn’t be saved	无法保存设置	無法儲存設定
+Preparing files…	正在准备文件…	正在準備檔案…
+Registering the keyboard…	正在注册输入法…	正在註冊輸入法…
+Installed version	当前版本	目前版本
+Keep typing while the update downloads.	下载更新时可以继续输入。	下載更新時可以繼續輸入。
+Approve the Windows prompt to finish updating.	请在 Windows 提示中确认以完成更新。	請在 Windows 提示中確認以完成更新。
+Check the release source	请检查更新来源	請檢查更新來源
+Disable five-Shift shortcut	禁用连按五次 Shift 快捷键	停用連按五次 Shift 快速鍵
+Stops the Windows Sticky Keys prompt in all apps.	所有应用中都不再弹出 Windows 粘滞键提示。	所有應用程式都不再顯示 Windows 相黏鍵提示。
+Windows couldn’t change the Sticky Keys shortcut.	Windows 无法更改粘滞键快捷键。	Windows 無法變更相黏鍵快速鍵。
+Unavailable	不可用	無法使用
+Setup will switch to Rustype so you can try it. Your Windows default stays the same.	安装完成后将切换到 Rustype，方便你试打。Windows 默认输入法保持不变。	安裝完成後將切換至 Rustype，方便你試打。Windows 預設輸入法保持不變。
+Waiting for administrator approval…	正在等待管理员授权…	正在等候管理員授權…
+Rustype is active. Try typing below.	已切换到 Rustype。试试在下方输入。	已切換至 Rustype。試試在下方輸入。
+Try nihao + Space → 你好	试试 nihao + 空格 → 你好	試試 nihao + 空白鍵 → 你好
+Other Pinyin keyboards	其他拼音输入法	其他拼音輸入法
+Want to use only Rustype? Removing other keyboards is optional.	想只用 Rustype？可以移除其他拼音输入法，也可以全部保留。	想只用 Rustype？可移除其他拼音輸入法，也可全部保留。
+Microsoft Pinyin	微软拼音	微軟拼音
+Remove	移除	移除
+Add back	重新添加	重新加入
+Removed from input menu	已从输入法列表移除	已從輸入法選單移除
+Remove keyboard	移除输入法	移除輸入法
+Keyboard unchanged	输入法未更改	輸入法未變更
+Remove this keyboard from your input menu? The language and app stay installed. You can add it back in Windows language settings.	要从输入法列表中移除此键盘吗？语言和应用仍会保留。可在 Windows 语言设置中重新添加。	要從輸入法選單移除此鍵盤嗎？語言和應用程式仍會保留。可在 Windows 語言設定中重新加入。
+Keep any keyboards you still use. You can add them back in Windows language settings.	保留仍在用的输入法。移除后可在 Windows 语言设置中重新添加。	保留仍在用的輸入法。移除後可在 Windows 語言設定中重新加入。
+Select Rustype first, then try again or use Windows language settings.	请先切换到 Rustype 后重试，或在 Windows 语言设置中操作。	請先切換至 Rustype 後再試一次，或在 Windows 語言設定中操作。
+Remove this input source? Its app stays installed. You can add it back in Keyboard Settings.	要从输入法列表中移除此输入法吗？应用仍会保留。可在键盘设置中重新添加。	要從輸入法選單移除此輸入法嗎？應用程式仍會保留。可在鍵盤設定中重新加入。
+Select Rustype first, then try again or open Keyboard Settings.	请先切换到 Rustype 后重试，或打开键盘设置。	請先切換至 Rustype 後再試一次，或開啟鍵盤設定。
+You can add keyboards back in Keyboard Settings.	可在键盘设置中重新添加已移除的输入法。	可在鍵盤設定中重新加入已移除的輸入法。
+Backup	备份	備份
+Personal dictionary	个人词库	個人詞庫
+Preferences	偏好设置	偏好設定
+Import	导入	匯入
+Export	导出	匯出
+Merge learned words and usage counts.	合并已学习的词语和使用次数。	合併已學習的詞語和使用次數。
+Appearance, language and typing options.	外观、语言和输入选项。	外觀、語言和輸入選項。
+Keep your backup private	请妥善保管备份	請妥善保管備份
+Files are readable text. Save them in a private folder. Rustype does not upload them.	备份是明文文件，请保存在私人文件夹中。Rustype 不会上传这些文件。	備份是明文檔案，請儲存在私人資料夾中。Rustype 不會上傳這些檔案。
+Windows and Mac share the same format. Shortcuts, update settings and system keyboards stay unchanged.	Windows 和 Mac 的备份格式相同。导入不会更改快捷键、更新设置或系统键盘。	Windows 和 Mac 的備份格式相同。匯入不會變更快速鍵、更新設定或系統鍵盤。
+Merge this dictionary? Existing words are kept.	要合并此词库吗？已有词语将保留。	要合併此詞庫嗎？已有詞語將保留。
+Replace appearance and typing preferences with this backup?	用此备份替换外观和输入偏好设置吗？	要用此備份取代外觀與輸入偏好設定嗎？
+Import complete.	导入完成。	匯入完成。
+Export complete.	导出完成。	匯出完成。
+Transfer failed. Check the file, folder and installed version, then try again.	操作失败。请检查文件、文件夹及安装版本后重试。	操作失敗。請檢查檔案、資料夾及安裝版本後重試。
+Use alongside Chinese and English.	与中文和英文一起使用。	與中文和英文一起使用。
+Switch typing language	切换输入语言	切換輸入語言
+Show the language above the cursor.	在光标上方显示当前语言。	在游標上方顯示目前語言。
+Show extra language button	显示额外的语言按钮	顯示額外的語言按鈕
+Automatic switching	自动切换语言	自動切換語言
+Switch only for a recognized word.	仅识别到完整单词时切换。	僅在辨識出完整單字時切換。
+Keep your text. Space ends the word.	保留已输入的内容。按空格结束单词。	保留已輸入的內容。按空白鍵結束單字。
+Word suggestions	单词建议	單字建議
+Press Tab for completions and spelling fixes.	按 Tab 补全单词或纠正拼写。	按 Tab 補全單字或修正拼字。
+Word suggestion delay	单词建议延迟	單字建議延遲
+Space ends the word and returns to Pinyin.	按空格结束单词并返回拼音。	按空白鍵結束單字並回到拼音。
+Pause on the highlighted word or a complete word to look it up offline.	在高亮候选词或完整单词上停顿片刻即可离线查词。	在反白的候選字詞或完整單字上停頓片刻即可離線查詞。
+Hover over a suggestion to look it up offline.	将鼠标停在候选词上即可离线查词。	將滑鼠停在候選字詞上即可離線查詞。
+Candidate shortcuts	候选词快捷键	候選詞快速鍵
+Ctrl + Shift + P to pin, D to demote or F to forget the highlighted Chinese candidate.	按住 Ctrl + Shift，按 P 置顶、D 降权或 F 忘记当前选中的中文候选词。	按住 Ctrl + Shift，按 P 置頂、D 降權或 F 忘記目前選取的中文候選詞。
+Language packs	语言包	語言套件
+Add from GitHub	从 GitHub 添加	從 GitHub 加入
+Paste a public GitHub repository link. Only install packs from authors you trust.	粘贴公开的 GitHub 仓库链接。请仅安装可信作者的语言包。	貼上公開的 GitHub 儲存庫連結。請只安裝可信作者的語言套件。
+Remove language pack?	移除语言包？	移除語言套件？
+Could not add this pack. Check the link and the latest release.	无法添加语言包。请检查链接和最新发布版本。	無法加入語言套件。請檢查連結和最新發行版本。
+Windows 10 version 1809 or newer and .NET Framework 4.8 are required.	需要 Windows 10 1809 或更新版本及 .NET Framework 4.8。	需要 Windows 10 1809 或更新版本及 .NET Framework 4.8。

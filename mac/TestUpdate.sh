@@ -46,6 +46,6 @@ echo "Scheduled Mac updater registered and verified the live signed feed."
 # The disposable runner had no prior Rustype installation. Test the same
 # per-user preference and engine entry points used by native Settings.
 rustc --edition 2024 tests/support/mac_transfer.rs -o "$work/check-transfer"
-defaults write io.github.poopsterbate.Rustype Pack.tr -int 1
+defaults write io.github.poopsterbate.Rustype Pack.xx -int 1
 HOME="$work/transfer-test" "$work/check-transfer" "$3"
-defaults delete io.github.poopsterbate.Rustype Pack.tr
+defaults delete io.github.poopsterbate.Rustype Pack.xx

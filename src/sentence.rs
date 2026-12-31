@@ -53,7 +53,7 @@ fn score(model: &[u8], id: u16, freq: u32, len: u32) -> i32 {
         -i32::from(model[id as usize * 4 + 3]) - penalty
     } else {
         // Back off to the lexicon for rare words, names and longer phrases.
-        -174 + 4 * (freq.max(1).ilog2() as i32) - if len == 1 { 29 } else { 0 }
+        -174 + 4 * (freq.max(1).ilog2() as i32) - if len == 1 { 26 } else { 0 }
     }
 }
 
@@ -75,15 +75,15 @@ pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64)
             ends &= ends - 1;
             let need = (required & (u64::MAX >> (63 - j))) >> i & !1;
             let key = &code[i..j];
-            for (text, bits, freq, id) in dictionary::tokens(resources, key, need).take(9) {
-                let base = score(model, id, freq, bits.count_ones()) - 36;
+            for (text, bits, freq, id) in dictionary::tokens(resources, key, need).take(24) {
+                let base = score(model, id, freq, bits.count_ones()) - 45;
                 for k in 0..WIDTH {
                     let prev = beams[i][k];
                     if prev.score == i32::MIN {
                         break;
                     }
-                    let delta = boost(model, prev.id, id) * 5 / 4;
-                    let value = prev.score + base + if i == 0 { delta / 2 } else { delta };
+                    let delta = boost(model, prev.id, id) * 11 / 8;
+                    let value = prev.score + base + delta;
                     let row = &mut beams[j];
                     if value <= row[WIDTH - 1].score {
                         continue;

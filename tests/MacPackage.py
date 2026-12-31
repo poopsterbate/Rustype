@@ -41,7 +41,7 @@ assert set(dist.find("options").get("hostArchitectures").split(",")) == {"arm64"
 info = ET.fromstring(files["RustypeCore.pkg/PackageInfo"])
 assert info.get("install-location") == "/" and info.get("version") == version
 assert info.get("identifier") == "io.github.poopsterbate.Rustype.pkg"
-for lang in ("en","zh-Hans","zh-Hant","tr"):
+for lang in ("en","zh-Hans","zh-Hant"):
     for page in ("Welcome","Finish"):
         assert files[f"Resources/{lang}.lproj/{page}.html"].decode("utf-8")
 
@@ -76,7 +76,6 @@ for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype 
     assert meta["CFBundleExecutable"] == exe and meta["CFBundleShortVersionString"] == version
     assert entries[bundle+"Resources/ui.tsv"][1] == (root/"locales/ui.tsv").read_bytes()
     entries[bundle+"Resources/ui.tsv"][1].decode("utf-8")
-    assert entries[bundle+"Resources/languages.tsv"][1] == (root/"plugins/languages.tsv").read_bytes()
     if "Input Methods/" in bundle:
         for name in ("LICENSE","NOTICE.txt","PRIVACY.md"):
             assert entries[bundle+"Resources/"+name][1] == (root/name).read_bytes()

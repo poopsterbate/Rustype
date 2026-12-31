@@ -155,7 +155,15 @@ pub extern "C" fn rt_reset(s: &mut Session) {
     s.strings.clear();
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn rt_packs(s: &mut Session, enabled: extern "C" fn(*const c_char) -> bool) {
+pub extern "C" fn rt_packs(
+    s: &mut Session,
+    revision: u32,
+    enabled: extern "C" fn(*const c_char) -> bool,
+) {
+    static REVISION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if REVISION.swap(revision, std::sync::atomic::Ordering::Relaxed) != revision {
+        crate::packs::languages::refresh()
+    }
     s.engine.packs = crate::packs::Active::read(|key| {
         let name = CString::new(key).unwrap();
         enabled(name.as_ptr())
@@ -289,29 +297,6 @@ mod tests {
             }
         }
         result
-    }
-    #[test]
-    fn switchable_turkish_pack() {
-        let mut s = Session::default();
-        s.engine.packs = crate::packs::Active::read(|key| key == "Pack.tr");
-        rt_config(&mut s, true, true, true, false);
-        assert_eq!(send(&mut s, "nihao"), "");
-        assert!(s.engine.translation(0).unwrap().contains("merhaba"));
-        assert_eq!(send(&mut s, " "), "你好");
-        assert_eq!(send(&mut s, "merhaba "), "merhaba ");
-        rt_config(&mut s, true, true, true, true);
-        assert_eq!(send(&mut s, "tesekkurler\t"), "teşekkürler");
-        assert_eq!(send(&mut s, "numbar\t"), "number");
-        assert_eq!(send(&mut s, "icon"), "icon");
-        assert!(!s.engine.english.as_ref().unwrap().visible());
-        rt_reset(&mut s);
-        assert_eq!(send(&mut s, "Dünya"), "Dünya");
-        assert!(s.engine.translation(0).unwrap().contains("世界"));
-        rt_reset(&mut s);
-        s.engine.packs = Default::default();
-        rt_config(&mut s, true, true, true, false);
-        assert_eq!(send(&mut s, "nihao"), "");
-        assert!(!s.engine.translation(0).unwrap().contains("merhaba"));
     }
     #[test]
     fn translation_without_suggestions() {

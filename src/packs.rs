@@ -1,39 +1,51 @@
 //! Opt-in Latin-script dictionaries. The default English path stays unchanged.
 use crate::english::{Word, one_edit};
 
+#[path = "../native/languages.rs"]
+pub(crate) mod languages;
+use languages::Data;
+use std::sync::OnceLock;
 pub(crate) struct Pack {
-    pub key: &'static str,
-    #[cfg_attr(not(test), allow(dead_code))]
-    id: u16,
     #[cfg_attr(not(windows), allow(dead_code))]
     pub name: &'static str,
-    letters: &'static [(char, char, char)],
-    offsets: &'static [usize; 677],
-    words: &'static str,
-    glossary: &'static str,
+    data: Data,
 }
-pub(crate) const PACKS: &[Pack] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Active([bool; PACKS.len()]);
-impl Default for Active {
-    fn default() -> Self {
-        Self([false; PACKS.len()])
+impl std::ops::Deref for Pack {
+    type Target = Data;
+    fn deref(&self) -> &Data {
+        &self.data
     }
 }
+static CACHE: [OnceLock<Pack>; 676] = [const { OnceLock::new() }; 676];
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Active([u16; languages::MAX]);
 impl Active {
     pub fn read(enabled: impl Fn(&str) -> bool) -> Self {
-        Self(std::array::from_fn(|i| enabled(PACKS[i].key)))
+        let mut result = Self::default();
+        for (n, info) in languages::installed()
+            .into_iter()
+            .filter(|p| enabled(&p.key()))
+            .enumerate()
+        {
+            let slot = &CACHE[info.ordinal];
+            if slot.get().is_none() {
+                if let Some(data) = info.data().and_then(|s| languages::parse(&s)) {
+                    let _ = slot.set(Pack {
+                        name: info.name,
+                        data,
+                    });
+                }
+            }
+            result.0[n] = (info.ordinal + 1) as u16;
+        }
+        result
     }
     pub fn iter(&self) -> impl Iterator<Item = &'static Pack> + '_ {
-        PACKS
+        self.0
             .iter()
-            .zip(self.0)
-            .filter_map(|(pack, on)| on.then_some(pack))
+            .take_while(|&&i| i != 0)
+            .filter_map(|&i| CACHE[usize::from(i) - 1].get())
     }
-}
-#[cfg(test)]
-pub(crate) fn find(id: u32) -> Option<&'static Pack> {
-    PACKS.iter().find(|p| u32::from(p.id) == id)
 }
 impl Pack {
     fn lower(&self, c: char) -> char {
@@ -61,7 +73,7 @@ impl Pack {
             })
             .collect()
     }
-    fn bucket(&self, key: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    fn bucket(&self, key: &str) -> impl Iterator<Item = (&str, &str)> {
         let data = if let [a @ b'a'..=b'z', b @ b'a'..=b'z', ..] = key.as_bytes() {
             let i = usize::from(*a - b'a') * 26 + usize::from(*b - b'a');
             &self.words[self.offsets[i]..self.offsets[i + 1]]
@@ -180,35 +192,34 @@ impl Pack {
 mod tests {
     use super::*;
     #[test]
-    fn turkish_accents_case_quiet_words_and_typos() {
-        let tr = find(u16::from_be_bytes(*b"tr") as u32).unwrap();
-        for (prefix, expected) in [
-            ("merh", "merhaba"),
-            ("Turkce", "Türkçe"),
-            ("ISTANBUL", "İSTANBUL"),
-            ("günay", "günaydın"),
-            ("tesekkurler", "teşekkürler"),
-            ("merhba", "merhaba"),
-        ] {
-            assert_eq!(
-                tr.suggest(prefix, true, false)
-                    .items
-                    .first()
-                    .map(String::as_str),
-                Some(expected),
-                "{prefix}"
-            );
+    fn independent_language() {
+        let p=Pack{name:"Sample",data:languages::parse("Rustype language 1\txx\tSample\nL\téÉ\te\nG\tcafe\tcafé\t咖啡\tkā fēi\nW\tcafe\tcafé\n").unwrap()};
+        assert!(p.known("cafe"));
+        assert_eq!(p.suggest("Cafe", true, false).items, ["Café"]);
+        assert!(p.suggest("café", true, false).items.is_empty());
+        assert!(p.translations("咖啡", |s| s).unwrap()[0].contains("café"));
+    }
+    #[test]
+    fn external_pack_smoke() {
+        let Ok(path) = std::env::var("RUSTYPE_TEST_PACK") else {
+            return;
+        };
+        let s = std::fs::read_to_string(path).unwrap();
+        let data = languages::parse(&s).unwrap();
+        let p = Pack {
+            name: "Example",
+            data,
+        };
+        assert!(p.offsets.is_sorted());
+        assert_eq!(p.offsets[676], p.words.len());
+        for row in p.words.lines() {
+            let (k, w) = row.split_once('\t').unwrap();
+            assert_eq!(p.fold(w), k);
+            assert!(p.bucket(k).any(|(_, word)| word == w));
         }
-        assert!(!tr.suggest("dünya", true, false).visible());
-        assert!(!tr.suggest("merhaba", true, false).visible());
-        assert!(!tr.suggest("merh", false, false).visible());
-        assert_eq!(
-            tr.translations("İstanbul", |s| s).unwrap()[0],
-            "伊斯坦布尔   ·   yī sī tǎn bù ěr"
-        );
-        assert_eq!(
-            tr.translations("你好", |s| s).unwrap()[0],
-            "nǐ hǎo   ·   merhaba"
-        );
+        for row in p.glossary.lines() {
+            let word = row.split('\t').nth(1).unwrap();
+            assert!(p.translations(word, |s| s).is_some());
+        }
     }
 }

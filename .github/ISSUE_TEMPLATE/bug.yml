@@ -15,7 +15,7 @@ body:
     id: reproduce
     attributes:
       label: Steps, app and active language packs / 复现步骤、应用和语言包
-      placeholder: Open a blank editor, enable Türkçe, then type…
+      placeholder: Open a blank editor, select Rustype, then type…
     validations:
       required: true
   - type: textarea

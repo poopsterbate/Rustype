@@ -19,7 +19,7 @@ iconutil -c icns "$work/Rustype.iconset" -o "$work/Rustype.icns"
 python3 mac/bundles.py "$work" "$version"
 mkdir -p "$ime/Contents/Frameworks"
 engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"
-ui=$(shasum -a 256 mac/Input.m mac/Live.h mac/Common.h mac/Rustype.h locales/ui.tsv plugins/languages.tsv | shasum -a 256 | cut -c 1-24)
+ui=$(shasum -a 256 mac/Input.m mac/Live.h mac/Common.h mac/Rustype.h locales/ui.tsv native/languages.rs | shasum -a 256 | cut -c 1-24)
 typing="$ime/Contents/Frameworks/RustypeTyping-$ui.dylib"
 plutil -insert RustypeTypingVersion -string "$ui" "$ime/Contents/Info.plist"
 link_typing() {

@@ -13,7 +13,7 @@ extern bool rt_key(Session *,uint32_t,const char **,const char **);
 extern void rt_finish(Session *,bool);
 extern void rt_view(Session *,Page *);
 
-extern void rt_packs(Session *,bool (*)(const char *));
+extern void rt_packs(Session *,uint32_t,bool (*)(const char *));
 static bool enabled(const char *name) {
     CFStringRef key=CFStringCreateWithCString(NULL,name,kCFStringEncodingUTF8);
     if(!key)return false;
@@ -23,7 +23,7 @@ static bool enabled(const char *name) {
 }
 // Called when a session is configured, outside the per-keystroke path.
 static void configure(Session *s,bool automatic,bool words,bool emoji,bool manual) {
-    rt_packs(s,enabled);
+    rt_packs(s,(uint32_t)CFPreferencesGetAppIntegerValue(CFSTR("PackGeneration"),CFSTR("io.github.poopsterbate.Rustype"),NULL),enabled);
     rt_config(s,automatic,words,emoji,manual);
 }
 
