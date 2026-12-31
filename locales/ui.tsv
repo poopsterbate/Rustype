@@ -9,8 +9,7 @@ Update Rustype	更新 Rustype	更新 Rustype
 Install	安装	安裝
 Update	更新	更新
 Installing…	正在安装…	正在安裝…
-Full Pinyin for Simplified Chinese, with local word learning and optional English suggestions.	用全拼输入简体或繁体中文。选词记录保存在本机，还可开启英文补全。	用全拼輸入簡體或繁體中文。選字記錄儲存在本機，也可開啟英文補全。
-Full Pinyin for Simplified and Traditional Chinese, with local word learning and optional English suggestions.	用全拼输入简体或繁体中文。选词记录保存在本机，还可开启英文补全。	用全拼輸入簡體或繁體中文。選字記錄儲存在本機，也可開啟英文補全。
+Full Pinyin with offline learning and translations. Automatic updates are on by default. Change this in Settings.	全拼输入，支持离线学习和双向翻译。默认开启自动更新，可在设置中关闭。	全拼輸入，支援離線學習和雙向翻譯。預設開啟自動更新，可在設定中關閉。
 Your keyboards and Windows default will stay the same.	保留现有键盘和默认输入法。	保留現有鍵盤和預設輸入法。
 Setting up the Windows input method and Rustype Settings.	正在安装 Windows 输入法和 Rustype 设置。	正在安裝 Windows 輸入法和 Rustype 設定。
 You can leave your apps open.	无需关闭正在使用的应用。	無需關閉正在使用的應用程式。
@@ -93,7 +92,6 @@ Emoji suggestions	表情推荐	表情符號建議
 Show matching emoji alongside words.	在候选词旁显示相关表情。	在候選詞旁顯示相關表情符號。
 Only completed Chinese selections are learned. Your history stays on this PC.	只学习已确认的中文选词，记录保存在本机。	只學習已確認的中文選字，記錄儲存在本機。
 Windows  ·  Stable	Windows  ·  正式版	Windows  ·  正式版
-Release source	更新来源	更新來源
 Enter a GitHub owner/repository or an HTTPS folder.	输入 GitHub 用户名/仓库名或 HTTPS 目录地址。	輸入 GitHub 使用者名稱/儲存庫名稱或 HTTPS 資料夾網址。
 Save	保存	儲存
 No release source configured.	尚未设置更新来源。	尚未設定更新來源。
@@ -106,7 +104,7 @@ Save a source to enable updates.	保存更新来源后可检查更新。	儲存�
 Ready to check for updates.	可以检查更新。	可以檢查更新。
 Check for updates	检查更新	檢查更新
 Install update	安装更新	安裝更新
-Rustype verifies the publisher signature and installer before installation. Windows will ask for permission to update.	Rustype 会先验证发布者签名和安装包，随后 Windows 会请求安装权限。	Rustype 會先驗證發行者簽章和安裝檔，接著 Windows 會要求安裝權限。
+Automatic updates use official GitHub releases. Manual installs may ask for Windows permission.	自动更新使用 GitHub 官方版本。手动安装时，Windows 可能会请求授权。	自動更新使用 GitHub 官方版本。手動安裝時，Windows 可能會要求授權。
 Checking for updates…	正在检查更新…	正在檢查更新…
 Downloading…	正在下载…	正在下載…
 Downloading	正在下载	正在下載

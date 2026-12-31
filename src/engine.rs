@@ -474,10 +474,10 @@ impl Engine {
         {
             return None;
         }
-        let syllables = spaced(key, choice.ends);
-        if let Some((reading, _)) = self.resources.reference(&format!("{}{key}", choice.text)) {
-            return Some(reading.to_owned());
+        if let Some((reading, _)) = self.resources.reference(&choice.text, key) {
+            return Some(reading);
         }
+        let syllables = spaced(key, choice.ends);
         // For a new name or a learned phrase, follow the candidate's actual
         // syllable boundaries. Never invent a translation by joining glosses.
         let mut result = String::new();
@@ -487,8 +487,14 @@ impl Engine {
             if !result.is_empty() {
                 result.push(' ')
             }
-            let entry = self.resources.reference(&format!("{c}{syllable}"));
-            result.push_str(entry.map_or(syllable, |(reading, _)| reading));
+            let entry = self
+                .resources
+                .reference(c.encode_utf8(&mut [0; 4]), syllable);
+            result.push_str(
+                entry
+                    .as_ref()
+                    .map_or(syllable, |(reading, _)| reading.as_str()),
+            );
         }
         (chars.next().is_none() && !result.is_empty()).then_some(result)
     }
@@ -515,11 +521,11 @@ impl Engine {
             &choice?.text
         };
         if word.is_ascii() {
-            let (reading, zh) = self.resources.reference(&word.to_ascii_lowercase())?;
+            let (reading, zh) = self.resources.reference(&word.to_ascii_lowercase(), "")?;
             return Some(format!("{}   ·   {reading}", self.output(zh.to_owned())));
         }
         let key = self.spelling(choice?)?;
-        let (reading, meaning) = self.resources.reference(&format!("{word}{key}"))?;
+        let (reading, meaning) = self.resources.reference(word, key)?;
         (meaning != "-").then(|| format!("{reading}   ·   {meaning}"))
     }
 
@@ -682,7 +688,7 @@ impl Engine {
                 if let Some(i) = self.choices.iter().position(|c| {
                     !c.text.is_ascii()
                         && c.ends.count_ones() == 1
-                        && crate::emoji::image(&self.resources, &c.text).is_none()
+                        && !crate::emoji::is_symbol(&c.text)
                 }) {
                     self.cursor = i;
                 }
@@ -711,7 +717,7 @@ impl Engine {
                     self.cursor
                 };
                 let c = self.choices.get(idx)?.clone();
-                if c.text.is_ascii() || crate::emoji::image(&self.resources, &c.text).is_some() {
+                if c.text.is_ascii() || crate::emoji::is_symbol(&c.text) {
                     let mut word = c.text;
                     if let Punct(ch) = action {
                         word.push(ch);

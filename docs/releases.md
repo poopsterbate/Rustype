@@ -42,7 +42,7 @@ key is never part of the repository, installer or GitHub Actions.
    `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.5` in Windows PowerShell
    with the version you published.
 
-The desktop checks render the installer, alerts and update states under
+The desktop checks render the installer and update states under
 `artifacts` in all three languages. The navigation test measures 30 page
 changes offscreen and checks rapid transitions using the Windows motion
 preference. Forced garbage collection is confined to the measurement tool.
@@ -50,7 +50,7 @@ The shortcut tests use isolated Rustype preferences and only read the
 Windows five-Shift setting.
 
 To compare the typing footprint of two local builds, run
-`cargo run --example verify -- --reload --switch --dist <release-directory>`
+`cargo run --example verify -- --reload --switch --delay --corrections --idle --dist <release-directory>`
 for each build on the same PC with the same active keyboard. The test
 uses a private RichEdit window and a temporary history. Compare private
 bytes after mixed input against the sample before activation. Resident
@@ -63,20 +63,13 @@ protocol identifier, version, byte count and SHA-256 digest with RSA-3072 and
 SHA-256. Changing the source does not change the embedded public key.
 A signature does not replace checking the source of the initial installer.
 
-## Mac builder preview
+## Automatic updates
 
-If the native package still needs verification, publish the Windows pair and
-the separate **Rustype-Mac-Builder.zip** developer preview. Keep the Mac
-manifest and direct package link off that release until the native build
-passes. The preview includes both compiled Rust libraries, input data and
-native source. Opening **Install Rustype.command** builds the remaining
-components on a Mac with Apple Command Line Tools. It only launches Installer
-after verifying the data, smoke tests and package contents.
-
-To prepare this archive from the same checkout, use the two Cargo commands
-from `mac/build.sh` with JSON output in `artifacts/mac-aarch64.json` and
-`artifacts/mac-x86_64.json`, respectively. Set Rust's `--remap-path-prefix`
-for the home and source directories. Run `python3 scripts/MacBuilder.py`.
+Publish the four verified assets together. Both schedulers use the official
+release feed. A Windows custom mirror applies to manual checks. A scheduled
+check runs every 15 minutes while the machine is available, verifies the
+signature and strictly newer version, then checks the package length and
+digest before starting setup. Never publish staging releases as Latest.
 
 ## Independent builds
 

@@ -420,7 +420,7 @@ namespace Rustype {
             var row=new DockPanel();
             var shield=Glyph("\uEA18",16,Muted);shield.VerticalAlignment=VerticalAlignment.Top;
             row.Children.Add(Space(shield,0,2,10,0));
-            row.Children.Add(Text("Rustype verifies the publisher signature and installer before installation. Windows will ask for permission to update.",12.5,Muted,Normal));
+            row.Children.Add(Text("Automatic updates use official GitHub releases. Manual installs may ask for Windows permission.",12.5,Muted,Normal));
             return row;
         }
         bool CanCheck() {

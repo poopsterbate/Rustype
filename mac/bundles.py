@@ -69,9 +69,9 @@ for i,lang in enumerate(languages):
     folder.mkdir(parents=True,exist_ok=True)
     welcome=["Install Rustype","安装 Rustype","安裝 Rustype"][i]
     detail=[
-        "Type Simplified or Traditional Chinese using full Pinyin. This package installs Rustype in Input Methods and Rustype Settings in Applications. Existing keyboards stay available.",
-        "用全拼输入简体或繁体中文。安装程序将添加 Rustype 输入法，并在「应用程序」中安装 Rustype 设置。现有键盘会保留。",
-        "用全拼輸入簡體或繁體中文。安裝程式將加入 Rustype 輸入法，並在「應用程式」中安裝 Rustype 設定。現有鍵盤會保留。"][i]
+        "Type Simplified or Traditional Chinese using full Pinyin. This package installs Rustype in Input Methods and Rustype Settings in Applications. Existing keyboards stay available. Signed updates install automatically. Turn this off in Rustype Settings → Updates.",
+        "用全拼输入简体或繁体中文。安装程序将添加 Rustype 输入法，并在「应用程序」中安装 Rustype 设置。现有键盘会保留。默认自动安装已签名的更新，可在「Rustype 设置 → 更新」中关闭。",
+        "用全拼輸入簡體或繁體中文。安裝程式將加入 Rustype 輸入法，並在「應用程式」中安裝 Rustype 設定。現有鍵盤會保留。預設自動安裝已簽署的更新，可在「Rustype 設定 → 更新」中關閉。"][i]
     finish=["Start typing","开始输入","開始輸入"][i]
     steps=[
         "Open Rustype Settings in Applications. Choose your language, theme and Chinese output. Open System Settings → Keyboard → Text Input → Edit → +. Add Rustype under Chinese, Simplified. If it is missing after first installation, sign out and back in. Compatible updates apply between words. Upgrading from 1.2.4 or earlier? Switch to a different keyboard, reopen Rustype Settings → Updates and click Reload input method if shown. Select Rustype in the input menu and type nihao followed by Space.",

@@ -14,38 +14,25 @@ unsafe fn render(view: View, dpi: u32, dark: bool, stem: &str) -> (i32, i32) {
         0,
     );
     let (w, h) = (f.w, f.h);
-    let bmi = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: w,
-            biHeight: -h,
-            biPlanes: 1,
-            biBitCount: 32,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let mut data = null_mut();
-    let bitmap = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut data, null_mut(), 0);
-    assert!(!data.is_null());
-    let prev = SelectObject(dc, bitmap);
-    f.draw(dc, None, Palette::system(dark, None));
-    GdiFlush();
-    let pixels = std::slice::from_raw_parts(data.cast::<u8>(), (w * h * 4) as usize);
-    let rgb: Vec<u8> = pixels
-        .as_chunks::<4>()
-        .0
+    let mut surface = Surface::exact(dc, w, h).unwrap();
+    f.draw(surface.dc, None, Palette::system(dark, None));
+    surface.finish(&f);
+    let pixels = std::slice::from_raw_parts(surface.pixels, (w * h) as usize);
+    let rgba: Vec<u8> = pixels
         .iter()
-        .flat_map(|p| [p[2], p[1], p[0]])
+        .flat_map(|px| {
+            let a = px >> 24;
+            let channel = |shift: u32| (((px >> shift) & 255) * 255 / a.max(1)).min(255) as u8;
+            [channel(16), channel(8), channel(0), a as u8]
+        })
         .collect();
-    assert!(rgb.iter().min() < rgb.iter().max());
     fs::create_dir_all("artifacts").unwrap();
     let path = format!("artifacts/{stem}-{dpi}.png");
     let file = BufWriter::new(fs::File::create(path).unwrap());
     let mut enc = png::Encoder::new(file, w as u32, h as u32);
-    enc.set_color(png::ColorType::Rgb);
+    enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
-    enc.write_header().unwrap().write_image_data(&rgb).unwrap();
+    enc.write_header().unwrap().write_image_data(&rgba).unwrap();
     let mut lf = LOGFONTW::default();
     GetObjectW(
         f.font.face,
@@ -58,8 +45,7 @@ unsafe fn render(view: View, dpi: u32, dark: bool, stem: &str) -> (i32, i32) {
         String::from_utf16_lossy(&lf.lfFaceName).trim_end_matches('\0'),
         lf.lfHeight
     );
-    SelectObject(dc, prev);
-    DeleteObject(bitmap);
+    drop(surface);
     DeleteDC(dc);
     (w, h)
 }

@@ -15,7 +15,6 @@ lto = "thin"
 strip = "symbols"
 
 [dependencies]
-png = "0.18"
 memmap2 = { version = "0.9", optional = true }
 
 # Overlapping generations must share SQLite's process-wide file locks.
@@ -25,7 +24,11 @@ rusqlite = "0.37"
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 rusqlite = { version = "0.37", features = ["bundled"] }
 
+[dev-dependencies]
+png = "0.18"
+
 [target.'cfg(windows)'.dependencies]
+png = "0.18"
 windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Win32_Foundation", "Win32_System_Com", "Win32_UI_TextServices",

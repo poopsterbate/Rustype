@@ -1,11 +1,8 @@
 using Microsoft.Win32;
 using System;
 using System.IO;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Reflection;
-using System.Security.Principal;
 using System.Globalization;
 
 namespace Rustype {

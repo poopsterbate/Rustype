@@ -11,6 +11,7 @@ static ICONS: Table = Table {
     data: include_str!("../data/emoji-icons.tsv"),
     index: include_bytes!(concat!(env!("OUT_DIR"), "/emoji-icons.bin")),
 };
+#[cfg(any(windows, test))]
 use crate::resources::Resources;
 
 impl Table {
@@ -54,6 +55,10 @@ pub fn possible(prefix: &str) -> bool {
     let i = KEYS.lower_bound(prefix);
     i < KEYS.len() && KEYS.row(i).0.starts_with(prefix)
 }
+pub fn is_symbol(text: &str) -> bool {
+    !text.is_ascii() && ICONS.get(text).is_some()
+}
+#[cfg(any(windows, test))]
 pub fn image<'a>(resources: &'a Resources, text: &str) -> Option<&'a [u8]> {
     if text.is_ascii() {
         return None;
@@ -66,6 +71,7 @@ pub fn image<'a>(resources: &'a Resources, text: &str) -> Option<&'a [u8]> {
 }
 // Resample the bundled 72px artwork into premultiplied BGRA at the
 // system font height. The popup keeps the most recent results per DPI.
+#[cfg(any(windows, test))]
 pub fn downsample(png: &[u8], size: usize) -> Option<Vec<u32>> {
     if size == 0 || size > 256 {
         return None;

@@ -54,6 +54,11 @@ static class ShortcutTest {
                     foreach(int language in new[]{1,2,3}) {
                         Lang.Mode=language;
                         var first=new Preferences(true){FirstRun=true};
+                        if(!first.Automatic)throw new Exception("Automatic updates should default on");
+                        first.SetAutomatic(false);
+                        if(new Preferences(false).Automatic)throw new Exception("Automatic updates would not turn off");
+                        first.SetAutomatic(true);
+                        if(!new Preferences(false).Automatic)throw new Exception("Automatic updates would not turn on");
                         var updates=new Settings(first,null,"--updates");
                         if(Find(updates,"Check for updates")==null)
                             throw new Exception("Taskbar Updates opens wrong page");

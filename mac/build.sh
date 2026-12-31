@@ -6,11 +6,6 @@ version=$(awk -F'"' '/^version = /{print $2;exit}' Cargo.toml)
 mkdir -p dist
 work=$(mktemp -d "$PWD/target-mac.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-prebuilt=""
-if [[ "${1:-}" == "--prebuilt" ]]; then
-    prebuilt="$PWD/prebuilt"
-    (cd "$prebuilt" && shasum -a 256 -c SHA256SUMS)
-fi
 ime="$work/payload/Library/Input Methods/Rustype.app"
 settings="$work/payload/Applications/Rustype Settings.app"
 mkdir -p "$work/Rustype.iconset"
@@ -33,14 +28,10 @@ for arch in arm64 x86_64; do
     cpu="$arch"
     if [[ "$arch" == "arm64" ]]; then cpu=aarch64; fi
     target="$cpu-apple-darwin"
-    if [[ -n "$prebuilt" ]]; then
-        lib="$prebuilt/$arch.a"
-        pack="$prebuilt/Rustype.dat"
-    else
-        lib="target/$target/release/librustype.a"
-        CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo rustc --release --locked --config 'profile.release.package.rustype.opt-level=3' \
-            -p rustype --lib --features shared-data --target "$target" --crate-type staticlib --message-format json-render-diagnostics > "$work/build.json"
-        pack=$(python3 - "$work/build.json" <<'PY'
+    lib="target/$target/release/librustype.a"
+    CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo rustc --release --locked --config 'profile.release.package.rustype.opt-level=3' \
+        -p rustype --lib --features shared-data --target "$target" --crate-type staticlib --message-format json-render-diagnostics > "$work/build.json"
+    pack=$(python3 - "$work/build.json" <<'PY'
 import sys,json,pathlib
 for line in open(sys.argv[1]):
     d=json.loads(line)
@@ -53,7 +44,6 @@ else:
     raise SystemExit("Rustype.dat not built")
 PY
 )
-    fi
     if [[ "$arch" == arm64 ]]; then cp "$pack" "$ime/Contents/Resources/Rustype.dat"; else cmp "$pack" "$ime/Contents/Resources/Rustype.dat"; fi
     options=(-arch "$arch" -Os -fobjc-arc -fblocks -framework Cocoa -framework Security -Wl,-dead_strip)
     link_engine "$version" "$work/engine-$arch"

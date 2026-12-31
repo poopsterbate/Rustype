@@ -24,7 +24,7 @@ namespace Rustype {
             Title=T("Rustype Setup");
             bool installed=File.Exists(Path.Combine(Root,@"channel-v1\current.txt"));
             Screen(installed?"Update Rustype":"Install Rustype",
-                "Full Pinyin for Simplified and Traditional Chinese, with local word learning and optional English suggestions.",
+                "Full Pinyin with offline learning and translations. Automatic updates are on by default. Change this in Settings.",
                 "Your keyboards and Windows default will stay the same.",
                 installed?"Update":"Install",Start);
         }

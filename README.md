@@ -22,14 +22,14 @@ selected with the switch stays on through a pause. Automatic English lasts
 one word. A space, punctuation, accepting a suggestion or the three-second
 idle timeout returns you to Pinyin. One tap also returns you to Chinese.
 
-On Windows the button to the left of the keyboard picker shows **中** for
-Chinese or **EN** for English. Left-click to switch languages or right-click
-to open Settings. Windows keeps a separate, fixed keyboard picker. To show
-or hide the live button, use **Rustype Settings → Typing → Show 中 / EN on
-the taskbar**. New installations show it by default. Updates preserve your
-choice. If Windows keeps the old icon
-after an update, use **Win + Space** to select another keyboard and then
-select Rustype again.
+On Windows, new installs show only the system keyboard picker. It identifies
+Rustype and stays the same in both languages. For a live indicator, turn on
+**Typing → Show extra 中 / 英 button**. This adds a second button to the
+left of the picker. **中** means Chinese and **英** means English. Left-click
+to switch, right-click to open Settings or bring it forward. Updates keep your
+saved preference. If the taskbar is stale, use **Win + Space** to select
+another keyboard and then switch back.
+
 On both platforms, a brief **中文** or **English** notice appears by the cursor.
 Start typing to dismiss it immediately. You can also turn it off under
 **Typing → Show language on switch**.
@@ -47,9 +47,9 @@ system. If macOS uses Caps Lock to change input sources, choose a different
 key in Rustype or change that option in Keyboard settings.
 
 <details>
-<summary>See the Windows shortcut picker</summary>
+<summary>See the Windows typing settings</summary>
 
-![Typing page waiting for the new switch key](docs/switch-en.png)
+![Windows typing settings](docs/switch-en.png)
 
 </details>
 
@@ -79,22 +79,47 @@ certificate. Updates have a separate signature checked by Rustype Settings.
    **Chinese, Simplified**. Add it and select it from the input menu.
    If it is missing, log out and back in. Type `nihao` and press **Space**.
 
-The Mac input method uses InputMethodKit and AppKit. Open **Updates**
-in Rustype Settings to check for updates. Rustype verifies the signed
-manifest and package before opening Installer.
-Starting with 1.2.3, compatible engines and dictionaries load in the
-background. Finish the current word and keep typing in the same app.
-You can leave your session open. Reopen Settings to use its new interface.
+The Mac input method uses InputMethodKit and AppKit. Compatible engine and
+dictionary updates take effect when you finish the current word. Reopen
+Settings to use its updated interface.
 
-**Upgrading from 1.2.3 or earlier** or installing a change to the input
+**Upgrading from 1.2.4 or earlier** or installing a change to the input
 method host itself? Finish typing and select another keyboard. Quit and
-reopen **Rustype Settings → Updates**, click **Reload input method** if
+reopen **Rustype Settings → Updates**. Click **Reload input method** if
 shown, then select Rustype again. If the old input method is still running,
 quit just **Rustype** in Activity Monitor before selecting it again.
 
-To remove Rustype, first remove the input source in Keyboard
-settings, then remove `/Library/Input Methods/Rustype.app` and
-`/Applications/Rustype Settings.app` after logging out and back in.
+To uninstall on Mac, turn off automatic updates and remove Rustype in Keyboard
+settings. After signing out and back in, remove the two apps from
+`/Library/Input Methods` and `/Applications`, plus the updater folder
+`/Library/Application Support/Rustype` and its schedule
+`/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`. The
+schedule stops loading at the next startup. The updater exits without checking
+for releases if either app is missing.
+
+### Learn as you type
+
+Type `nihao` and the picker shows **nǐ hǎo** next to what you typed. The
+tone marks are a reading aid. Keep typing plain letters. Use **←** or **→**
+to highlight another candidate. Initials and spelling repairs show the full
+reading too, for example `sjb` → 神经病 · **shén jīng bìng**.
+
+| Hover over a suggestion | After 700 ms |
+| --- | --- |
+| 你好 | nǐ hǎo · hello / hi |
+| 银行 | yín háng · bank |
+| `number` after typing `numbe` or `numbar` in English | 数字 · shù zì |
+
+The definition temporarily replaces the top line. Move away or keep typing
+to dismiss it. Hovering never selects a word. **Typing → Hover translation**
+sets the delay in 100 ms steps up to 2,000 ms. Set it to **0** to turn it off.
+This works on visible suggestions in both languages. A correctly spelled
+English word can have no suggestion to hover over.
+
+The offline dictionary gives a common reading and a short meaning. Names,
+new combinations and words with several readings can be ambiguous. If a
+whole-word definition is missing, the picker keeps the spelling visible and
+uses individual character readings where available.
 
 ### Try it
 
@@ -102,7 +127,7 @@ settings, then remove `/Library/Input Methods/Rustype.app` and
 | --- | --- |
 | `nih` or `niha` | 你好 appears before you finish typing. |
 | `sjb`, `nhm`, `wsm` | Try initials for 神经病, 你好吗 and 为什么. The highlighted suggestion shows its full Pinyin. |
-| `shenjinbing` | The first suggestion is 神经病 with the spelling `shen jing bing`. |
+| `shenjinbing` | The first suggestion is 神经病 with the spelling `shén jīng bìng`. |
 | `wenti` or `bushi` | Keep typing past `went` and `bush` to get 问题 and 不是. |
 | `shi` | Common characters come first. Picking 室 repeatedly moves it up. |
 | `zhongguo` | Choose 中国 in Simplified or 中國 in Traditional. |
@@ -154,13 +179,20 @@ Typing and learning work offline. Your selections stay in
 are learned. Rustype bypasses protected fields when the app or system
 identifies them.
 
-Open **Updates → Check for updates** or enable **Check daily** on Windows.
-Daily checks show a small alert when a release is available. Click **Updates**
-to review it. You can keep typing and let the alert dismiss itself. Only the
-separate settings app contacts the release host. No typed text is sent.
-Rustype verifies the signed manifest and installer hash before asking Windows
-to install an update. Compatible engines switch between words, so you can
-keep working. A loader change or a restricted app may require reopening it.
+**Automatic updates are on by default.** With the computer awake, a
+scheduled check runs every 15 minutes. Windows uses Task Scheduler for
+the installing account while signed in. Mac uses a system-wide launchd job.
+The updater checks the official GitHub release, verifies the signed version,
+size and SHA-256 digest, then installs newer releases in the background.
+If offline, it tries again at a later check. No typing or learning data is sent.
+The updater exits after each check.
+
+Use **Rustype Settings → Updates** to switch automatic updates off or run
+**Check for updates** now. Changing the Mac switch requires administrator
+approval. On Windows, the optional **Manual update source** applies only to
+manual checks. Compatible engines switch between words. Changes to the
+Windows loader or Mac input method host can require reopening the affected
+app or reloading the input method.
 
 Use **Settings → Apps** in Windows to uninstall Rustype. Your preferences
 and learned words are kept.
@@ -175,7 +207,9 @@ and learned words are kept.
 
 Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。自动英文只持续一个单词，按空格、输入标点、接受建议或停顿三秒后就会回到拼音。
 
-自动识别为英文后，轻按一次切换键即可回到中文。Windows 系统键盘图标左侧的按钮显示当前输入模式，中文显示「中」，英文显示「EN」。左键切换中英文，右键打开设置。可在「Rustype 设置 → 输入 → 在任务栏显示中 / EN」中显示或隐藏此按钮。首次安装时默认开启，更新会保留你的选择。系统键盘图标保持不变。如果更新后仍显示旧图标，请按 **Win + Space** 切换到其他键盘，再切回 Rustype。切换时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可以在「输入 → 切换时显示输入模式」中关闭提示。
+自动识别为英文后，轻按一次切换键即可回到中文。Windows 新安装时默认只显示系统键盘图标。这个图标表示当前选用了 Rustype，不随中英文模式变化。想随时查看输入模式，可以开启「输入 → 额外显示中 / 英按钮」。系统图标左侧会多出一个按钮，中文显示「中」，英文显示「英」。左键切换语言，右键打开设置或将已打开的设置窗口移到前台。更新会保留已有选择。如果图标没有刷新，请按 **Win + Space** 切换到其他键盘，再切回 Rustype。
+
+切换语言时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可在「输入 → 切换时显示输入模式」中关闭提示。
 
 如果连按五次 Shift 弹出粘滞键提示，可以开启「输入 → 禁用连按五次 Shift 快捷键」。此选项对当前 Windows 账户下的所有应用生效，粘滞键本身的开关状态保持不变。关闭此选项即可恢复快捷键。安装 Rustype 或恢复默认设置都不会改动这个 Windows 选项。
 
@@ -184,7 +218,7 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 <details>
 <summary>查看 Windows 版的按键设置界面</summary>
 
-![点击当前按键后，设置界面等待输入新的切换键](docs/switch-zh.png)
+![Windows 输入设置](docs/switch-zh.png)
 
 </details>
 
@@ -202,11 +236,25 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 2. 在「应用程序」中打开 **Rustype 设置**，选择主题、颜色和简繁体，再点击「打开键盘设置」。
 3. 前往「键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 **Rustype 全拼**，然后从输入法菜单切换到 Rustype。如果没有看到 Rustype，请注销后重新登录。输入 `nihao` 并按空格即可打出「你好」。
 
-Mac 版使用原生 InputMethodKit 和 AppKit。在 Rustype 设置的「更新」页面手动检查更新。安装前程序会验证更新签名和安装包。从 1.2.3 开始，兼容的新引擎和词库会在后台加载，当前词输入完毕后自动切换。无需退出应用或注销账户。重新打开设置即可使用新版界面。
+Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后台加载，当前词输入完毕后自动切换。重新打开设置即可使用新版界面。
 
-**从 1.2.3 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
+**从 1.2.4 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
 
-卸载时先在键盘设置中移除输入法，注销并重新登录后，再移除 `/Library/Input Methods/Rustype.app` 和 `/Applications/Rustype Settings.app`。
+如需卸载，先关闭自动更新，在键盘设置中移除 Rustype。注销并重新登录后，移除 `/Library/Input Methods/Rustype.app`、`/Applications/Rustype Settings.app`、`/Library/Application Support/Rustype` 和 `/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`。下次开机时系统将不再加载此任务。移除任一应用后，更新程序会直接退出。
+
+### 边打字，边学读音和词义
+
+输入 `nihao`，候选框会在原拼音旁显示 **nǐ hǎo**。直接输入字母即可，无需输入声调。用 **←** 和 **→** 切换当前候选。简拼和纠错也会显示完整读音，例如 `sjb` → 神经病 · **shén jīng bìng**。
+
+| 将鼠标停在候选词上 | 默认停留 700 毫秒后显示 |
+| --- | --- |
+| 你好 | nǐ hǎo · hello / hi |
+| 银行 | yín háng · bank |
+| 英文模式输入 `numbe` 或 `numbar` 后出现的 `number` | 数字 · shù zì |
+
+释义暂时显示在候选框上方的输入行。移开鼠标或继续打字即可恢复，悬停不会选词。打开「输入 → 悬停翻译」可按 100 毫秒调节等待时间，最长 2,000 毫秒，设为 **0** 即可关闭。此功能只用于已显示的候选词。已拼写正确的英文单词可能不会显示候选框。
+
+离线词典提供常用读音和简短释义，多音字或人名的读音可能因语境而异。词典中没有的新词和名字会尽量逐字标注读音，查不到整词释义时保留原有提示。
 
 ### 试一试
 
@@ -214,7 +262,7 @@ Mac 版使用原生 InputMethodKit 和 AppKit。在 Rustype 设置的「更新�
 | --- | --- |
 | `nih` 或 `niha` | 拼音还没打完，候选框里就有「你好」。 |
 | `sjb`、`nhm`、`wsm` | 用首字母输入「神经病」「你好吗」「为什么」，候选框会显示完整拼音。 |
-| `shenjinbing` | 首位推荐「神经病」，同时提示正确拼音 `shen jing bing`。 |
+| `shenjinbing` | 首位推荐「神经病」，同时提示正确拼音 `shén jīng bìng`。 |
 | `wenti` 或 `bushi` | 输入到 `went` 或 `bush` 时仍可继续输入，得到「问题」或「不是」。 |
 | `shi` | 开始按常用程度排序。如果经常选「室」，它就会往前排。 |
 | `zhongguo` | 简体模式显示「中国」，繁体模式显示「中國」。 |
@@ -241,7 +289,9 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 打字和选词学习都能离线使用。Rustype 只学习已经确认的中文选词。Windows 版记录保存在 `%LOCALAPPDATA%\Rustype\choices.sqlite3`，Mac 版保存在 `~/Library/Application Support/Rustype/choices.sqlite3`。如果应用或系统将输入框标记为密码框等受保护区域，Rustype 会跳过该输入框。
 
-在「更新」页面点击「检查更新」。Windows 版还可以开启「每天检查更新」。发现新版本时会显示一条小通知，点击「更新」即可查看详情。也可以继续打字，通知会自动消失。只有独立的设置程序会连接更新服务器，输入内容不会上传。安装更新前，程序会验证更新签名和安装包哈希值。Windows 版兼容的输入引擎会在当前词输入完毕后自动切换。加载器变更或应用本身有限制时，可能需要重新打开应用。
+**自动更新默认开启**。电脑处于唤醒状态时，每 15 分钟检查一次 GitHub 官方发布页。Windows 使用安装账户的任务计划程序，在该账户登录时运行。Mac 使用系统级 launchd 任务。发现新版本后，更新程序先验证签名、版本、文件大小和 SHA-256 哈希值，再自动安装。离线时会等到下次检查再尝试。每次检查完成后程序就会退出，不会上传输入内容或学习记录。
+
+可在「Rustype 设置 → 更新」中关闭自动更新或点击「检查更新」。Mac 更改自动更新设置需要管理员授权。Windows 的「手动更新来源」只用于手动检查。兼容的引擎会在当前词输入完毕后切换。若 Windows 加载器或 Mac 输入法主程序发生变化，可能需要重新打开相关应用或重新加载输入法。
 
 可以在 Windows 的「设置 → 应用」中卸载 Rustype，卸载后会保留偏好设置和选词记录。
 
@@ -274,5 +324,6 @@ bash mac/build.sh
 ## Data and licenses / 数据与许可
 
 - Chinese dictionary / 中文词库 — [Rime Ice](https://github.com/iDvel/rime-ice), [GPL-3.0](data/LICENSE)
+- Tone marks and offline meanings / 声调与离线释义 — [CC-CEDICT via MDBG](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), [CC BY-SA 4.0 and adaptation notes](data/ENGLISH.md)
 - English completions / 英文补全 — [FrequencyWords](https://github.com/hermitdave/FrequencyWords), [CC BY-SA 4.0](data/ENGLISH.md)
 - Emoji / 表情 — [Rime Ice, Unicode CLDR, Twemoji](data/EMOJI.md)

@@ -168,28 +168,78 @@ fn main() {
         count += 1;
     }
     let icons = pack.len();
-    pack.extend(fs::read("data/emoji.pngs").unwrap());
+    // AppKit renders color emoji natively. Omit Windows-only artwork
+    // from the universal package, keeping exactly the same candidate keys.
+    let native_emoji = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+        && env::var_os("CARGO_FEATURE_SHARED_DATA").is_some();
+    if !native_emoji {
+        pack.extend(fs::read("data/emoji.pngs").unwrap());
+    }
     println!("cargo:rerun-if-changed=data/glossary.tsv");
     let glossary = fs::read_to_string("data/glossary.tsv").unwrap();
     let references = pack.len();
-    let mut offset = 0u32;
+    // Each marked syllable occurs thousands of times. Store it once,
+    // along with its keyboard spelling, and use 16-bit byte offsets.
+    let mut sounds = BTreeMap::new();
+    let mut entries = Vec::new();
+    let mut records = Vec::new();
     let mut previous = "";
-    for line in glossary.split_inclusive('\n') {
+    for line in glossary.lines() {
         let (key, rest) = line.split_once('\t').unwrap();
-        assert!(key > previous && rest.contains('\t') && rest.ends_with('\n'));
-        previous = key;
-        pack.extend(offset.to_le_bytes());
-        offset += line.len() as u32;
+        let (pinyin, meaning) = rest.split_once('\t').unwrap();
+        let word = if key.is_ascii() {
+            key
+        } else {
+            key.trim_end_matches(|c: char| c.is_ascii())
+        };
+        assert!(word >= previous && !word.is_empty());
+        previous = word;
+        entries.extend(u32::try_from(records.len()).unwrap().to_le_bytes());
+        records.extend_from_slice(word.as_bytes());
+        records.push(0);
+        records.push(u8::try_from(pinyin.split_whitespace().count()).unwrap());
+        let mut unmarked = String::new();
+        for syl in pinyin.split_whitespace() {
+            let start = unmarked.len();
+            for ch in syl.chars() {
+                unmarked.push(match ch {
+                    'ā' | 'á' | 'ǎ' | 'à' => 'a',
+                    'ē' | 'é' | 'ě' | 'è' => 'e',
+                    'ī' | 'í' | 'ǐ' | 'ì' => 'i',
+                    'ō' | 'ó' | 'ǒ' | 'ò' => 'o',
+                    'ū' | 'ú' | 'ǔ' | 'ù' => 'u',
+                    'ǖ' | 'ǘ' | 'ǚ' | 'ǜ' | 'ü' => 'v',
+                    _ => ch,
+                });
+            }
+            let offset = sounds.entry(syl).or_insert_with(|| {
+                let position = u16::try_from(pack.len() - references).unwrap();
+                let plain = &unmarked[start..];
+                pack.push(plain.len() as u8);
+                pack.push(syl.len() as u8);
+                pack.extend(plain.as_bytes());
+                pack.extend(syl.as_bytes());
+                position
+            });
+            records.extend(offset.to_le_bytes());
+        }
+        assert!(
+            key.is_ascii() || key[word.len()..] == unmarked,
+            "{key} {pinyin}"
+        );
+        records.extend(meaning.as_bytes());
     }
-    pack.extend(offset.to_le_bytes());
+    entries.extend(u32::try_from(records.len()).unwrap().to_le_bytes());
+    let glossary_index = pack.len();
+    pack.extend(entries);
     let definitions = pack.len();
-    pack.extend(glossary.as_bytes());
+    pack.extend(records);
     let mut hash = DefaultHasher::new();
     hash.write(&pack[8..]);
     let id = hash.finish();
     pack[..8].copy_from_slice(&id.to_le_bytes());
     fs::write(out.join("layout.rs"), format!(
-        "const WORDS: usize = {words}; const SHORTCUTS: usize = {shortcuts}; const ICONS: usize = {icons}; const REFERENCES: usize = {references}; const DEFINITIONS: usize = {definitions}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
+        "const WORDS: usize = {words}; const SHORTCUTS: usize = {shortcuts}; const ICONS: usize = {icons}; const REFERENCES: usize = {references}; const GLOSSARY_INDEX: usize = {glossary_index}; const DEFINITIONS: usize = {definitions}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
     fs::write(out.join("Rustype.dat"), pack).unwrap();
     // Only a few hundred distinct endings need to be checked for a prefix.
     fs::write(

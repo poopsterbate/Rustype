@@ -88,7 +88,11 @@ for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype 
     assert cpus == {0x01000007,0x0100000c}
     if exe == "Rustype":
         assert meta["InputMethodServerControllerClass"] == "RustypeController"
-        assert entries[bundle+"Resources/Rustype.dat"][1] == (root/"dist/Rustype.dat").read_bytes()
+        # Only the content fingerprint and native emoji artwork differ.
+        full=(root/"dist/Rustype.dat").read_bytes()[8:]
+        art=(root/"data/emoji.pngs").read_bytes()
+        assert full.count(art)==1
+        assert entries[bundle+"Resources/Rustype.dat"][1][8:] == full.replace(art,b"",1)
         frameworks = [path for path in entries if path.endswith(".dylib")]
         assert frameworks == [bundle+f"Frameworks/RustypeEngine-{version}.dylib"]
         engine_mode, engine = entries[frameworks[0]]

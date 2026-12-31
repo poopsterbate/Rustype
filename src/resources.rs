@@ -104,30 +104,80 @@ impl Resources {
     pub fn shortcuts(&self) -> &[u8] {
         self.bytes().get(SHORTCUTS..ICONS).unwrap_or(&[])
     }
+    #[cfg(any(windows, test))]
     pub fn icons(&self) -> &[u8] {
-        self.bytes().get(ICONS..REFERENCES).unwrap_or(&[])
+        #[cfg(all(test, target_os = "macos", feature = "shared-data"))]
+        {
+            include_bytes!("../data/emoji.pngs")
+        }
+        #[cfg(not(all(test, target_os = "macos", feature = "shared-data")))]
+        {
+            self.bytes().get(ICONS..REFERENCES).unwrap_or(&[])
+        }
     }
-    // Offsets point into the same read-only mapping as the main dictionary.
-    // Compare bytes directly so unrelated definitions are never decoded.
-    pub(crate) fn reference(&self, key: &str) -> Option<(&str, &str)> {
+    // The first key is the candidate text. Only decode the sound tokens
+    // for matching words, checking the actual spelling for polyphones.
+    pub(crate) fn reference(&self, word: &str, code: &str) -> Option<(String, &str)> {
         let data = self.bytes();
-        let offsets = data.get(REFERENCES..DEFINITIONS)?;
+        let offsets = data.get(GLOSSARY_INDEX..DEFINITIONS)?;
         let at = |i: usize| {
             DEFINITIONS + u32::from_le_bytes(offsets[4 * i..4 * i + 4].try_into().unwrap()) as usize
         };
-        let (mut lo, mut hi) = (0, offsets.len() / 4 - 1);
+        let record = |i: usize| data.get(at(i)..at(i + 1));
+        let count = offsets.len() / 4 - 1;
+        let (mut lo, mut hi) = (0, count);
         while lo < hi {
             let i = (lo + hi) / 2;
-            let line = data.get(at(i)..at(i + 1).checked_sub(1)?)?;
-            let n = line.iter().position(|&b| b == b'\t')?;
-            match line[..n].cmp(key.as_bytes()) {
-                std::cmp::Ordering::Less => lo = i + 1,
-                std::cmp::Ordering::Greater => hi = i,
-                std::cmp::Ordering::Equal => {
-                    return std::str::from_utf8(&line[n + 1..]).ok()?.split_once('\t');
+            let line = record(i)?;
+            if line[..line.iter().position(|&b| b == 0)?] < *word.as_bytes() {
+                lo = i + 1
+            } else {
+                hi = i
+            }
+        }
+        'reading: for i in lo..count {
+            let line = record(i)?
+                .strip_prefix(word.as_bytes())?
+                .strip_prefix(&[0])?;
+            let (&n, tail) = line.split_first()?;
+            let (tokens, meaning) = tail.split_at_checked(n as usize * 2)?;
+            let mut remaining = code.as_bytes();
+            let mut tones = String::with_capacity(7 * n as usize);
+            for token in tokens.as_chunks::<2>().0 {
+                let pos = REFERENCES + u16::from_le_bytes(*token) as usize;
+                let entry = data.get(pos..GLOSSARY_INDEX)?;
+                let (plain, rest) = entry[2..].split_at_checked(entry[0] as usize)?;
+                if !code.is_empty() {
+                    let Some(rest) = remaining.strip_prefix(plain) else {
+                        continue 'reading;
+                    };
+                    remaining = rest;
                 }
+                if !tones.is_empty() {
+                    tones.push(' ');
+                }
+                tones.push_str(std::str::from_utf8(rest.get(..entry[1] as usize)?).ok()?);
+            }
+            if remaining.is_empty() {
+                return Some((tones, std::str::from_utf8(meaning).ok()?));
             }
         }
         None
+    }
+}
+
+#[test]
+fn compact_glossary_matches_source() {
+    let resources = Resources::default();
+    for row in include_str!("../data/glossary.tsv").lines() {
+        let (key, values) = row.split_once('\t').unwrap();
+        let (tones, definition) = values.split_once('\t').unwrap();
+        let word = if key.is_ascii() {
+            key
+        } else {
+            key.trim_end_matches(|c: char| c.is_ascii())
+        };
+        let actual = resources.reference(word, &key[word.len()..]).unwrap();
+        assert_eq!((actual.0.as_str(), actual.1), (tones, definition), "{key}");
     }
 }
