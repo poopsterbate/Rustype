@@ -45,6 +45,10 @@ fn compose_select_cancel_and_navigate() {
 fn shift_shortcuts_and_english() {
     let mut input = Input::default();
     assert_eq!(type_text(&mut input, "hello nihao "), "hello 你好");
+    type_text(&mut input, "hello");
+    input.key(0xffe1, 0);
+    assert_eq!(input.key(0xffe1, RELEASE).commit.unwrap().text, "hello");
+    assert!(!input.manual);
     input.key(0xffe1, 0);
     assert!(!input.key(0x41, 1 | 4).handled);
     assert!(!input.key(0xffe1, RELEASE).mode_changed);

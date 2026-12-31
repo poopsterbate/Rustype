@@ -120,6 +120,8 @@ impl Input {
         if self.protected {
             return Event::default();
         }
+        // Shift ends a temporary English word in one tap.
+        let manual = !self.manual && !self.latin();
         let mut result = if self.latin() {
             self.flush_latin()
         } else if self.engine.active() {
@@ -127,7 +129,7 @@ impl Input {
         } else {
             Event::draw()
         };
-        self.manual = !self.manual;
+        self.manual = manual;
         result.mode_changed = true;
         result
     }
@@ -168,11 +170,11 @@ impl Input {
         }
         self.shift = None;
         if state & SHORTCUTS != 0 {
-            if state & (SHORTCUTS | SHIFT) == CTRL && self.engine.editable() {
+            if state & (SHORTCUTS | SHIFT) == CTRL | SHIFT && self.engine.editable() {
                 let pref = match key {
-                    0xff52 => Preference::Pin,
-                    0xff54 => Preference::Demote,
-                    0xffff => Preference::Forget,
+                    80 | 112 => Preference::Pin,
+                    68 | 100 => Preference::Demote,
+                    70 | 102 => Preference::Forget,
                     _ => return Event::default(),
                 };
                 return self.action(Action::Customize(pref));

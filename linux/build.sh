@@ -11,7 +11,11 @@ root="$work/root"
 lib="$root/usr/lib/rustype"
 doc="$root/usr/share/doc/rustype-ibus"
 mkdir -p "$lib" "$root/DEBIAN" "$doc" "$root/usr/share/ibus/component" "$root/lib/systemd/system"
+# Two engines overlap during a live handoff. Share one set of SQLite file
+# locks and WAL state, including when the old connection closes.
+export LIBSQLITE3_SYS_USE_PKG_CONFIG=1
 cargo build --release --locked -p rustype --features ibus --lib --bin rustype-ibus
+ldd target/release/librustype.so | grep 'libsqlite3.so'
 cargo run --release --locked -p rustype --example artwork --features ibus -- "$work"
 install -Dm644 "$work/rustype.png" "$root/usr/share/icons/hicolor/128x128/apps/rustype.png"
 install -Dm755 target/release/rustype-ibus "$root/usr/bin/rustype-ibus"
@@ -44,7 +48,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: Rustype contributors <noreply@github.com>
 Homepage: https://github.com/poopsterbate/Rustype
-Depends: ibus (>= 1.5.20), libibus-1.0-5, libglib2.0-0 | libglib2.0-0t64, opencc, libc6 (>= 2.35), libgcc-s1, curl, openssl, ca-certificates
+Depends: ibus (>= 1.5.20), libibus-1.0-5, libglib2.0-0 | libglib2.0-0t64, opencc, libsqlite3-0, libc6 (>= 2.35), libgcc-s1, curl, openssl, ca-certificates
 Recommends: fonts-noto-cjk, fonts-noto-color-emoji
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Description: Offline Pinyin input method for IBus

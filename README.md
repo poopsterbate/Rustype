@@ -1,17 +1,18 @@
 # Rustype 全拼
 
-[![Stable version](https://img.shields.io/github/v/release/poopsterbate/Rustype?label=Download)](https://github.com/poopsterbate/Rustype/releases/latest) [![Shared engine](https://github.com/poopsterbate/Rustype/actions/workflows/engine.yml/badge.svg)](https://github.com/poopsterbate/Rustype/actions/workflows/engine.yml) [![macOS](https://github.com/poopsterbate/Rustype/actions/workflows/macos.yml/badge.svg)](https://github.com/poopsterbate/Rustype/actions/workflows/macos.yml) [![License GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](LICENSE)
+[![Stable version](https://img.shields.io/github/v/release/poopsterbate/Rustype?label=Download)](https://github.com/poopsterbate/Rustype/releases/latest) [![Shared engine](https://github.com/poopsterbate/Rustype/actions/workflows/engine.yml/badge.svg)](https://github.com/poopsterbate/Rustype/actions/workflows/engine.yml) [![macOS](https://github.com/poopsterbate/Rustype/actions/workflows/macos.yml/badge.svg)](https://github.com/poopsterbate/Rustype/actions/workflows/macos.yml) [![Linux IBus](https://github.com/poopsterbate/Rustype/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/poopsterbate/Rustype/actions/workflows/linux.yml) [![License GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](LICENSE)
 
 [English](#english) · [简体中文](#简体中文) · [Privacy / 隐私](PRIVACY.md) · [Contribute / 参与](CONTRIBUTING.md) · [Feedback / 反馈](https://github.com/poopsterbate/Rustype/issues/new/choose)
 
-Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings without leaving your editor. Full Pinyin for Windows and macOS with Simplified and Traditional Chinese output.
+Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings without leaving your editor. Full Pinyin for Windows, macOS and Linux with Simplified and Traditional Chinese output.
 
-输入 `nih` 就能看到**你好**，停一下看 **nǐ hǎo** 和离线释义。支持 Windows 和 macOS，可用全拼输入简体或繁体中文。
+输入 `nih` 就能看到**你好**，停一下看 **nǐ hǎo** 和离线释义。支持 Windows、macOS 和 Linux，可用全拼输入简体或繁体中文。
 
 | Download / 下载 | System / 系统要求 | Saved as / 保存为 |
 | --- | --- | --- |
 | **[Rustype-Windows.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)** | Windows 10 (1607+) / 11 · x64 | `RustypeSetup.exe` |
 | **[Rustype-macOS.pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)** | macOS 13+ · Apple silicon / Intel | `Rustype.pkg` |
+| **[Rustype-Linux.deb](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype-Linux.deb)** | [Debian / Ubuntu · x86-64 · IBus](docs/linux.md) | `Rustype-Linux.deb` |
 
 **Download one installer for your system.** Rustype handles the `.update` files automatically. You can skip the source code archives.
 
@@ -35,7 +36,7 @@ Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings with
 | --- | --- |
 | `nih` → 你好 | Pause to see the tones and meaning / 停顿查看声调和释义 |
 | `sjb` or `shenjinbing` → 神经病 | Initials or a missed final g / 首字母简拼或漏打 g |
-| `moyu` → 摸鱼 | Use the arrows to compare senses / 点击箭头切换词义 |
+| `moyu` → 摸鱼 | Compare meanings with the arrows or F2 on Linux / 点击箭头切换词义，Linux 上按 F2 |
 | `numbar` → number | In English, press Tab to accept a correction / 英文模式下按 Tab 接受纠错 |
 | Ctrl + Shift + P / D / F | Pin, lower or forget the highlighted Chinese choice / 置顶、降权或忘记当前中文候选词 |
 
@@ -47,7 +48,9 @@ I live in Hangzhou and I’ve been learning Chinese for ten years. I’ve tried 
 Pinyin keyboard built into Windows and plenty of other input methods. None of
 them quite worked the way I wanted, so I made Rustype.
 
-The installer and Settings follow the system language. You can choose **English**,
+**Using Linux?** See the [IBus guide](docs/linux.md) for installation, the native input menu, packs, backups and updates. The Settings screenshots below show Windows and Mac.
+
+On Windows and Mac, the installer and Settings follow the system language. You can choose **English**,
 **简体中文** or **繁體中文** in **Appearance → Language**. This is independent of
 the characters you type. Simplified Chinese is the default output.
 
@@ -115,7 +118,7 @@ to switch, right-click to open Settings or bring it forward. Updates keep your
 saved preference. With Rustype selected, the button updates in open apps
 when you click the switch or its label.
 
-On both platforms, a brief **中文** or **English** notice appears above the
+On Windows and Mac, a brief **中文** or **English** notice appears above the
 text cursor. If there is no room above, the notice moves to the side.
 Start typing to dismiss it immediately. You can also turn it off under
 **Typing → Show language on switch**.
@@ -221,6 +224,10 @@ settings. After signing out and back in, remove the two apps from
 `/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`. The
 schedule stops loading at the next startup. The updater exits without checking
 for releases if either app is missing.
+
+### Linux
+
+Download [Rustype-Linux.deb](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype-Linux.deb). Run `sudo apt install ./Rustype-Linux.deb` in its folder, then add **Chinese → Rustype** under Input Sources or in `ibus-setup`. Press **Shift** to switch languages and **F2** to cycle through definitions. The package enables signed automatic updates on systemd desktops. [Linux controls, updates and removal](docs/linux.md)
 
 ### Learn as you type
 
@@ -353,6 +360,8 @@ windows may close. This does not restart the PC.
 
 ## 简体中文
 
+**Linux 用户**请查阅 [IBus 使用指南](docs/linux.md#中文说明)。Linux 使用系统输入法菜单，以下设置窗口截图来自 Windows 和 Mac。
+
 我在杭州生活，学中文已经十年了。Windows 自带的拼音输入法我用过，其他输入法也试了不少，总有些地方不合我的打字习惯。于是我自己做了 Rustype。
 
 安装程序和设置界面默认跟随系统语言。可以在「外观 → 界面语言」中选择 **English、简体中文、繁體中文**。界面语言和输入的简繁体可以分别设置，默认输出简体中文。
@@ -452,6 +461,10 @@ Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库会在�
 卸载前请先切换到系统拼音，输入 `nihao` 并按空格确认可用。如果在快速设置中移除了系统拼音，请先在[键盘设置](https://support.apple.com/zh-cn/guide/mac-help/mchlp1406/mac)中将它加回。卸载 Rustype 不会自动恢复手动移除的键盘。
 
 如需卸载，先关闭自动更新，在键盘设置中移除 Rustype。注销并重新登录后，移除 `/Library/Input Methods/Rustype.app`、`/Applications/Rustype Settings.app`、`/Library/Application Support/Rustype` 和 `/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`。下次开机时系统将不再加载此任务。移除任一应用后，更新程序会直接退出。
+
+### Linux 安装
+
+下载 [Rustype-Linux.deb](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype-Linux.deb)，在下载目录中运行 `sudo apt install ./Rustype-Linux.deb`，在「输入源」或 `ibus-setup` 中添加「中文 → Rustype」。按 Shift 切换中英文，按 F2 切换释义。使用 systemd 的桌面默认开启签名验证和自动更新。[Linux 操作、更新与卸载说明](docs/linux.md#中文说明)
 
 ### 边打字，边学读音和词义
 
@@ -586,6 +599,14 @@ script builds both architectures, runs native smoke tests and creates
 ```sh
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 bash mac/build.sh
+```
+
+On x86-64 Ubuntu with stable Rust, build the IBus host, engine and Debian package as follows. / 在 x86-64 Ubuntu 上安装 Rust 稳定版，执行以下命令构建 IBus 输入法和安装包。
+
+```sh
+sudo apt install build-essential libibus-1.0-dev libopencc-dev libsqlite3-dev openssl python3 xz-utils
+cargo test --locked --release -p rustype --lib --features ibus
+bash linux/build.sh
 ```
 
 [Release guide / 发布说明](docs/releases.md) · [Latest release / 最新版本](https://github.com/poopsterbate/Rustype/releases/latest)

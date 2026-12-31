@@ -48,6 +48,12 @@ def process():
     raise AssertionError("Rustype did not start")
 def mapped(proc):
     return [s for s in (proc/'maps').read_text().splitlines() if '/usr/lib/rustype/engine-' in s]
+def check_uses(count):
+    with sqlite3.connect('.local/share/rustype/choices.sqlite3') as db:
+        rows=db.execute("SELECT code,written,uses FROM choices ORDER BY code").fetchall()
+        assert ('nihao','你好',count) in rows,(count,rows)
+    db.close()
+    print('Verified',count,'learned greeting(s)')
 send('nih')
 assert pages and pages[-1][0]=='你好',pages[-1:]
 proc=process()
@@ -57,6 +63,7 @@ pump(2.4)
 assert 'engine-0.0.1.so' in str(mapped(proc))
 send('ao ')
 assert texts==['你好'],texts
+check_uses(1)
 pump(2)
 assert mapped(proc) and 'engine-0.0.1.so' not in str(mapped(proc)),mapped(proc)
 print('In-place engine reload passed with unfinished Pinyin in PID',proc.name)
@@ -64,7 +71,9 @@ send('nihao')
 pump(.8)
 assert any('hello' in line and 'nǐ' in line for line in aux),aux[-3:]
 send('1')
+check_uses(2)
 send('hello nihao ')
+check_uses(3)
 assert ''.join(texts)=='你好你好hello 你好',texts
 key(0xffe1)
 key(0xffe1,1<<30)
@@ -90,6 +99,7 @@ ctx.set_content_type(0,0)
 pump()
 send('nihao ')
 assert texts[-1]=='你好',texts
+check_uses(4)
 print('IBus candidate UI, translation, typing, script, private fields passed')
 for suffix,kind in [('rtwords','words'),('rtprefs','settings')]:
     f=Path('test.'+suffix)
@@ -97,8 +107,7 @@ for suffix,kind in [('rtwords','words'),('rtprefs','settings')]:
     assert f.stat().st_mode & 0o077==0
     subprocess.run(['rustype-ibus','--import-'+kind,str(f)],check=True)
 assert '你好' in Path('test.rtwords').read_text()
-db=sqlite3.connect('.local/share/rustype/choices.sqlite3')
-assert db.execute("SELECT uses FROM choices WHERE code='nihao' AND written='你好'").fetchone()[0]>=3
+check_uses(4)
 print('Local learning and backup round trips passed')
 ctx.focus_out()
 ctx.destroy()
