@@ -61,6 +61,9 @@ Red	红色	紅色
 Green	绿色	綠色
 Apply	应用	套用
 Switch Chinese / English	中英文切换	中英文切換
+Show language on switch	切换时显示输入模式	切換時顯示輸入模式
+Briefly show 中 or EN near the cursor.	在光标旁短暂显示「中」或「EN」。	在游標旁短暫顯示「中」或「EN」。
+Tab accepts a completion, spelling or punctuation fix.	按 Tab 接受补全、拼写或标点建议。	按 Tab 接受補全、拼字或標點建議。
 Tap once to switch. Tap again to return.	轻按切换语言，再按一次切回。	輕按切換語言，再按一次切回。
 Press a key…	请按一个键…	請按一個鍵…
 Change key	更改按键	更改按鍵

@@ -5,6 +5,7 @@ use std::ffi::{CString, c_char};
 
 #[derive(Default)]
 pub struct Session {
+    manual: bool,
     engine: Engine,
     strings: Vec<CString>,
     pending: Option<Commit>,
@@ -39,6 +40,11 @@ impl Session {
                 '1' | '2' if w.symbol.is_some() => Some(Choose(k as usize - 49)),
                 '\u{1b}' if w.visible() => Some(Cancel),
                 'a'..='z' | 'A'..='Z' if w.tracking() => Some(Letter(c)),
+                ',' | '.' | '!' | '?' | ':' | ';'
+                    if w.tracking() && !self.engine.hide_completions =>
+                {
+                    Some(Punct(c))
+                }
                 'a'..='z' | 'A'..='Z' => None,
                 '0'..='9' | '\'' | '\u{7f}' | '\u{8}' => {
                     self.engine.english = Some(Default::default());
@@ -49,6 +55,11 @@ impl Session {
                     None
                 }
             };
+        }
+        if self.manual {
+            return (c.is_ascii_alphabetic()
+                && !(self.engine.hide_emoji && self.engine.hide_completions))
+                .then_some(Letter(c));
         }
         Some(match c {
             '\u{e000}' if self.engine.active() => Literal,
@@ -105,8 +116,15 @@ pub extern "C" fn rt_reset(s: &mut Session) {
     s.strings.clear();
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn rt_config(s: &mut Session, english: bool, completions: bool, emoji: bool) {
-    s.engine.pinyin_only = !english;
+pub extern "C" fn rt_config(
+    s: &mut Session,
+    english: bool,
+    completions: bool,
+    emoji: bool,
+    manual: bool,
+) {
+    s.manual = manual;
+    s.engine.pinyin_only = !english && !manual;
     s.engine.hide_completions = !completions;
     s.engine.hide_emoji = !emoji;
 }
@@ -133,7 +151,15 @@ pub extern "C" fn rt_key(
         rt_reset(s);
         return true;
     }
-    if let Some(commit) = s.engine.handle(action) {
+    let commit = if s.manual
+        && s.engine.english.is_none()
+        && let Action::Letter(ch) = action
+    {
+        Some(Commit::plain(ch.to_string(), true))
+    } else {
+        s.engine.handle(action)
+    };
+    if let Some(commit) = commit {
         *text = s.string(&commit.text);
         if let Some(prefix) = commit.replace.as_deref() {
             *replace = s.string(prefix);
@@ -208,7 +234,15 @@ mod tests {
             "你好hello world 🇺🇸🇺🇸"
         );
         assert_eq!(send(&mut s, "shi\u{1b}nihao "), "你好");
-        rt_config(&mut s, false, false, false);
+        rt_config(&mut s, false, false, false, false);
         assert_eq!(send(&mut s, "hellnih "), "hell你好");
+        rt_config(&mut s, false, true, false, true);
+        assert_eq!(send(&mut s, "nihao "), "nihao ");
+        assert_eq!(send(&mut s, "teh\t"), "the");
+        assert_eq!(send(&mut s, "hello,world\t"), "hello, world");
+        assert_eq!(send(&mut s, "hello.there\t"), "hello. There");
+        assert_eq!(send(&mut s, "recieve\t"), "receive");
+        assert_eq!(send(&mut s, "dont\t"), "don't");
+        assert_eq!(send(&mut s, "teh "), "teh ");
     }
 }

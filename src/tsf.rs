@@ -1,6 +1,6 @@
 //! Apartment-threaded Windows Text Services Framework adapter. Pre-edit
 //! stays in the candidate window until a selection or a switch to literal input.
-//! English completions append only the suffix to the already committed text.
+//! English corrections verify the typed prefix before replacing it.
 #![allow(non_snake_case, unsafe_op_in_unsafe_fn)]
 use crate::{
     abi::*,
@@ -279,6 +279,8 @@ fn modifier(key: u16) -> bool {
 
 #[derive(Default)]
 struct Session {
+    indicator: Cell<Handle>,
+    last_english: Cell<bool>,
     manual_english: Cell<bool>,
     switch_held: Cell<Option<u16>>,
     switch_alone: Cell<bool>,
@@ -296,6 +298,22 @@ struct Session {
     eaten: RefCell<std::collections::HashSet<usize>>,
 }
 impl Session {
+    fn notify_mode(&self) {
+        let target = self.indicator.get();
+        if target.is_null() {
+            return;
+        }
+        let english = self.manual_english.get()
+            || self
+                .state
+                .get()
+                .is_some_and(|e| e.borrow().english.is_some());
+        if self.last_english.replace(english) != english {
+            unsafe {
+                PostMessageW(target, MODE_CHANGED, english as usize, 0);
+            }
+        }
+    }
     fn popup(self: &Rc<Self>) -> &Popup {
         self.popup.get_or_init(|| {
             let lease = self.lease.clone();
@@ -313,6 +331,7 @@ impl Session {
                             && !unsafe { disabled(&c) }
                         {
                             s.handle(&c, action);
+                            s.notify_mode();
                         }
                     }
                 },
@@ -369,14 +388,13 @@ impl Session {
         {
             // English is already committed. Never invalidate a queued TSF edit.
             self.clear_word();
+            self.notify_mode();
             return true;
         }
         false
     }
     fn action(&self, ctx: &ITfContext, key: u16) -> Option<Action> {
-        if self.manual_english.get() {
-            return None;
-        }
+        let manual = self.manual_english.get();
         // Some text stores delay window messages while busy.
         self.expire_english();
         if self.current.borrow().as_ref().is_some_and(|cur| cur != ctx) {
@@ -416,6 +434,28 @@ impl Session {
                 0x31..=0x32 if numbered && !shift => Action::Choose((key - 0x31) as usize),
                 VK_TAB if visible && !shift => Action::Choose(0),
                 VK_ESCAPE if visible => Action::Cancel,
+                VK_OEM_COMMA | VK_OEM_PERIOD | VK_OEM_1 | VK_OEM_2 | 0x31
+                    if tracking
+                        && self
+                            .popup
+                            .get()
+                            .is_some_and(|p| p.preferences().completions)
+                        && matches!(
+                            (key, shift),
+                            (VK_OEM_COMMA | VK_OEM_PERIOD, false)
+                                | (VK_OEM_1, _)
+                                | (VK_OEM_2 | 0x31, true)
+                        ) =>
+                {
+                    Action::Punct(match (key, shift) {
+                        (VK_OEM_COMMA, _) => ',',
+                        (VK_OEM_PERIOD, _) => '.',
+                        (VK_OEM_1, false) => ';',
+                        (VK_OEM_1, true) => ':',
+                        (VK_OEM_2, _) => '?',
+                        _ => '!',
+                    })
+                }
                 0x41..=0x5a if tracking || self.pending.get() > 0 => normal()?,
                 0x41..=0x5a | VK_SHIFT | VK_LSHIFT | VK_RSHIFT | VK_CAPITAL | VK_PROCESSKEY => {
                     return None;
@@ -430,6 +470,16 @@ impl Session {
                     return None;
                 }
             }
+        } else if manual {
+            if !(0x41..=0x5a).contains(&key)
+                || !self
+                    .popup
+                    .get()
+                    .is_some_and(|p| p.preferences().completions || p.preferences().emoji)
+            {
+                return None;
+            }
+            normal()?
         } else {
             normal()?
         };
@@ -466,6 +516,14 @@ impl Session {
                 let Some(test) = self.inspect(ctx, Action::Literal) else {
                     return Some(false);
                 };
+                let anchor = test
+                    .caret
+                    .or(self.anchor.get())
+                    .unwrap_or_else(popup::caret);
+                // Toggle the mode the user is actually typing in. Automatic
+                // English is already active even though the manual flag is off.
+                let to_english =
+                    !self.manual_english.get() && self.engine().borrow().english.is_none();
                 if self.engine().borrow().active() {
                     self.tested.replace(Some(test));
                     if !self.handle(ctx, Action::Literal) {
@@ -473,7 +531,9 @@ impl Session {
                     }
                 }
                 self.clear_word();
-                self.manual_english.set(!self.manual_english.get());
+                self.manual_english.set(to_english);
+                self.popup().language(to_english, anchor);
+                self.notify_mode();
             }
             return Some(true);
         }
@@ -562,13 +622,24 @@ impl Session {
         let commit = {
             let mut engine = self.engine().borrow_mut();
             if !engine.active() && engine.english.is_none() {
-                engine.pinyin_only = !prefs.auto_english;
+                engine.pinyin_only = !self.manual_english.get() && !prefs.auto_english;
                 engine.traditional = prefs.traditional;
                 engine.hide_completions = !prefs.completions;
                 engine.hide_emoji = !prefs.emoji;
-                self.timeout.set(Duration::from_secs(prefs.seconds.into()));
+                self.timeout.set(if self.manual_english.get() {
+                    Duration::ZERO
+                } else {
+                    Duration::from_secs(prefs.seconds.into())
+                });
             }
-            engine.handle(action)
+            if self.manual_english.get()
+                && engine.english.is_none()
+                && let Action::Letter(ch) = action
+            {
+                Some(Commit::plain(ch.to_string(), true))
+            } else {
+                engine.handle(action)
+            }
         };
         if let Some(commit) = commit {
             let commit = Rc::new(commit);
@@ -660,6 +731,11 @@ unsafe extern "system" fn attach(prepared: Handle, tid: u32, updating: i32) -> H
 }
 unsafe extern "system" fn event(raw: Handle, op: u32, ctx: Handle, key: usize) -> i32 {
     let session = &*raw.cast::<Rc<Session>>();
+    if op == BIND {
+        session.indicator.set(key as Handle);
+        session.popup().bind(key as Handle);
+        return 1;
+    }
     let c = ITfContext::from_raw_borrowed(&ctx);
     if key < 256
         && matches!(op, TEST_DOWN | DOWN | TEST_UP | UP)
@@ -713,6 +789,9 @@ unsafe extern "system" fn event(raw: Handle, op: u32, ctx: Handle, key: usize) -
         }
         _ => false,
     };
+    if op != IDLE {
+        session.notify_mode();
+    }
     handled.into()
 }
 unsafe extern "system" fn close(raw: Handle) -> i32 {

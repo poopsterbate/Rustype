@@ -163,7 +163,6 @@ static NSString *KeyName(NSEvent *event) {
     NSButton *button=[NSButton checkboxWithTitle:Tr(title) target:self action:@selector(setOption:)];
     button.frame=NSMakeRect(24,y,490,26);button.identifier=key;
     button.state=[Prefs() boolForKey:key]?NSControlStateValueOn:NSControlStateValueOff;
-    if([key isEqual:@"Completions"])button.enabled=[Prefs() boolForKey:@"AutoEnglish"];
     [_body addSubview:button];
 }
 - (void)step:(NSString *)title key:(NSString *)key min:(NSInteger)min max:(NSInteger)max increment:(NSInteger)by y:(CGFloat)y {

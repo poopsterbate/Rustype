@@ -9,7 +9,7 @@ typedef struct {
 Session *rt_create(void);
 void rt_free(Session *);
 void rt_reset(Session *);
-void rt_config(Session *,bool,bool,bool);
+void rt_config(Session *,bool,bool,bool,bool);
 bool rt_key(Session *,uint32_t,const char **,const char **);
 void rt_finish(Session *,bool);
 void rt_view(Session *,Page *);

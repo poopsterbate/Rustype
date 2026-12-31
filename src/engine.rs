@@ -36,6 +36,8 @@ pub struct Engine {
     pub choices: Vec<Choice>,
     pub cursor: usize,
     pub english: Option<Word>,
+    // Non-Pinyin input that is not yet a dictionary word stays editable.
+    unresolved: Option<View>,
     pub(crate) pinyin_only: bool,
     pub traditional: bool,
     pub(crate) hide_completions: bool,
@@ -53,7 +55,7 @@ pub struct Commit {
 }
 
 impl Commit {
-    fn plain(text: String, literal: bool) -> Self {
+    pub(crate) fn plain(text: String, literal: bool) -> Self {
         Self {
             text,
             literal,
@@ -293,6 +295,7 @@ impl Engine {
     }
     pub fn reset(&mut self) {
         self.english = None;
+        self.unresolved = None;
         self.code.clear();
         self.original.clear();
         self.required = 0;
@@ -395,6 +398,9 @@ impl Engine {
     }
 
     pub fn view(&self) -> View {
+        if let Some(view) = &self.unresolved {
+            return view.clone();
+        }
         if let Some(word) = &self.english {
             return word.view();
         }
@@ -445,16 +451,43 @@ impl Engine {
     // No mutation for a final choice until the target confirms insertion.
     pub fn handle(&mut self, action: Action) -> Option<Commit> {
         use Action::*;
+        if let Some(view) = &self.unresolved {
+            match action {
+                Choose(slot) => return Some(Commit::plain(view.items.get(slot)?.clone(), false)),
+                Singles => return Some(Commit::plain(view.items.first()?.clone(), false)),
+                Literal | Accept | Punct(_) => {
+                    let mut text = self.literal().text;
+                    if let Punct(ch) = action {
+                        text.push(ch);
+                    }
+                    if action == Accept {
+                        text.push(' ');
+                    }
+                    return Some(Commit::plain(text, false));
+                }
+                Back | Cancel | Separator | Letter(_) => self.unresolved = None,
+                _ => return None,
+            }
+        }
         if let Some(word) = &self.english {
             return match action {
                 // The prefix has already been written to the editor.
                 Letter(ch) => Some(Commit::plain(ch.to_string(), true)),
+                Punct(ch) if ch.is_ascii_punctuation() => Some(Commit::plain(ch.to_string(), true)),
                 Choose(1) if word.symbol.is_some() => {
                     let mut c = Commit::plain(word.symbol?.into(), false);
                     c.replace = Some(word.prefix.clone());
                     Some(c)
                 }
-                Choose(slot) => Some(Commit::plain(word.suffix(slot)?.to_owned(), false)),
+                Choose(slot) => {
+                    if let Some(replacement) = word.replacement(slot) {
+                        let mut c = Commit::plain(replacement.into(), false);
+                        c.replace = Some(word.prefix.clone());
+                        Some(c)
+                    } else {
+                        Some(Commit::plain(word.suffix(slot)?.to_owned(), false))
+                    }
+                }
                 Accept => Some(Commit::plain(" ".into(), false)),
                 _ => None,
             };
@@ -469,6 +502,7 @@ impl Engine {
             Letter(c) if c.is_ascii_alphabetic() => {
                 let mut raw = self.literal();
                 raw.text.push(c);
+                raw.literal = false;
                 return Some(raw);
             }
             Separator if end > self.consumed() => self.required |= 1 << end,
@@ -554,14 +588,46 @@ impl Engine {
             }
             _ => return None,
         }
-        if matches!(action, Letter(_) | Separator) {
-            let start = self.consumed();
-            if !dictionary::possible(&self.code[start..], (self.required >> start) & !1) {
-                return Some(self.literal());
+        let start = self.consumed();
+        let possible = dictionary::possible(&self.code[start..], (self.required >> start) & !1);
+        if !self.pinyin_only
+            && start == 0
+            && self.required == 0
+            && self.code.len() >= 4
+            && possible
+            && !dictionary::possible(&self.code, 1 << self.code.len())
+            && crate::english::known(&self.code)
+        {
+            return Some(self.literal());
+        }
+        if possible || !self.active() {
+            self.refresh();
+            if !self.active() || !self.choices.is_empty() {
+                return None;
             }
         }
-        self.refresh();
-        (self.active() && self.choices.is_empty()).then(|| self.literal())
+        self.choices.clear();
+        self.cursor = 0;
+        let raw = self.literal();
+        let whole = start == 0 && self.required == 0;
+        if !possible && (self.pinyin_only || (whole && crate::english::known(&self.code))) {
+            return Some(raw);
+        }
+        // Preserve the complete reading (including any selections) and
+        // never record a spelling error as a new Chinese word.
+        let offer = whole && !self.pinyin_only && !self.hide_completions;
+        let mut view = if offer {
+            Word::suggest(&raw.text, true, false).view()
+        } else {
+            Word::default().view()
+        };
+        if view.items.is_empty() {
+            view.reading = raw.text.clone();
+            view.items.push(raw.text);
+            view.english = false;
+        }
+        self.unresolved = Some(view);
+        None
     }
 
     // Windows can accept an asynchronous edit. Move on to the next key
@@ -700,12 +766,8 @@ mod tests {
         for letter in 'a'..='z' {
             let mut e = fresh();
             let result = e.handle(Action::Letter(letter));
-            if matches!(letter, 'i' | 'u' | 'v') {
-                assert!(result.is_some_and(|c| c.literal && c.text == letter.to_string()));
-            } else {
-                assert!(result.is_none());
-                assert!(!e.view().items.is_empty(), "{letter}");
-            }
+            assert!(result.is_none());
+            assert!(!e.view().items.is_empty(), "{letter}");
         }
         for code in [
             "sh",
@@ -776,16 +838,33 @@ mod tests {
     #[test]
     fn malformed_spelling_cannot_be_learned() {
         let mut e = fresh();
+        for key in [
+            "v", "U", "zzzz", "nhao", "s'hi", "nihx", "nihaoxx", "worl", "compu", "teh",
+        ] {
+            e.reset();
+            for ch in key.chars() {
+                let action = if ch == '\'' {
+                    Action::Separator
+                } else {
+                    Action::Letter(ch)
+                };
+                assert!(e.handle(action).is_none(), "{key}");
+                assert!(e.english.is_none() && !e.view().items.is_empty(), "{key}");
+            }
+            let raw = e.handle(Action::Literal).unwrap();
+            assert_eq!(raw.text, key);
+            assert!(raw.parts.is_empty() && !raw.literal);
+        }
+        e.reset();
+        type_in(&mut e, "nihx");
+        e.handle(Action::Back);
+        type_in(&mut e, "ao");
+        assert_eq!(e.view().items[0], "你好");
         for (key, raw) in [
-            ("v", "v"),
-            ("U", "U"),
-            ("zzzz", "zz"),
-            ("nhao", "nh"),
-            ("s'hi", "s'"),
             ("Hello", "Hell"),
             ("test", "test"),
             ("paSSword", "paSS"),
-            ("EnglishX", "EnglishX"),
+            ("EnglishX", "English"),
         ] {
             e.reset();
             let c = key
@@ -797,7 +876,7 @@ mod tests {
                         Action::Letter(ch)
                     })
                 })
-                .unwrap();
+                .unwrap_or_else(|| panic!("no automatic English for {key}"));
             assert!(c.literal);
             assert_eq!(c.text, raw);
             assert!(c.parts.is_empty(), "{key}");
@@ -903,7 +982,9 @@ mod tests {
                 }
             }
             let view = e.view();
-            assert_eq!(text, prefix, "{prefix}");
+            let known = crate::english::known(&prefix.to_ascii_lowercase());
+            assert_eq!(text, if known { prefix } else { "" }, "{prefix}");
+            assert_eq!(e.english.is_some(), known);
             assert!(view.english);
             assert_eq!(view.items[0], expected);
             assert_eq!(format!("{}{}", view.reading, view.hint), expected);
@@ -911,7 +992,14 @@ mod tests {
             assert_eq!(format!("{text}{}", completion.text), expected);
             assert!(completion.parts.is_empty());
             let space = e.handle(Action::Accept).unwrap();
-            assert_eq!(space.text, " ");
+            assert_eq!(
+                space.text,
+                if known {
+                    " ".into()
+                } else {
+                    format!("{prefix} ")
+                }
+            );
             assert!(space.parts.is_empty());
             e.inserted(space);
             assert!(e.english.is_none() && !e.active());

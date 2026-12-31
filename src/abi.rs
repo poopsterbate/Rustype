@@ -13,6 +13,11 @@ pub const TEST_UP: u32 = 3;
 pub const UP: u32 = 4;
 pub const RESET: u32 = 5;
 pub const IDLE: u32 = 6;
+// Optional V1 extension. Older engines ignore BIND. The only data sent
+// back is the current language bit or a request to refresh the icon.
+pub const BIND: u32 = 7;
+pub const MODE_CHANGED: u32 = 0x8000 + 12;
+pub const REFRESH_ICON: usize = 2;
 
 #[repr(C)]
 pub struct Api {

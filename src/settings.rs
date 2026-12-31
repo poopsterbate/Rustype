@@ -13,6 +13,7 @@ pub struct Preferences {
     pub emoji: bool,
     pub seconds: u32,
     pub switch_key: u16,
+    pub switch_popup: bool,
 }
 
 impl Preferences {
@@ -42,6 +43,7 @@ impl Preferences {
             auto_english: get(w!("AutoEnglish"), 1) != 0,
             completions: get(w!("Completions"), 1) != 0,
             emoji: get(w!("Emoji"), 1) != 0,
+            switch_popup: get(w!("SwitchPopup"), 1) != 0,
             seconds: get(w!("IdleSeconds"), 3).min(60),
             switch_key: match get(w!("SwitchKey"), 16) {
                 code @ 8..=254 => code as u16,

@@ -2,6 +2,7 @@
 param([switch]$Loader,[switch]$Sign,[string]$Source='poopsterbate/Rustype')
 $ErrorActionPreference='Stop'
 $oldFlags=$env:CARGO_ENCODED_RUSTFLAGS
+$oldRes=$env:RUSTYPE_ICON_RES
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     if(Test-Path -LiteralPath '.tools\cargo\bin\cargo.exe'){
@@ -17,6 +18,17 @@ try {
     New-Item -ItemType Directory -Path dist -Force | Out-Null
     if(!(Test-Path -LiteralPath 'dist\RustypeEngine-x64.dll') -or !(Test-Path -LiteralPath 'dist\Rustype-x86.dll') -or !(Test-Path -LiteralPath 'dist\Rustype-x64.dll')){
         $Loader=$true
+    }
+    if(!(Test-Path -LiteralPath 'dist\Rustype.ico')){& .\scripts\icon.ps1 -Path "$PWD\dist\Rustype.ico"}
+    if($Loader){
+        $kits=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
+        $rc=Get-ChildItem -Path "$kits\bin\*\x64\rc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+        if(!$rc){throw 'Install Windows SDK resource tools before building the loader.'}
+        New-Item -ItemType Directory -Force -Path artifacts\pack | Out-Null
+        $env:RUSTYPE_ICON_RES="$PWD\artifacts\pack\Rustype.res"
+        Set-Content -LiteralPath artifacts\pack\Rustype.rc -Value '101 ICON "Rustype.ico"' -Encoding ascii
+        & $rc.FullName /nologo /i "$PWD\dist" /fo $env:RUSTYPE_ICON_RES "$PWD\artifacts\pack\Rustype.rc"
+        if($LASTEXITCODE){throw 'Could not build the embedded Rustype icon'}
     }
     foreach($arch in 'x64','x86'){
         $flags=@()
@@ -45,8 +57,7 @@ try {
         Copy-Item -LiteralPath "$bin\rustype.dll" -Destination "dist\RustypeEngine-$arch.dll"
         if($Loader){Copy-Item -LiteralPath "$bin\rustype_loader.dll" -Destination "dist\Rustype-$arch.dll"}
     }
-    if(!(Test-Path -LiteralPath 'dist\Rustype.ico')){& .\scripts\icon.ps1 -Path "$PWD\dist\Rustype.ico"}
     Copy-Item -LiteralPath scripts\Setup.ps1,scripts\Install.cmd,scripts\Uninstall.cmd,data\LICENSE,data\ENGLISH.md,data\CC-BY-SA-4.0.txt,data\EMOJI.md,data\UNICODE-LICENSE.txt,data\TWEMOJI-LICENSE.txt -Destination dist
     $version=(Select-String -Path Cargo.toml -Pattern '^version = "(\d+\.\d+\.\d+)"$').Matches[0].Groups[1].Value
     & .\scripts\Package.ps1 -Version $version -Sign:$Sign -Source $Source
-} finally { $env:CARGO_ENCODED_RUSTFLAGS=$oldFlags; Pop-Location }
+} finally { $env:CARGO_ENCODED_RUSTFLAGS=$oldFlags; $env:RUSTYPE_ICON_RES=$oldRes; Pop-Location }

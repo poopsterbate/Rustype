@@ -70,7 +70,7 @@ impl ITfTextInputProcessorEx_Impl for Service_Impl {
         let mgr = mgr.ok()?;
         let keys = mgr.cast::<ITfKeystrokeMgr>()?;
         let source = mgr.cast::<ITfSource>()?;
-        self.runtime.replace(Some(Runtime::start(tid)?));
+        self.runtime.replace(Some(Runtime::start(tid, mgr)?));
         unsafe {
             keys.AdviseKeyEventSink(tid, &self.to_interface::<ITfKeyEventSink>(), true)?;
             let sink = self.to_interface::<ITfKeyEventSink>().cast::<IUnknown>()?;

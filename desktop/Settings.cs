@@ -24,11 +24,12 @@ namespace Rustype {
         TextBlock message;
         bool quick;
         bool picking;
-        public Settings(Preferences p, Release release) : base("Rustype Settings", 796, 695) {
+        public Settings(Preferences p, Release release, string startPage = null) : base("Rustype Settings", 796, 695) {
             prefs = p;
             PreviewKeyDown+=CaptureKey;
             Deactivated+=(s,e)=>{ if(picking) SetPicking(false); };
-            quick = p.FirstRun && release==null;
+            quick = p.FirstRun && release==null && startPage==null;
+            if (startPage=="--updates") page=2;
             if (quick) SizeForSetup();
             else {MinWidth = 748; MinHeight = 560;}
             SourceInitialized += (sender,e) => {
@@ -271,6 +272,8 @@ namespace Rustype {
                 prefs.SwitchKey=16; Save();
             },Brushes.Transparent,7,7);
             body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
+            body.Children.Add(Row("Show language on switch","Briefly show 中 or EN near the cursor.",
+                Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
             body.Children.Add(Row("Automatic English","Switch when the letters no longer form Pinyin.",
                 Switch("Automatic English",prefs.English,()=>{prefs.English=!prefs.English;Save();})));
             var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" "+T("sec"),
@@ -278,8 +281,7 @@ namespace Rustype {
             idle.IsEnabled=prefs.English;
             body.Children.Add(Row("Return to Pinyin after a pause","Keeps your English text. Space ends the word.",idle));
             var complete=Switch("English suggestions",prefs.Completions,()=>{prefs.Completions=!prefs.Completions;Save();});
-            complete.IsEnabled=prefs.English;
-            body.Children.Add(Row("English suggestions","Press Tab to complete an English word.",complete));
+            body.Children.Add(Row("English suggestions","Tab accepts a completion, spelling or punctuation fix.",complete));
             body.Children.Add(Row("Emoji suggestions","Show matching emoji alongside words.",
                 Switch("Emoji suggestions",prefs.Emoji,()=>{prefs.Emoji=!prefs.Emoji;Save();})));
             body.Children.Add(Space(Box(Text("Only completed Chinese selections are learned. Your history stays on this PC.",13,Muted,Normal),Side,9,16,12),0,5,0,0));
@@ -372,7 +374,8 @@ namespace Rustype {
                     if (next.Version<=Release.Installed) return 0;
                 }
                 var app = new Application();
-                return app.Run(new Settings(prefs,next));
+                string page=args.Length==1 && (args[0]=="--updates" || args[0]=="--settings") ? args[0] : null;
+                return app.Run(new Settings(prefs,next,page));
             } catch (Exception ex) {
                 if (args.Length==2 && args[0]=="--preview") File.WriteAllText(Path.Combine(args[1],"preview-error.txt"),ex.ToString());
                 if (args.Length==0) MessageBox.Show(Lang.Error(ex),T("Rustype Settings"),MessageBoxButton.OK,MessageBoxImage.Error);

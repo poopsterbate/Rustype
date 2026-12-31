@@ -307,6 +307,20 @@ impl Frame {
         let u = ((font.height + 3) / 4).max(3);
         let gap = (u + 1) / 2;
         let mid = font.height + 3 * u;
+        if view.items.is_empty() {
+            let w = (measure(dc, &view.reading) + 8 * u).min(max_width);
+            SelectObject(dc, before);
+            return Self {
+                view,
+                font,
+                w,
+                h: mid + 2 * u,
+                unit: u,
+                mid,
+                buttons: Vec::new(),
+                icon: None,
+            };
+        }
         let h = 2 * mid + 2 * gap;
         let mut buttons = Vec::with_capacity(7);
         let mut x = u;
@@ -387,6 +401,19 @@ impl Frame {
         let oldpen = SelectObject(dc, GetStockObject(NULL_PEN));
         SetBkMode(dc, TRANSPARENT as i32);
         fill(dc, rect(0, 0, w, h), p.bg, 0);
+        if v.items.is_empty() {
+            fill(dc, rect(u, u, w - u, h - u), p.active, u + 1);
+            label(
+                dc,
+                &v.reading,
+                rect(u, u, w - u, h - u),
+                DT_CENTER,
+                p.on_active,
+            );
+            SelectObject(dc, oldpen);
+            SelectObject(dc, prev);
+            return;
+        }
         fill(dc, rect(2 * u, m, w - 2 * u, m + 1), p.line, 0);
         let bound = if v.english {
             w - 9 * u
@@ -609,6 +636,8 @@ impl Drop for Surface {
 }
 
 struct Data {
+    target: Cell<HWND>,
+    notice: Cell<bool>,
     prefs: Cell<Preferences>,
     timeout: Box<dyn Fn()>,
     frame: RefCell<Option<Frame>>,
@@ -721,6 +750,7 @@ impl Data {
 }
 const REPAINT: u32 = WM_APP + 1;
 const ENGLISH_TIMER: usize = 1;
+const NOTICE_TIMER: usize = 2;
 pub struct Popup {
     wnd: HWND,
     data: Rc<Data>,
@@ -731,6 +761,8 @@ impl Popup {
     pub fn new(dispatch: impl Fn(Action) + 'static, timeout: impl Fn() + 'static) -> Self {
         unsafe {
             let data = Rc::new(Data {
+                target: Cell::new(null_mut()),
+                notice: Cell::new(false),
                 prefs: Cell::new(Preferences::load()),
                 timeout: Box::new(timeout),
                 frame: RefCell::new(None),
@@ -792,6 +824,43 @@ impl Popup {
     pub fn preferences(&self) -> Preferences {
         self.data.prefs.get()
     }
+    pub fn bind(&self, target: HWND) {
+        self.data.target.set(target);
+    }
+    fn cancel_notice(&self) {
+        if self.data.notice.replace(false) && !self.wnd.is_null() {
+            unsafe {
+                KillTimer(self.wnd, NOTICE_TIMER);
+            }
+        }
+    }
+    pub fn language(&self, english: bool, anchor: RECT) {
+        if !self.preferences().switch_popup || self.wnd.is_null() {
+            return;
+        }
+        self.cancel_notice();
+        self.present_view(
+            View {
+                reading: if english {
+                    "EN  English"
+                } else {
+                    "中  中文"
+                }
+                .into(),
+                hint: String::new(),
+                items: Vec::new(),
+                selected: 0,
+                page: 0,
+                pages: 1,
+                english: false,
+            },
+            anchor,
+        );
+        self.data.notice.set(true);
+        unsafe {
+            SetTimer(self.wnd, NOTICE_TIMER, 800, None);
+        }
+    }
     pub fn timer(&self, millis: u32) {
         if self.wnd.is_null() {
             return;
@@ -805,6 +874,7 @@ impl Popup {
         }
     }
     pub fn hide(&self) {
+        self.cancel_notice();
         unsafe {
             self.data.bounds.set(None);
             if !self.wnd.is_null() && self.data.visible.replace(false) {
@@ -813,6 +883,7 @@ impl Popup {
         }
     }
     pub fn finish_word(&self) {
+        self.cancel_notice();
         if self.data.bounds.take().is_some() && !self.wnd.is_null() {
             unsafe {
                 self.data.repaint(self.wnd);
@@ -820,10 +891,14 @@ impl Popup {
         }
     }
     pub fn show(&self, view: View, anchor: RECT) {
+        self.cancel_notice();
         if view.items.is_empty() {
             self.hide();
             return;
         }
+        self.present_view(view, anchor);
+    }
+    fn present_view(&self, view: View, anchor: RECT) {
         if self.wnd.is_null() {
             return;
         }
@@ -893,6 +968,14 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
     Rc::increment_strong_count(raw);
     let data = Rc::from_raw(raw);
     match msg {
+        WM_TIMER if wp == NOTICE_TIMER => {
+            KillTimer(hwnd, NOTICE_TIMER);
+            if data.notice.replace(false) {
+                data.bounds.set(None);
+                data.repaint(hwnd);
+            }
+            0
+        }
         WM_TIMER if wp == ENGLISH_TIMER => {
             KillTimer(hwnd, ENGLISH_TIMER);
             (data.timeout)();
@@ -966,6 +1049,18 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         | WM_DPICHANGED => {
             if msg == WM_SETTINGCHANGE {
                 data.prefs.set(Preferences::load());
+            }
+            if matches!(
+                msg,
+                WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED | WM_SYSCOLORCHANGE
+            ) && !data.target.get().is_null()
+            {
+                PostMessageW(
+                    data.target.get(),
+                    crate::abi::MODE_CHANGED,
+                    crate::abi::REFRESH_ICON,
+                    0,
+                );
             }
             data.colors.set(None);
             data.font_stale.set(true);

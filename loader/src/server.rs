@@ -19,7 +19,11 @@ pub const CLSID: GUID = GUID::from_u128(0x128f0dd7_bec5_4ac0_8916_7e66d4ada36c);
 pub const PROFILE: GUID = GUID::from_u128(0xf40b4a10_7f29_4844_b6d3_865692494d9e);
 const LANG: u16 = 0x0804;
 const NAME: &str = "Rustype 全拼";
-const CATEGORIES: [GUID; 2] = [GUID_TFCAT_TIP_KEYBOARD, GUID_TFCAT_TIPCAP_IMMERSIVESUPPORT];
+const CATEGORIES: [GUID; 3] = [
+    GUID_TFCAT_TIP_KEYBOARD,
+    GUID_TFCAT_TIPCAP_IMMERSIVESUPPORT,
+    GUID_TFCAT_TIPCAP_SYSTRAYSUPPORT,
+];
 static REFERENCES: AtomicUsize = AtomicUsize::new(0);
 pub struct Lifetime;
 impl Lifetime {
@@ -125,18 +129,13 @@ unsafe fn registration(install: bool) -> Result<()> {
         set(&base, null(), &wide(NAME))?;
         set(&sub, null(), &file)?;
         set(&sub, wide("ThreadingModel").as_ptr(), &wide("Apartment"))?;
-        let mut icon = file[..len].to_vec();
-        if let Some(i) = icon.iter().rposition(|c| *c == 92) {
-            icon.truncate(i + 1)
-        }
-        icon.extend("Rustype.ico".encode_utf16());
         let name: Vec<_> = NAME.encode_utf16().collect();
         profiles.RegisterProfile(
             &CLSID,
             LANG,
             &PROFILE,
             &name,
-            &icon,
+            &file[..len],
             0,
             HKL::default(),
             0,

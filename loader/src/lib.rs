@@ -3,6 +3,7 @@
 #[path = "../../src/abi.rs"]
 mod abi;
 mod engine;
+mod indicator;
 mod runtime;
 mod server;
 mod tsf;

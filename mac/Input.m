@@ -93,7 +93,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     [Prefs() synchronize];
     _switchKey=(unsigned short)[Prefs() integerForKey:@"SwitchKey"];
     _alone=NO;
-    rt_config(_session,[Prefs() boolForKey:@"AutoEnglish"],[Prefs() boolForKey:@"Completions"],[Prefs() boolForKey:@"Emoji"]);
+    rt_config(_session,[Prefs() boolForKey:@"AutoEnglish"],[Prefs() boolForKey:@"Completions"],[Prefs() boolForKey:@"Emoji"],_manualEnglish);
     _panel.appearance=Theme();
     if(_panel.visible && _live)[self refresh:self.client];
 }
@@ -124,7 +124,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 - (void)arm {
     [_timer invalidate]; _timer=nil; _deadline=0;
     NSInteger seconds=[Prefs() integerForKey:@"IdleSeconds"];
-    if(!_english || seconds<=0)return;
+    if(_manualEnglish || !_english || seconds<=0)return;
     _deadline=NSProcessInfo.processInfo.systemUptime+seconds;
     __weak RustypeController *weakSelf=self;
     _timer=[NSTimer scheduledTimerWithTimeInterval:seconds repeats:NO block:^(NSTimer *t){
@@ -242,8 +242,10 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     } @finally { _editing=NO; }
 }
 - (void)switchLanguage:(id)sender {
+    BOOL toEnglish=!_manualEnglish && !_english;
     if(_marked)[self process:0xe000 client:sender];
-    [self clear]; _manualEnglish=!_manualEnglish;
+    [self clear]; _manualEnglish=toEnglish;
+    rt_config(_session,[Prefs() boolForKey:@"AutoEnglish"],[Prefs() boolForKey:@"Completions"],[Prefs() boolForKey:@"Emoji"],_manualEnglish);
 }
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
     if(IsSecureEventInputEnabled()){_alone=NO; [self clear];return NO; }
@@ -270,10 +272,10 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
             unichar c=[event.characters.lowercaseString characterAtIndex:0];
             if(c>='a' && c<='z'){
                 NSString *text=shortcuts?event.characters.uppercaseString:event.characters.lowercaseString;
+                if([self process:[text characterAtIndex:0] client:sender])return YES;
                 [(id<IMKTextInput>)sender insertText:text replacementRange:here()];return YES;
             }
         }
-        return NO;
     }
     [self expired];
     if(event.modifierFlags&(NSEventModifierFlagCommand|NSEventModifierFlagControl|NSEventModifierFlagOption)){
