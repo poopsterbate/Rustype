@@ -88,8 +88,12 @@ pub fn matches<'a>(
             }
         }
     }
-    let end = 1u64 << code.len();
-    let bytes = code.len().saturating_sub(1).div_ceil(8);
+    records(found, code.len(), required)
+}
+
+fn records(mut found: &[u8], len: usize, required: u64) -> impl Iterator<Item = (&str, u64, u32)> {
+    let end = 1u64 << len;
+    let bytes = len.saturating_sub(1).div_ceil(8);
     std::iter::from_fn(move || {
         while !found.is_empty() {
             let mut freq = 0u32;
@@ -113,4 +117,24 @@ pub fn matches<'a>(
         }
         None
     })
+}
+
+pub fn abbreviated(resources: &Resources, key: u32) -> impl Iterator<Item = Choice> + '_ {
+    let table = resources.shortcuts().as_chunks::<8>().0;
+    let id = |r: &[u8; 8]| u32::from_le_bytes(r[..4].try_into().unwrap());
+    let first = table.partition_point(|r| id(r) < key);
+    let (index, words) = resources.dictionary();
+    table[first..]
+        .iter()
+        .take_while(move |r| id(r) == key)
+        .filter_map(move |r| {
+            let address = u32::from_le_bytes(r[4..].try_into().ok()?) as usize;
+            let (code, bytes) = group(index, words, address >> 8)?;
+            let (text, ends, _) = records(bytes, code.len(), 0).nth(address & 255)?;
+            Some(Choice {
+                text: text.into(),
+                ends,
+                prediction: Some(std::str::from_utf8(code).ok()?.into()),
+            })
+        })
 }

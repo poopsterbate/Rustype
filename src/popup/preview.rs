@@ -204,6 +204,13 @@ fn themes_and_scaling() {
         render(mode_view(false), 96, false, "mode-zh");
         render(mode_view(false), 144, false, "mode-zh");
         render(mode_view(true), 144, true, "mode-en");
+        for code in ["shenjinbing", "sjb", "mintian"] {
+            let mut e = Engine::default();
+            for ch in code.chars() {
+                e.handle(Action::Letter(ch));
+            }
+            render(e.view(), 144, code != "sjb", code);
+        }
         let mut e = Engine::default();
         for c in "shi".chars() {
             e.handle(Action::Letter(c));

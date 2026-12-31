@@ -244,6 +244,7 @@ mod tests {
             send(&mut s, "hello,nihao wenti bushi "),
             "hello,你好问题不是"
         );
+        assert_eq!(send(&mut s, "sjb shenjinbing nhm "), "神经病神经病你好吗");
         rt_config(&mut s, false, false, false, false);
         assert_eq!(send(&mut s, "hellnih "), "hell你好");
         rt_config(&mut s, false, true, false, true);

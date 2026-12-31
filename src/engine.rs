@@ -180,6 +180,52 @@ fn predictions(
     result
 }
 
+// Try one omitted final g only at a genuine syllable boundary. Keep the
+// typed reading editable and never reinterpret the g as the next initial.
+fn missing_g(resources: &Resources, code: &str, required: u64, mut floor: u32) -> Option<Choice> {
+    if !(4..MAX).contains(&code.len()) || !code.contains('n') {
+        return None;
+    }
+    let mut best = None;
+    let mut key = String::with_capacity(code.len() + 1);
+    for (i, pair) in code.as_bytes().windows(2).enumerate() {
+        if !matches!(pair, b"an" | b"en" | b"in") {
+            continue;
+        }
+        let pos = i + 2;
+        key.clear();
+        key.push_str(&code[..pos]);
+        key.push('g');
+        key.push_str(&code[pos..]);
+        let before = mask(pos - 1);
+        let need = (required & before) | ((required & !before) << 1) | (1 << (pos + 1));
+        if let Some((text, ends, weight)) = dictionary::matches(resources, &key, need).next()
+            && ends.count_ones() >= 2
+            && ends & (1 << pos) == 0
+            && weight > floor
+        {
+            floor = weight;
+            best = Some(Choice {
+                text: text.to_owned(),
+                ends,
+                prediction: Some(key.clone()),
+            });
+        }
+    }
+    best
+}
+
+fn spaced(key: &str, ends: u64) -> String {
+    let mut out = String::new();
+    for (i, ch) in key.chars().enumerate() {
+        if i > 0 && ends & (1 << i) != 0 {
+            out.push(' ');
+        }
+        out.push(ch);
+    }
+    out
+}
+
 fn lookup(
     resources: &Resources,
     code: &str,
@@ -219,6 +265,24 @@ fn lookup(
                 if seen.insert(choice.text.clone()) {
                     list.push(choice)
                 }
+            }
+        }
+        if exact && best[0].is_some() && list.len() < PAGE {
+            let floor = raw.peek().map_or(0, |entry| entry.2);
+            if let Some(word) = missing_g(resources, code, required, floor)
+                && seen.insert(word.text.clone())
+            {
+                // Exact readings and personal selections retain first place.
+                if let Some((text, ends, _)) = raw.peek().copied()
+                    && seen.insert(text.to_owned())
+                {
+                    list.push(Choice {
+                        text: text.to_owned(),
+                        ends,
+                        prediction: None,
+                    });
+                }
+                list.push(word);
             }
         }
         if exact && raw.peek().is_none() && list.is_empty() {
@@ -414,11 +478,11 @@ impl Engine {
         let typed = &self.code[start..];
         let prediction = choice.and_then(|c| c.prediction.as_deref());
         let mut inferred = choice.map_or(0, |c| c.ends << start);
-        let hint = match prediction {
+        let mut hint = match prediction {
             Some(key) if key.starts_with(typed) => key[typed.len()..].to_owned(),
             Some(key) => {
                 inferred = 0;
-                format!("  ·  {key}")
+                format!(" → {}", spaced(key, choice.unwrap().ends))
             }
             None => String::new(),
         };
@@ -432,6 +496,18 @@ impl Engine {
             reading.push('\'')
         }
         let page = self.cursor / PAGE;
+        if page == 0 && hint.is_empty() && self.cursor == 0 {
+            for (index, other) in self.choices.iter().take(PAGE).enumerate().skip(1) {
+                if let Some(key) = other.prediction.as_deref()
+                    && !other.text.is_ascii()
+                    && (!key.starts_with(typed) || (typed.ends_with('n') && key.ends_with("ng")))
+                    && key.len() == typed.len() + 1
+                {
+                    hint = format!("  ·  {} {}", index + 1, spaced(key, other.ends));
+                    break;
+                }
+            }
+        }
         View {
             reading: self.output(reading),
             hint,
@@ -576,7 +652,7 @@ impl Engine {
                     parts.push(c);
                     let mut text: String = parts.iter().map(|p| p.text.as_str()).collect();
                     // Do not overflow the 63-letter boundary mask with a predicted ending.
-                    if !code.starts_with(&self.code) || code.len() > MAX {
+                    if code.len() > MAX {
                         parts.clear()
                     }
                     if let Punct(ch) = action {
@@ -637,9 +713,38 @@ impl Engine {
         }
         self.choices.clear();
         self.cursor = 0;
-        let raw = self.literal();
         let whole = start == 0 && self.required == 0;
-        if !possible && (self.pinyin_only || (whole && crate::english::known(&self.code))) {
+        let known = whole && !self.pinyin_only && crate::english::known(&self.code);
+        if !possible
+            && whole
+            && (self.pinyin_only || !known)
+            && self.code == self.original
+            && let Some(key) = crate::spelling::initials(&self.code, u64::MAX)
+        {
+            if let Some(h) = &self.history
+                && let Ok(words) = h.abbreviated(key)
+            {
+                self.choices = words;
+            }
+            if self.pinyin_only
+                || self.hide_completions
+                || (!self.code.contains(['a', 'e', 'i', 'o', 'u'])
+                    && crate::english::common(&self.code, &self.original)
+                        .next()
+                        .is_none())
+            {
+                for word in dictionary::abbreviated(&self.resources, key) {
+                    if !self.choices.iter().any(|c| c.text == word.text) {
+                        self.choices.push(word);
+                    }
+                }
+            }
+            if !self.choices.is_empty() {
+                return None;
+            }
+        }
+        let raw = self.literal();
+        if !possible && (self.pinyin_only || known) {
             return Some(raw);
         }
         // Preserve the complete reading (including any selections) and
@@ -770,6 +875,79 @@ mod tests {
             }
         }
         assert!(!e.english.as_ref().unwrap().visible());
+    }
+    #[test]
+    fn omitted_final_g_and_initials_use_canonical_history() {
+        let mut first = fresh();
+        type_in(&mut first, "sjb");
+        assert_eq!(first.view().items[0], "神经病");
+        let alternative = choose(&mut first, "世界杯").unwrap();
+        assert_eq!(alternative.code, "shijiebei");
+        first.inserted(alternative);
+        type_in(&mut first, "sjb");
+        assert_eq!(first.view().items[0], "世界杯");
+        assert!(first.view().hint.contains("shi jie bei"));
+        first.handle(Action::Back);
+        assert!(first.active() && first.code == "sj");
+        first.reset();
+        type_in(&mut first, "shen'jin'bing");
+        assert_eq!(first.view().items[0], "神经病");
+        assert_eq!(first.handle(Action::Literal).unwrap().text, "shen'jin'bing");
+        let mut e = fresh();
+        for (typed, phrase) in [
+            ("shenjinbing", "神经病"),
+            ("sjb", "神经病"),
+            ("nh", "你好"),
+            ("zgr", "中国人"),
+            ("wsm", "为什么"),
+            ("nhm", "你好吗"),
+        ] {
+            e.reset();
+            for ch in typed.chars() {
+                assert!(e.handle(Action::Letter(ch)).is_none(), "{typed}");
+            }
+            let view = e.view();
+            println!("{typed}: {} {} {:?}", view.reading, view.hint, view.items);
+            assert_eq!(view.items[0], phrase, "{typed}");
+            if phrase == "神经病" {
+                assert!(view.hint.contains("shen jing bing"));
+                let write = e.handle(Action::Accept).unwrap();
+                assert_eq!(write.code, "shenjingbing");
+                e.inserted(write);
+                assert!(
+                    e.history
+                        .as_ref()
+                        .unwrap()
+                        .get(typed, 0)
+                        .unwrap()
+                        .is_empty()
+                );
+                assert_eq!(
+                    e.history.as_ref().unwrap().get("shenjingbing", 0).unwrap()[0].text,
+                    phrase
+                );
+            }
+        }
+        for (typed, original, alternative) in [
+            ("mintian", "民田", "明天"),
+            ("pinguo", "品过", "苹果"),
+            ("shanhai", "山海", "上海"),
+        ] {
+            e.reset();
+            type_in(&mut e, typed);
+            let view = e.view();
+            println!("{typed} hint={} {:?}", view.hint, view.items);
+            assert_eq!(view.items[0], original);
+            assert!(view.items.iter().any(|word| word == alternative));
+        }
+        e.reset();
+        type_in(&mut e, "chuangjie");
+        assert!(choose(&mut e, "创").is_none());
+        let c = choose(&mut e, "界").unwrap();
+        e.inserted(c);
+        type_in(&mut e, "cj");
+        assert_eq!(e.view().items[0], "创界");
+        assert!(e.view().hint.contains("chuang jie"));
     }
     #[test]
     fn common_spellings() {

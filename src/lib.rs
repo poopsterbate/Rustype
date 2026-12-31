@@ -13,5 +13,6 @@ mod popup;
 mod resources;
 #[cfg(windows)]
 mod settings;
+mod spelling;
 #[cfg(windows)]
 mod tsf;

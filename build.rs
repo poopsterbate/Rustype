@@ -7,7 +7,11 @@ use std::{
     path::PathBuf,
 };
 
+#[path = "src/spelling.rs"]
+mod spelling;
+
 fn main() {
+    println!("cargo:rerun-if-changed=src/spelling.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     english_index(&out);
     for name in ["emoji-keys", "emoji-icons"] {
@@ -89,13 +93,43 @@ fn main() {
     let mut idx = Vec::new();
     let mut buf = Vec::new();
     let mut previous = "";
+    let mut short = Vec::new();
+    let mut slot = 0u32;
     for (code, weight, text, ends) in &rows {
         if previous != code {
             idx.extend((buf.len() as u32).to_le_bytes());
             buf.push(code.len() as u8);
             buf.extend(code.as_bytes());
             previous = code;
+            slot = 0;
         }
+        let n = ends.count_ones();
+        let floor = match n {
+            2 => 0,
+            3 => 500,
+            _ => 10000,
+        };
+        if weight.0 >= floor
+            && slot < 256
+            && let Some(key) = spelling::initials(code, *ends)
+        {
+            // Reference an existing dictionary group and entry. Don't store
+            // another copy of the Hanzi, Pinyin or syllable boundaries.
+            let group = idx.len() / 4 - 1;
+            assert!(group < 1 << 24);
+            let rank = if matches!(text.as_str(), "神经病" | "你好") {
+                u32::MAX
+            } else {
+                weight.0
+            };
+            short.push((
+                key,
+                std::cmp::Reverse(rank),
+                ((group as u32) << 8) | slot,
+                n,
+            ));
+        }
+        slot += 1;
         // Most frequencies fit in one byte. The last boundary follows
         // from the spelling length, so only encode internal boundaries.
         let mut w = weight.0;
@@ -116,16 +150,31 @@ fn main() {
     use std::hash::{DefaultHasher, Hasher};
     let mut pack = vec![0u8; 8];
     let words = pack.len() + idx.len();
-    let icons = words + buf.len();
+    let shortcuts = words + buf.len();
     pack.extend(idx);
     pack.extend(buf);
+    short.sort_unstable();
+    let (mut last, mut count) = (0, 0);
+    for (key, _, reference, n) in short {
+        if key != last {
+            count = 0;
+            last = key;
+        }
+        if count >= if n == 2 { 10 } else { 6 } {
+            continue;
+        }
+        pack.extend(key.to_le_bytes());
+        pack.extend(reference.to_le_bytes());
+        count += 1;
+    }
+    let icons = pack.len();
     pack.extend(fs::read("data/emoji.pngs").unwrap());
     let mut hash = DefaultHasher::new();
     hash.write(&pack[8..]);
     let id = hash.finish();
     pack[..8].copy_from_slice(&id.to_le_bytes());
     fs::write(out.join("layout.rs"), format!(
-        "const WORDS: usize = {words}; const ICONS: usize = {icons}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
+        "const WORDS: usize = {words}; const SHORTCUTS: usize = {shortcuts}; const ICONS: usize = {icons}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
     fs::write(out.join("Rustype.dat"), pack).unwrap();
     // Only a few hundred distinct endings need to be checked for a prefix.
     fs::write(

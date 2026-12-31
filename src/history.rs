@@ -9,6 +9,10 @@ const EXACT: &str = "SELECT written, ends FROM choices WHERE code=?1 AND (ends &
 const PREDICT: &str = "SELECT code,written,ends FROM choices
      WHERE code>?1 AND code<?2 AND (ends & ?3)=?3 AND (ends & ?4)=0
      ORDER BY priority DESC, uses DESC, recent DESC LIMIT 32";
+const INITIALS: &str = "SELECT s.code,s.written,c.ends FROM initials AS s
+    JOIN choices AS c ON c.code=s.code AND c.written=s.written
+    WHERE s.shortcut=?1 ORDER BY c.priority DESC,c.uses DESC,c.recent DESC LIMIT 16";
+const INDEX_WORD: &str = "INSERT OR IGNORE INTO initials(shortcut,code,written) VALUES(?1,?2,?3)";
 
 impl History {
     pub fn local() -> Option<Self> {
@@ -24,7 +28,7 @@ impl History {
         Self::open(&dir.join("choices.sqlite3")).ok()
     }
     pub fn open(path: &Path) -> Result<Self> {
-        let db = Connection::open(path)?;
+        let mut db = Connection::open(path)?;
         db.busy_timeout(Duration::from_millis(4))?;
         // WAL keeps another app reading while a choice is recorded. Avoid
         // forcing a synchronous disk flush inside each TSF edit session.
@@ -44,7 +48,59 @@ impl History {
         // worker when hot-reloading and never fabricates or commits input.
         db.prepare_cached(EXACT)?;
         db.prepare_cached(PREDICT)?;
+        // Index existing selections once, before the session starts. A busy
+        // database must not prevent normal learning or direct Pinyin input.
+        if db.prepare(INITIALS).is_err() {
+            let _ = Self::index_existing(&mut db);
+        }
         Ok(Self(db))
+    }
+
+    fn index_existing(db: &mut Connection) -> Result<()> {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS initials(
+            shortcut INTEGER NOT NULL,code TEXT NOT NULL,written TEXT NOT NULL,
+            PRIMARY KEY(shortcut,code,written)) WITHOUT ROWID;",
+        )?;
+        {
+            let mut insert = tx.prepare(INDEX_WORD)?;
+            let mut select = tx.prepare(
+                "SELECT code,written,ends FROM choices WHERE length(written) BETWEEN 2 AND 6",
+            )?;
+            let mut rows = select.query([])?;
+            while let Some(row) = rows.next()? {
+                let code: String = row.get(0)?;
+                let ends = row.get::<_, i64>(2)? as u64;
+                if let Some(key) = crate::spelling::initials(&code, ends) {
+                    insert.execute(params![key, code, row.get::<_, String>(1)?])?;
+                }
+            }
+        }
+        tx.commit()
+    }
+    pub fn abbreviated(&self, key: u32) -> Result<Vec<Choice>> {
+        let mut stmt = self.0.prepare_cached(INITIALS)?;
+        let rows = stmt.query_map([key], |r| {
+            Ok(Choice {
+                prediction: Some(r.get(0)?),
+                text: r.get(1)?,
+                ends: r.get::<_, i64>(2)? as u64,
+            })
+        })?;
+        Ok(rows
+            .flatten()
+            .filter(|c| {
+                let code = c.prediction.as_deref().unwrap_or_default();
+                c.ends != 0
+                    && c.len() == code.len()
+                    && c.text.chars().count() == c.ends.count_ones() as usize
+                    && c.text
+                        .chars()
+                        .all(|x| matches!(x,'㐀'..='鿿'|'𠀀'..='\u{323af}'))
+                    && crate::spelling::initials(code, c.ends) == Some(key)
+            })
+            .collect())
     }
 
     pub fn get(&self, code: &str, required: u64) -> Result<Vec<Choice>> {
@@ -135,7 +191,30 @@ impl History {
                 clear.execute([code])?;
                 upsert.execute(params![code, whole, ends as i64, true])?;
             }
+            if let Some(key) = crate::spelling::initials(code, ends)
+                && let Ok(mut stmt) = tx.prepare_cached(INDEX_WORD)
+            {
+                stmt.execute(params![key, code, whole])?;
+            }
         }
         tx.commit()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn backfill_indexes_previous_selections() {
+        let mut h = History::open(Path::new(":memory:")).unwrap();
+        h.0.execute_batch(
+            "DROP TABLE initials;
+            INSERT INTO choices VALUES ('chuangjie','创界',576,3,1,1);",
+        )
+        .unwrap();
+        History::index_existing(&mut h.0).unwrap();
+        let key = crate::spelling::initials("cj", u64::MAX).unwrap();
+        assert_eq!(h.abbreviated(key).unwrap()[0].text, "创界");
+        assert_eq!(h.get("chuangjie", 0).unwrap()[0].text, "创界");
     }
 }

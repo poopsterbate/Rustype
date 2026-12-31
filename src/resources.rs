@@ -88,8 +88,11 @@ impl Resources {
         let data = self.bytes();
         (
             data.get(8..WORDS).unwrap_or(&[]),
-            data.get(WORDS..ICONS).unwrap_or(&[]),
+            data.get(WORDS..SHORTCUTS).unwrap_or(&[]),
         )
+    }
+    pub fn shortcuts(&self) -> &[u8] {
+        self.bytes().get(SHORTCUTS..ICONS).unwrap_or(&[])
     }
     pub fn icons(&self) -> &[u8] {
         self.bytes().get(ICONS..).unwrap_or(&[])
