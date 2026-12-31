@@ -3,6 +3,36 @@
 use super::*;
 use windows_sys::Win32::System::Registry::*;
 
+// RichEdit may load the user's real service alongside our explicitly
+// activated test instance. Do not apply test-only settings to both.
+thread_local! {
+    static EXISTING: std::cell::RefCell<Vec<HWND>> = const {std::cell::RefCell::new(Vec::new())};
+}
+unsafe fn candidate(w: HWND) -> bool {
+    let mut name = [0u16; 96];
+    let n = GetClassNameW(w, name.as_mut_ptr(), 96);
+    String::from_utf16_lossy(&name[..n as usize]).starts_with("Rustype.Candidates.")
+}
+pub(super) unsafe fn exclude_existing() {
+    unsafe extern "system" fn remember(w: HWND, _: isize) -> i32 {
+        if candidate(w) {
+            EXISTING.with_borrow_mut(|list| list.push(w));
+        }
+        1
+    }
+    EnumThreadWindows(
+        windows_sys::Win32::System::Threading::GetCurrentThreadId(),
+        Some(remember),
+        0,
+    );
+    println!(
+        "Pre-existing Rustype windows excluded from private settings: {}",
+        EXISTING.with_borrow(Vec::len)
+    );
+}
+pub(super) unsafe fn owned(w: HWND) -> bool {
+    candidate(w) && !EXISTING.with_borrow(|list| list.contains(&w))
+}
 pub(super) struct TemporaryKey(Vec<u16>, HKEY);
 impl Drop for TemporaryKey {
     fn drop(&mut self) {
@@ -16,9 +46,7 @@ impl Drop for TemporaryKey {
 }
 unsafe fn notify() {
     unsafe extern "system" fn update(w: HWND, _: isize) -> i32 {
-        let mut name = [0u16; 96];
-        let n = GetClassNameW(w, name.as_mut_ptr(), 96);
-        if String::from_utf16_lossy(&name[..n as usize]).starts_with("Rustype.Candidates.") {
+        if owned(w) {
             SendMessageW(w, WM_SETTINGCHANGE, 0, 0);
         }
         1

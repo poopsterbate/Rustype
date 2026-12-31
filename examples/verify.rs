@@ -95,11 +95,7 @@ unsafe fn press(keys: &Keys, k: u8) -> Result<std::time::Duration> {
 }
 unsafe fn popup_visible() -> bool {
     unsafe extern "system" fn check(w: HWND, found: isize) -> i32 {
-        let mut buf = [0u16; 96];
-        let n = GetClassNameW(w, buf.as_mut_ptr(), 96);
-        if IsWindowVisible(w) != 0
-            && String::from_utf16_lossy(&buf[..n as usize]).starts_with("Rustype.Candidates.")
-        {
+        if IsWindowVisible(w) != 0 && key_tests::owned(w) {
             *(found as *mut bool) = true;
             return 0;
         }
@@ -231,6 +227,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
     let mut old = TF_INPUTPROCESSORPROFILE::default();
     if background {
         println!("Private client id {app_id}");
+        key_tests::exclude_existing();
         // With Rustype selected, RichEdit can attach the installed language
         // button before the staged service starts. Only detach that duplicate
         // on this private test thread, so GetItem observes the fixture.
