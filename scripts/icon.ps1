@@ -16,8 +16,9 @@ $images=foreach($s in $sizes) {
     $tile.AddArc(36,36,28,28,0,90)
     $tile.AddArc(0,36,28,28,90,90)
     $tile.CloseFigure()
-    $g.FillPath([Drawing.Brushes]::White,$tile)
-    $leg=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(222,25,39))
+    $paper=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(27,28,32))
+    $g.FillPath($paper,$tile)
+    $leg=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(255,69,76))
     for($i=0;$i -lt $strokes.Count;$i++) {
         $coords=[int[]]($strokes[$i].Split(' '))
         $stroke=[Drawing.Drawing2D.GraphicsPath]::new()
@@ -25,14 +26,14 @@ $images=foreach($s in $sizes) {
             $stroke.AddBezier($coords[$j],$coords[$j+1],$coords[$j+2],$coords[$j+3],
                 $coords[$j+4],$coords[$j+5],$coords[$j+6],$coords[$j+7])
         }
-        $ink=if($i -eq $strokes.Count-1){$leg}else{[Drawing.Brushes]::Black}
+        $ink=if($i -eq $strokes.Count-1){$leg}else{[Drawing.Brushes]::White}
         $g.FillPath($ink,$stroke)
         $stroke.Dispose()
     }
     $stream=[IO.MemoryStream]::new()
     $bmp.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
     ,$stream.ToArray()
-    foreach($obj in $stream,$leg,$tile,$g,$bmp){$obj.Dispose()}
+    foreach($obj in $stream,$paper,$leg,$tile,$g,$bmp){$obj.Dispose()}
 }
 $writer=[IO.BinaryWriter]::new([IO.File]::Create($Path))
 try {

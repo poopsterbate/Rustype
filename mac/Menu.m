@@ -9,7 +9,7 @@ static NSBitmapImageRep *draw(NSArray<NSArray<NSString *> *> *strokes, int size,
     NSAffineTransform *transform=[NSAffineTransform transform];
     [transform translateXBy:0 yBy:size];[transform scaleXBy:size/64.0 yBy:-size/64.0];[transform concat];
     if(!menu){
-        [NSColor.whiteColor setFill];
+        [[NSColor colorWithSRGBRed:27./255 green:28./255 blue:32./255 alpha:1] setFill];
         [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(0,0,64,64) xRadius:14 yRadius:14] fill];
     }
     for(NSArray<NSString *> *coords in strokes) {
@@ -21,8 +21,9 @@ static NSBitmapImageRep *draw(NSArray<NSArray<NSString *> *> *strokes, int size,
                  controlPoint2:NSMakePoint(coords[i+2].doubleValue,coords[i+3].doubleValue)];
         }
         [path closePath];
-        NSColor *ink=(!menu && coords==strokes.lastObject)?
-            [NSColor colorWithSRGBRed:222./255 green:25./255 blue:39./255 alpha:1]:NSColor.blackColor;
+        NSColor *ink=menu?NSColor.blackColor:NSColor.whiteColor;
+        if(!menu && coords==strokes.lastObject)
+            ink=[NSColor colorWithSRGBRed:1 green:69./255 blue:76./255 alpha:1];
         [ink setFill];[path fill];
     }
     [NSGraphicsContext restoreGraphicsState];
