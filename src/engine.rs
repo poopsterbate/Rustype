@@ -4,7 +4,6 @@ use crate::{
     history::History,
     resources::Resources,
 };
-use std::collections::HashSet;
 
 pub const PAGE: usize = 5;
 const MAX: usize = 63;
@@ -94,38 +93,45 @@ fn mask(n: usize) -> u64 {
 // Find an exact cover of the spelling. Edges are whole dictionary words.
 // Each boundary written by the user is mandatory. The cost favors common
 // words over accidental chains of characters with very short syllables.
-fn paths(resources: &Resources, code: &str, required: u64) -> Vec<Option<(f64, Choice)>> {
+#[derive(Clone, Copy)]
+struct PathStep<'a> {
+    cost: f64,
+    ends: u64,
+    word: &'a [u8],
+    next: usize,
+}
+
+fn paths<'a>(
+    resources: &'a Resources,
+    code: &str,
+    required: u64,
+) -> [Option<PathStep<'a>>; MAX + 1] {
     let n = code.len();
-    let mut best = vec![None; n + 1];
-    best[n] = Some((
-        0.,
-        Choice {
-            text: String::new(),
-            ends: 0,
-            prediction: None,
-        },
-    ));
+    let mut best = [None; MAX + 1];
+    best[n] = Some(PathStep {
+        cost: 0.,
+        ends: 0,
+        word: &[],
+        next: n,
+    });
     for i in (0..n).rev() {
         for j in (i + 1..=n).rev() {
-            let Some((tail_cost, tail)) = &best[j] else {
-                continue;
-            };
+            let Some(tail) = best[j] else { continue };
             let need = ((required & mask(j)) >> i) & !1;
-            let Some((text, ends, w)) = dictionary::matches(resources, &code[i..j], need).next()
+            let Some((word, ends, w, _, false)) =
+                dictionary::tokens(resources, &code[i..j], need).next()
             else {
                 continue;
             };
-            let single = ends.count_ones() == 1;
-            let cost = tail_cost + if single { 23. } else { 18. } - (w.max(1) as f64).ln();
-            if best[i].as_ref().is_none_or(|(c, _)| cost < *c) {
-                best[i] = Some((
+            let cost =
+                tail.cost + if ends.count_ones() == 1 { 23. } else { 18. } - (w.max(1) as f64).ln();
+            if best[i].is_none_or(|step| cost < step.cost) {
+                best[i] = Some(PathStep {
                     cost,
-                    Choice {
-                        text: format!("{text}{}", tail.text),
-                        ends: ends | (tail.ends << (j - i)),
-                        prediction: None,
-                    },
-                ));
+                    ends: ends | (tail.ends << (j - i)),
+                    word,
+                    next: j,
+                });
             }
         }
     }
@@ -147,7 +153,9 @@ fn predictions(
     let mut result = history
         .and_then(|h| h.predict(code, required).ok())
         .unwrap_or_default();
-    let mut ranked = Vec::new();
+    // Retain only the visible completion pages, even for a common
+    // initial with many possible final syllables.
+    let mut ranked = Vec::with_capacity(3 * PAGE);
     for start in n.saturating_sub(5)..n {
         if required & !mask(start) != 0 {
             continue;
@@ -171,17 +179,23 @@ fn predictions(
                 } else {
                     freq
                 };
-                ranked.push((std::cmp::Reverse(weight), key.clone(), text, ends));
+                let item = (std::cmp::Reverse(weight), key.clone(), text, ends);
+                let place = ranked.partition_point(|x| x <= &item);
+                if place < 3 * PAGE {
+                    if ranked.len() == 3 * PAGE {
+                        ranked.pop();
+                    }
+                    ranked.insert(place, item);
+                }
             }
         }
     }
-    ranked.sort_unstable();
     result.extend(
         ranked
             .into_iter()
             .take(3 * PAGE)
             .map(|(_, key, text, ends)| Choice {
-                text: text.to_owned(),
+                text,
                 ends,
                 prediction: Some(key),
             }),
@@ -215,7 +229,7 @@ fn missing_g(resources: &Resources, code: &str, required: u64, mut floor: u32) -
         {
             floor = weight;
             best = Some(Choice {
-                text: text.to_owned(),
+                text,
                 ends,
                 prediction: Some(key.clone()),
             });
@@ -240,17 +254,36 @@ fn lookup(
     code: &str,
     required: u64,
     history: Option<&History>,
-) -> Vec<Choice> {
-    let mut list = Vec::new();
+    list: &mut Vec<Choice>,
+) {
+    list.clear();
     if code.is_empty() {
-        return list;
+        return;
     }
+    // Use one short read snapshot for the entire candidate list. Reopening
+    // the WAL for every prefix is costly and can mix different revisions.
+    let _read = history.and_then(|h| h.snapshot().ok());
     let mut demoted = Vec::new();
     let best = paths(resources, code, required);
-    let mut seen = HashSet::new();
+    // Most dictionary hits are distinct. Don't allocate a second copy of
+    // each candidate just to check membership. This tiny filter has no
+    // false negatives, and collisions go through an exact text comparison.
+    let mut filter = [0u64; 16];
+    let mut unique = |text: &str, shown: &[Choice], lower: &[Choice]| {
+        let tag = text
+            .bytes()
+            .fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize));
+        let slot = &mut filter[(tag >> 6) & 15];
+        let bit = 1u64 << (tag & 63);
+        if *slot & bit != 0 && shown.iter().chain(lower).any(|c| c.text == text) {
+            return false;
+        }
+        *slot |= bit;
+        true
+    };
     // Show normal syllable boundaries first. For example, chuang|jie
     // must come before a possible but unlikely chuang|ji|e split.
-    let preferred = best[0].as_ref().map_or(0, |(_, word)| word.ends);
+    let preferred = best[0].map_or(0, |word| word.ends);
     let aligned = |len: &usize| preferred & (1 << *len) != 0;
     let lengths = (1..=code.len()).rev();
     for len in lengths
@@ -272,7 +305,7 @@ fn lookup(
             && let Ok(learned) = h.ranked(key, need)
         {
             for (choice, lower) in learned {
-                if seen.insert(choice.text.clone()) {
+                if unique(&choice.text, list, &demoted) {
                     if lower {
                         demoted.push(choice)
                     } else {
@@ -284,14 +317,15 @@ fn lookup(
         if exact && best[0].is_some() && list.len() < PAGE {
             let floor = raw.peek().map_or(0, |entry| entry.2);
             if let Some(word) = missing_g(resources, code, required, floor)
-                && seen.insert(word.text.clone())
+                && unique(&word.text, list, &demoted)
             {
                 // Exact readings and personal selections retain first place.
-                if let Some((text, ends, _)) = raw.peek().copied()
-                    && seen.insert(text.to_owned())
+                if let Some((text, ends, _)) = raw.peek().cloned()
+                    && text != word.text
+                    && unique(&text, list, &demoted)
                 {
                     list.push(Choice {
-                        text: text.to_owned(),
+                        text,
                         ends,
                         prediction: None,
                     });
@@ -301,7 +335,7 @@ fn lookup(
         }
         if exact && raw.peek().is_none() && list.is_empty() {
             for word in predictions(resources, code, required, history) {
-                if seen.insert(word.text.clone()) {
+                if unique(&word.text, list, &demoted) {
                     list.push(word)
                 }
             }
@@ -310,25 +344,37 @@ fn lookup(
         // Don't fabricate a two-character name from two unrelated syllables.
         if exact
             && raw.peek().is_none()
-            && let Some((_, sentence)) = &best[0]
+            && let Some(sentence) = best[0]
             && sentence.ends.count_ones() >= 3
         {
             let valid = best.iter().enumerate().fold(0u64, |mask, (i, entry)| {
                 mask | (u64::from(entry.is_some()) << i)
             });
             for choice in crate::sentence::rank(resources, code, required, valid) {
-                if seen.insert(choice.text.clone()) {
+                if unique(&choice.text, list, &demoted) {
                     list.push(choice);
                 }
             }
-            if list.len() < 3 && seen.insert(sentence.text.clone()) {
-                list.push(sentence.clone());
+            if list.len() < 3 {
+                let mut text = String::with_capacity(sentence.ends.count_ones() as usize * 3);
+                let mut part = sentence;
+                while !part.word.is_empty() {
+                    dictionary::append(resources.symbols(), part.word, &mut text);
+                    part = best[part.next].unwrap();
+                }
+                if unique(&text, list, &demoted) {
+                    list.push(Choice {
+                        text,
+                        ends: sentence.ends,
+                        prediction: None,
+                    });
+                }
             }
         }
         for (text, ends, _) in raw {
-            if seen.insert(text.to_owned()) {
+            if unique(&text, list, &demoted) {
                 list.push(Choice {
-                    text: text.to_owned(),
+                    text,
                     ends,
                     prediction: None,
                 })
@@ -337,7 +383,6 @@ fn lookup(
     }
     let at = list.len().min(PAGE - 1);
     list.splice(at..at, demoted);
-    list
 }
 
 impl Engine {
@@ -442,11 +487,12 @@ impl Engine {
     fn refresh(&mut self) {
         let start = self.consumed();
         self.cursor = 0;
-        self.choices = lookup(
+        lookup(
             &self.resources,
             &self.code[start..],
             (self.required >> start) & !1,
             self.history.as_ref(),
+            &mut self.choices,
         );
         if !self.hide_emoji && start == 0 && !self.choices.is_empty() {
             // Only completed words qualify. A partial syllable or an emoji
@@ -527,7 +573,7 @@ impl Engine {
         {
             return None;
         }
-        if let Some((reading, _)) = self.resources.reference(&choice.text, key) {
+        if let Some(reading) = self.resources.reference(&choice.text, key) {
             return Some(reading);
         }
         let syllables = spaced(key, choice.ends);
@@ -543,11 +589,7 @@ impl Engine {
             let entry = self
                 .resources
                 .reference(c.encode_utf8(&mut [0; 4]), syllable);
-            result.push_str(
-                entry
-                    .as_ref()
-                    .map_or(syllable, |(reading, _)| reading.as_str()),
-            );
+            result.push_str(entry.as_deref().unwrap_or(syllable));
         }
         (chars.next().is_none() && !result.is_empty()).then_some(result)
     }
@@ -1069,6 +1111,38 @@ mod tests {
         }
         e.handle(Action::Choose(i % PAGE))
     }
+    #[test]
+    fn context_is_scoped_to_a_complete_reading() {
+        let mut e = fresh();
+        for (spelling, want) in [
+            ("wozaishanghaigongzuo", "我在上海工作"),
+            ("womenmingtianjian", "我们明天见"),
+            ("woxiangqubeijing", "我想去北京"),
+        ] {
+            type_in(&mut e, spelling);
+            assert_eq!(e.choices[0].text, want);
+            let mut words = std::collections::HashSet::new();
+            assert!(
+                e.choices.iter().all(|c| words.insert(&c.text)),
+                "{spelling}"
+            );
+            e.reset();
+        }
+        type_in(&mut e, "xi'anren");
+        assert!(
+            e.choices
+                .iter()
+                .all(|c| c.len() < 2 || c.ends & (1 << 2) != 0)
+        );
+        e.reset();
+        type_in(&mut e, "zhongqing");
+        assert!(!e.choices.iter().any(|c| c.text == "重庆"));
+        e.reset();
+        type_in(&mut e, "chongqing");
+        assert_eq!(e.choices[0].text, "重庆");
+        assert!(e.view().hint.contains("chóng qìng"));
+    }
+
     #[test]
     fn manual_adjustments_preserve_builtin_words() {
         use Preference::*;

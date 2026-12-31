@@ -8,53 +8,95 @@ use crate::{
 
 const UNKNOWN: u16 = u16::MAX;
 const WIDTH: usize = 6;
-const HEADER: usize = 65536 * 4;
+const STRIDE: usize = 7;
+const CLASSES: usize = 65536 * STRIDE;
+const HEADER: usize = CLASSES + 65536;
 
 #[derive(Clone, Copy)]
 struct Node<'a> {
     score: i32,
     ends: u64,
-    text: &'a str,
+    text: &'a [u8],
     id: u16,
     parent: (u8, u8),
 }
 const EMPTY: Node<'static> = Node {
     score: i32::MIN,
     ends: 0,
-    text: "",
+    text: &[],
     id: 0,
     parent: (0, 0),
 };
 
 fn offset(model: &[u8], id: usize) -> usize {
-    let i = id * 4;
+    let i = id * STRIDE;
     HEADER
         + usize::from(model[i])
         + (usize::from(model[i + 1]) << 8)
         + (usize::from(model[i + 2]) << 16)
 }
+// Skip to the last block whose preceding ID is smaller than the target.
+// Each block holds at most 32 delta-coded transitions.
+fn residual(row: &[u8], id: u16) -> i32 {
+    if row.is_empty() {
+        return 0;
+    }
+    let read = |data: &[u8]| u16::from_le_bytes([data[0], data[1]]);
+    let (skip, body) = row[2..].split_at(usize::from(read(row)) * 4);
+    let blocks = skip.as_chunks::<4>().0;
+    let k = blocks.partition_point(|p| read(p) < id);
+    let (mut prev, mut pos) = if k == 0 {
+        (0, 0)
+    } else {
+        let entry = &blocks[k - 1];
+        (read(entry), usize::from(read(&entry[2..])))
+    };
+    while pos < body.len() {
+        let b = body[pos];
+        pos += 1;
+        let mut gap = u16::from((b & 127) >> 3);
+        if b >= 128 {
+            let second = body[pos];
+            pos += 1;
+            gap |= u16::from(second & 127) << 4;
+            if second >= 128 {
+                gap |= u16::from(body[pos]) << 11;
+                pos += 1;
+            }
+        }
+        prev += gap + 1;
+        if prev >= id {
+            return if prev == id {
+                8 * (i32::from(b & 7) + 1)
+            } else {
+                0
+            };
+        }
+    }
+    0
+}
 fn boost(model: &[u8], prev: u16, id: u16) -> i32 {
-    if prev == UNKNOWN || id == UNKNOWN {
+    if prev == UNKNOWN {
         return 0;
     }
     let n = prev as usize;
-    let pairs = model[offset(model, n)..offset(model, n + 1)]
-        .as_chunks::<3>()
-        .0;
-    if let Ok(k) = pairs.binary_search_by_key(&id, |p| u16::from_le_bytes([p[0], p[1]])) {
-        i32::from(pairs[k][2])
-    } else {
-        0
+    let backoff = -i32::from(model[n * STRIDE + 6]);
+    if id == UNKNOWN {
+        return backoff;
     }
+    let left = model[n * STRIDE + 4] as usize;
+    let right = model[id as usize * STRIDE + 5] as usize;
+    let class = model[CLASSES + left * 256 + right] as i8;
+    backoff + i32::from(class) + residual(&model[offset(model, n)..offset(model, n + 1)], id)
 }
 fn score(model: &[u8], id: u16, freq: u32, len: u32) -> i32 {
-    if id != UNKNOWN {
-        let penalty = if len == 1 && freq < 3000 { 28 } else { 0 };
-        -i32::from(model[id as usize * 4 + 3]) - penalty
+    let prior = if id != UNKNOWN {
+        -i32::from(model[id as usize * STRIDE + 3])
     } else {
         // Back off to the lexicon for rare words, names and longer phrases.
-        -174 + 4 * (freq.max(1).ilog2() as i32) - if len == 1 { 26 } else { 0 }
-    }
+        -174 + 4 * (freq.max(1).ilog2() as i32) - if len == 1 { 32 } else { 0 }
+    };
+    prior - 40 - 16 * len as i32
 }
 
 pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64) -> Vec<Choice> {
@@ -63,7 +105,8 @@ pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64)
     if model.len() < HEADER || n < 4 {
         return Vec::new();
     }
-    let mut beams = vec![[EMPTY; WIDTH]; n + 1];
+    // Compositions have at most 63 letters. Bound the workspace independently of the lexicon.
+    let mut beams = [[EMPTY; WIDTH]; 64];
     beams[0][0].score = 0;
     for i in 0..n {
         if beams[i][0].score == i32::MIN {
@@ -75,14 +118,22 @@ pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64)
             ends &= ends - 1;
             let need = (required & (u64::MAX >> (63 - j))) >> i & !1;
             let key = &code[i..j];
-            for (text, bits, freq, id) in dictionary::tokens(resources, key, need).take(24) {
-                let base = score(model, id, freq, bits.count_ones()) - 45;
+            for (text, bits, freq, id, only) in dictionary::tokens(resources, key, need).take(24) {
+                let base = score(model, id, freq, bits.count_ones())
+                    - dictionary::reading_cost(resources.symbols(), text)
+                    - if only {
+                        if freq == 0 { 32 } else { 8 }
+                    } else if text.len() > 2 && freq < 32 {
+                        12
+                    } else {
+                        0
+                    };
                 for k in 0..WIDTH {
                     let prev = beams[i][k];
                     if prev.score == i32::MIN {
                         break;
                     }
-                    let delta = boost(model, prev.id, id) * 11 / 8;
+                    let delta = boost(model, prev.id, id);
                     let value = prev.score + base + delta;
                     let row = &mut beams[j];
                     if value <= row[WIDTH - 1].score {
@@ -103,10 +154,10 @@ pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64)
     }
     let mut results: Vec<Choice> = Vec::new();
     for root in beams[n] {
-        if root.score == i32::MIN || results.len() == 3 {
+        if root.score == i32::MIN || results.len() == 4 {
             break;
         }
-        let mut parts = [""; 64];
+        let mut parts = [&[][..]; 64];
         let mut pos = parts.len();
         let mut node = root;
         while !node.text.is_empty() {
@@ -114,7 +165,10 @@ pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64)
             parts[pos] = node.text;
             node = beams[node.parent.0 as usize][node.parent.1 as usize];
         }
-        let text = parts[pos..].concat();
+        let mut text = String::with_capacity(root.ends.count_ones() as usize * 3);
+        for part in &parts[pos..] {
+            dictionary::append(resources.symbols(), part, &mut text);
+        }
         if !results.iter().any(|r| r.text == text) {
             results.push(Choice {
                 text,
@@ -124,4 +178,37 @@ pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64)
         }
     }
     results
+}
+
+#[test]
+fn every_compressed_transition_is_searchable() {
+    let r = Resources::default();
+    let model = r.context();
+    assert_eq!(offset(model, 65535), model.len());
+    for i in 0..65535 {
+        let row = &model[offset(model, i)..offset(model, i + 1)];
+        if row.is_empty() {
+            continue;
+        }
+        let skip = u16::from_le_bytes([row[0], row[1]]) as usize;
+        let mut stream = row[2 + 4 * skip..].iter();
+        let mut prev = 0;
+        while let Some(&b) = stream.next() {
+            let mut value = u32::from(b & 127);
+            let mut next = b;
+            let mut shift = 7;
+            while next & 128 != 0 {
+                next = *stream.next().unwrap();
+                value |= u32::from(next & 127) << shift;
+                shift += 7;
+            }
+            let id = prev + 1 + (value >> 3);
+            assert!(id < 65535);
+            assert_eq!(residual(row, id as u16), ((value & 7) + 1) as i32 * 8);
+            if id > prev + 1 {
+                assert_eq!(residual(row, (id - 1) as u16), 0);
+            }
+            prev = id;
+        }
+    }
 }

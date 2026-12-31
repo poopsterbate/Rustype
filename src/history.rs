@@ -79,6 +79,9 @@ impl History {
         }
         tx.commit()
     }
+    pub fn snapshot(&self) -> Result<rusqlite::Transaction<'_>> {
+        self.0.unchecked_transaction()
+    }
     pub fn abbreviated(&self, key: u32) -> Result<Vec<Choice>> {
         let mut stmt = self.0.prepare_cached(INITIALS)?;
         let rows = stmt.query_map([key], |r| {

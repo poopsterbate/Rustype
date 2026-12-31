@@ -94,10 +94,13 @@ impl Resources {
     pub fn ready(&self) -> bool {
         self.bytes().len() == LENGTH && self.bytes()[..8] == BUILD.to_le_bytes()
     }
+    pub fn symbols(&self) -> &[u8] {
+        self.bytes().get(8..DIRECTORY).unwrap_or_default()
+    }
     pub fn dictionary(&self) -> (&[u8], &[u8]) {
         let data = self.bytes();
         (
-            data.get(8..WORDS).unwrap_or(&[]),
+            data.get(DIRECTORY..WORDS).unwrap_or(&[]),
             data.get(WORDS..SHORTCUTS).unwrap_or(&[]),
         )
     }
@@ -120,10 +123,10 @@ impl Resources {
     }
     // The first key is the candidate text. Only decode the sound tokens
     // for matching words, checking the actual spelling for polyphones.
-    pub(crate) fn reference(&self, word: &str, code: &str) -> Option<(String, &str)> {
+    pub(crate) fn reference(&self, word: &str, code: &str) -> Option<String> {
         let mut first = None;
-        self.visit(word, code, |reading, gloss| {
-            first = Some((reading, gloss));
+        self.lookup(word, code, HINT_INDEX, HINT_RECORDS, |reading, _| {
+            first = Some(reading);
             false
         });
         first
@@ -134,12 +137,22 @@ impl Resources {
         &'a self,
         word: &str,
         code: &str,
+        take: impl FnMut(String, &'a str) -> bool,
+    ) -> Option<()> {
+        self.lookup(word, code, GLOSSARY_INDEX, DEFINITIONS, take)
+    }
+    fn lookup<'a>(
+        &'a self,
+        word: &str,
+        code: &str,
+        index: usize,
+        records: usize,
         mut take: impl FnMut(String, &'a str) -> bool,
     ) -> Option<()> {
         let data = self.bytes();
-        let offsets = data.get(GLOSSARY_INDEX..DEFINITIONS)?;
+        let offsets = data.get(index..records)?;
         let at = |i: usize| {
-            DEFINITIONS + u32::from_le_bytes(offsets[4 * i..4 * i + 4].try_into().unwrap()) as usize
+            records + u32::from_le_bytes(offsets[4 * i..4 * i + 4].try_into().unwrap()) as usize
         };
         let record = |i: usize| data.get(at(i)..at(i + 1));
         let count = offsets.len() / 4 - 1;
@@ -166,7 +179,7 @@ impl Resources {
             let mut tones = String::with_capacity(7 * n as usize);
             for token in tokens.as_chunks::<2>().0 {
                 let pos = REFERENCES + u16::from_le_bytes(*token) as usize;
-                let entry = data.get(pos..GLOSSARY_INDEX)?;
+                let entry = data.get(pos..HINT_INDEX)?;
                 let (plain, rest) = entry[2..].split_at_checked(entry[0] as usize)?;
                 if !code.is_empty() {
                     let Some(rest) = remaining.strip_prefix(plain) else {
