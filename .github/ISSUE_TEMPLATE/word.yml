@@ -1,0 +1,20 @@
+name: Word or language pack / 词条或语言包
+description: Suggest a reading, correction, missing word or new pack / 建议读音、纠错、补词或新语言包
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language or pack / 语言或语言包
+    validations:
+      required: true
+  - type: textarea
+    id: word
+    attributes:
+      label: Example, desired result and explanation / 例子、期望结果和说明
+      description: Use a public example. Do not attach your personal dictionary. 请使用公开例子，不要附上个人词库。
+    validations:
+      required: true
+  - type: input
+    id: provenance
+    attributes:
+      label: Source and license if proposing data / 数据来源和许可（如有）

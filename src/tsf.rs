@@ -221,12 +221,12 @@ impl Write {
                 return Err(E_FAIL.into());
             }
             let mut shifted = 0;
-            let count = prefix.len() as i32;
+            let count = prefix.encode_utf16().count() as i32;
             range.ShiftStart(ec, -count, &mut shifted, std::ptr::null())?;
             if shifted != -count {
                 return Err(E_FAIL.into());
             }
-            let mut buf = vec![0u16; prefix.len()];
+            let mut buf = vec![0u16; count as usize];
             let mut got = 0;
             range.GetText(ec, 0, &mut buf, &mut got)?;
             if got as usize != buf.len() || !prefix.encode_utf16().eq(buf) {

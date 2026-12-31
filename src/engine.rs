@@ -658,19 +658,11 @@ impl Engine {
     fn suggest_word(&self, text: &str, completions: bool, emoji: bool) -> Word {
         let mut base = Word::suggest(text, completions, emoji);
         if base.symbol.is_some()
+            || base.exact
+            || self.packs.iter().next().is_none()
             || text.len() > 80
             || text.is_empty()
             || !text.chars().all(char::is_alphabetic)
-        {
-            return base;
-        }
-        // A complete English word must not cause a new popup in a second language.
-        if text.is_ascii()
-            && completions
-            && base.items.is_empty()
-            && text.len() >= 2
-            && self.packs.iter().next().is_some()
-            && crate::english::listed(&text.to_ascii_lowercase())
         {
             return base;
         }
@@ -679,7 +671,7 @@ impl Engine {
                 continue;
             }
             let extra = p.suggest(text, completions, false);
-            if p.exact(text) {
+            if extra.exact {
                 return extra;
             }
             if !base.tracking() {

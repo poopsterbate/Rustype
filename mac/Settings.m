@@ -99,7 +99,8 @@ static NSString *KeyName(NSEvent *event) {
             if(!TranslationDelayMs())[Prefs() setInteger:700 forKey:@"HoverMs"];
             [Prefs() setBool:index==2 forKey:@"TranslateOnPause"];
         }
-    }else if(sender.kind==RTSwitch)[Prefs() setBool:!sender.chosen forKey:key];
+    }else if([key hasPrefix:@"Pack."])[Prefs() setInteger:sender.chosen?0:1 forKey:key];
+    else if(sender.kind==RTSwitch)[Prefs() setBool:!sender.chosen forKey:key];
     else [Prefs() setInteger:index forKey:key];
     [self notify];[self draw];
 }

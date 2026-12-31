@@ -423,13 +423,13 @@ namespace Rustype {
         }
         bool HasPack { get {return Array.IndexOf(prefs.Packs,1)>=0;} }
         void Typing(Panel body) {
+            if(!quick)body.Children.Add(Row("Chinese output","Full Pinyin",ScriptPicker()));
             if(!quick)for(int i=0;i<prefs.Packs.Length;i++) {
                 int index=i;
                 var name=Lang.PackNames[i];
                 var toggle=Switch(name,prefs.Packs[i]==1,()=>{prefs.Packs[index]=1-prefs.Packs[index];Save();});
                 body.Children.Add(Row(name,"Use alongside Chinese and English.",toggle));
             }
-            if(!quick)body.Children.Add(Row("Chinese output","Full Pinyin",ScriptPicker()));
             var keyButton=Command(picking?"Press a key…":KeyName(prefs.SwitchKey),()=>SetPicking(true),picking);
             keyButton.ToolTip=T("Change key");
             var reset=ButtonOf(Text(picking?"Cancel":"Reset",13,Primary,Bold),"Reset",()=>{

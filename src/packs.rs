@@ -70,16 +70,6 @@ impl Pack {
         };
         data.lines().filter_map(|s| s.split_once('\t'))
     }
-    pub fn exact(&self, text: &str) -> bool {
-        let key = self.fold(text);
-        self.bucket(&key).any(|(k, word)| {
-            k == key
-                && word
-                    .chars()
-                    .map(|c| self.lower(c))
-                    .eq(text.chars().map(|c| self.lower(c)))
-        })
-    }
     pub fn known(&self, key: &str) -> bool {
         key.len() >= 4 && self.bucket(key).any(|(k, _)| k == key)
     }
@@ -123,6 +113,7 @@ impl Pack {
                 .eq(text.chars().map(|c| self.lower(c)))
             {
                 w.items.clear();
+                w.exact = true;
                 return w;
             }
             if w.items.len() < 3 {

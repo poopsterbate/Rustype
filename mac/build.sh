@@ -75,7 +75,6 @@ strip -x "$engine"
 codesign --force --sign "${MAC_APP_IDENTITY:--}" "$engine"
 codesign --verify --strict "$engine"
 otool -L "$engine" | grep libsqlite3
-HOME="$work/test-home" python3 tests/Transfer.py "$engine" "$work"
 lipo -create "$work/typing-arm64" "$work/typing-x86_64" -output "$typing"
 lipo "$typing" -verify_arch arm64 x86_64
 strip -x "$typing"

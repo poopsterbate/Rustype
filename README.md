@@ -1,10 +1,12 @@
 # Rustype 全拼
 
-[English](#english) · [简体中文](#简体中文) · [Release notes / 更新日志](https://github.com/poopsterbate/Rustype/releases/latest)
+[![Stable version](https://img.shields.io/github/v/release/poopsterbate/Rustype?label=Download)](https://github.com/poopsterbate/Rustype/releases/latest) [![Shared engine](https://github.com/poopsterbate/Rustype/actions/workflows/engine.yml/badge.svg)](https://github.com/poopsterbate/Rustype/actions/workflows/engine.yml) [![macOS](https://github.com/poopsterbate/Rustype/actions/workflows/macos.yml/badge.svg)](https://github.com/poopsterbate/Rustype/actions/workflows/macos.yml) [![License GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](LICENSE)
 
-Type Simplified or Traditional Chinese with Pinyin. Learn tones, compare meanings and look up slang offline.
+[English](#english) · [简体中文](#简体中文) · [Türkçe](#türkçe) · [Privacy / 隐私](PRIVACY.md) · [Contribute / 参与](CONTRIBUTING.md) · [Feedback / 反馈](https://github.com/poopsterbate/Rustype/issues/new/choose)
 
-用拼音输入简体或繁体中文，离线查看声调、不同词义和网络用语。
+Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings without leaving your editor. Full Pinyin for Windows and macOS with Simplified and Traditional Chinese output.
+
+输入 `nih` 就能看到**你好**，停一下看 **nǐ hǎo** 和离线释义。支持 Windows 和 macOS，可用全拼输入简体或繁体中文。
 
 | Download / 下载 | System / 系统要求 | Saved as / 保存为 |
 | --- | --- | --- |
@@ -21,6 +23,18 @@ Type Simplified or Traditional Chinese with Pinyin. Learn tones, compare meaning
 
 ![Rustype suggesting 你好 for nihao](docs/nihao.png)
 
+### Try it in a blank document / 打开空白文档试一试
+
+| Keys / 按键 | What to check / 试用内容 |
+| --- | --- |
+| `nih` → 你好 | Pause to see the tones and meaning / 停顿查看声调和释义 |
+| `sjb` or `shenjinbing` → 神经病 | Initials or a missed final g / 首字母简拼或漏打 g |
+| `moyu` → 摸鱼 | Use the arrows to compare senses / 点击箭头切换词义 |
+| `numbar` → number | In English, press Tab to accept a correction / 英文模式下按 Tab 接受纠错 |
+| `tesekkurler` → teşekkürler | Enable Türkçe under Typing, use Latin mode and press Tab / 开启土耳其语后切到西文模式，按 Tab 补上附加符号 |
+
+**Privacy / 隐私** · No account. Keystrokes, learned words and translations stay local. The updater contacts GitHub by default. [What is stored and how to disable checks](PRIVACY.md). 无需账号。按键、个人词库和翻译留在本机。自动更新默认会连接 GitHub，[查看存储位置和关闭方式](PRIVACY.md)。
+
 ## English
 
 I live in Hangzhou and I’ve been learning Chinese for ten years. I’ve tried the
@@ -28,8 +42,30 @@ Pinyin keyboard built into Windows and plenty of other input methods. None of
 them quite worked the way I wanted, so I made Rustype.
 
 The installer and Settings follow the system language. You can choose **English**,
-**简体中文** or **繁體中文** in **Appearance → Language**. This is independent of
+**简体中文**, **繁體中文** or **Türkçe** in **Appearance → Language**. This is independent of
 the characters you type. Simplified Chinese is the default output.
+
+### Languages and backups
+
+**Settings → Typing → Türkçe** adds Turkish alongside Chinese and English. Toggle each installed pack separately. Shift on Windows or Caps Lock on Mac switches between Pinyin and the combined Latin suggestions. Valid Pinyin gets priority. Use Latin mode for ambiguous spellings. Turkish includes accent repair, completions from a 15,000-word list and a starter dictionary with 275 entries. Try `merhaba` ↔ 你好. English definitions remain available. These are word lookups, not full-sentence translation.
+
+**Settings → Backup** lets you transfer files between Windows and Mac.
+
+| File | What import does |
+| --- | --- |
+| Personal dictionary · `.rtwords` | Merges learned Chinese words with their Pinyin and ranking information. Duplicate counts use the larger value, so reimporting the same file is safe. |
+| Preferences · `.rtprefs` | Replaces appearance, interface language, pack choices and shared typing options after confirmation. Your switch key, OS keyboards and update settings stay unchanged. |
+
+These files are plain text. Store them privately. Keep your own copy before importing someone else's settings.
+
+<details>
+<summary>See Backup and the Turkish interface / 备份和土耳其语界面</summary>
+
+| Backup | Türkçe |
+| --- | --- |
+| ![Separate import and export for words and preferences](docs/backup.png) | ![Turkish navigation and typing controls](docs/turkish.png) |
+
+</details>
 
 ### Fresh install defaults
 
@@ -163,6 +199,8 @@ macOS next launches Rustype. You can keep working. To start it immediately,
 finish typing, select another keyboard and reopen **Rustype Settings →
 Updates**. Click **Reload input method** if shown, then select Rustype again.
 This option also remains available for changes to the input method host.
+
+**Before removing Rustype on Mac**, switch to Apple Pinyin and try `nihao` + Space. If you removed Apple Pinyin during setup, [add it back in Keyboard Settings](https://support.apple.com/en-mo/guide/mac-help/-mchlp1406/mac) under Chinese, Simplified. Removing Rustype does not automatically re-enable a keyboard you disabled.
 
 To uninstall on Mac, turn off automatic updates and remove Rustype in Keyboard
 settings. After signing out and back in, remove the two apps from
@@ -305,7 +343,18 @@ windows may close. This does not restart the PC.
 
 我在杭州生活，学中文已经十年了。Windows 自带的拼音输入法我用过，其他输入法也试了不少，总有些地方不合我的打字习惯。于是我自己做了 Rustype。
 
-安装程序和设置界面默认跟随系统语言。可以在「外观 → 界面语言」中选择 **English、简体中文或繁體中文**。界面语言和输入的简繁体可以分别设置，默认输出简体中文。
+安装程序和设置界面默认跟随系统语言。可以在「外观 → 界面语言」中选择 **English、简体中文、繁體中文或 Türkçe**。界面语言和输入的简繁体可以分别设置，默认输出简体中文。
+
+### 多语言输入与备份
+
+在「设置 → 输入」开启 **Türkçe**，即可同时使用中文、英文和土耳其语。已内置的语言包可以分别开关。Windows 按 Shift、Mac 按 Caps Lock，在拼音和多语言西文输入之间切换。遇到拼写重合时优先拼音，可手动切换。土耳其语包含 15,000 个补全词、附加符号纠正和 275 条中土双向释义。试试 `merhaba` 和「你好」。英文释义仍可查看。目前支持词语查找，不支持整句翻译。
+
+在「设置 → 备份」中分别导入、导出个人词库和偏好设置，Windows 和 Mac 通用。
+
+- **个人词库**（`.rtwords`）合并词语、拼音和排序信息。相同词条取较高的使用次数，重复导入不会叠加。
+- **偏好设置**（`.rtprefs`）确认后替换外观、界面语言、语言包开关和通用输入选项。切换键、系统键盘和更新设置保持不变。
+
+文件为明文，请妥善保管。建议先导出自己的备份再导入其他设置。
 
 ### 首次安装的默认设置
 
@@ -378,6 +427,8 @@ Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库会在�
 
 **从 1.2.11 或更早版本升级？** macOS 下次启动 Rustype 时会自动启用这项功能，可以照常使用。如需立即启用，请先完成输入并切换到其他键盘，退出并重新打开「Rustype 设置 → 更新」。如果有「重新加载输入法」按钮，点击它，然后重新选择 Rustype。以后更新输入法主程序时也可以使用这个选项。
 
+卸载前请先切换到系统拼音，输入 `nihao` 并按空格确认可用。如果在快速设置中移除了系统拼音，请先在[键盘设置](https://support.apple.com/zh-cn/guide/mac-help/mchlp1406/mac)中将它加回。卸载 Rustype 不会自动恢复手动移除的键盘。
+
 如需卸载，先关闭自动更新，在键盘设置中移除 Rustype。注销并重新登录后，移除 `/Library/Input Methods/Rustype.app`、`/Applications/Rustype Settings.app`、`/Library/Application Support/Rustype` 和 `/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`。下次开机时系统将不再加载此任务。移除任一应用后，更新程序会直接退出。
 
 ### 边打字，边学读音和词义
@@ -445,6 +496,20 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 卸载后默认选中**「完成」**。按回车、按 Esc 或关闭窗口，资源管理器都会继续运行。如果微软拼音或其他输入法的候选框消失，可以选择**「重启资源管理器」**。请先等待文件传输完成。任务栏会短暂消失，文件夹窗口可能会关闭，电脑不会重启。
 
+## Türkçe
+
+[Güncel sürüm](https://github.com/poopsterbate/Rustype/releases/latest) · [Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe) · [macOS](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)
+
+**Görünüm → Dil → Türkçe** arayüzü değiştirir. **Yazma → Türkçe** ise Çince ve İngilizceye Türkçe öneriler ekler. Windows’ta Shift, Mac’te Caps Lock ile Pinyin ve Latin harfleri arasında geçiş yapın. `tesekkurler` yazıp Tab’a basarak **teşekkürler** yazabilirsiniz. **你好** üzerinde bekleyerek **nǐ hǎo · merhaba** karşılığını görün.
+
+**Yedekleme** bölümünden kişisel sözlüğünüzü ve tercihlerinizi ayrı ayrı aktarabilirsiniz. Dosyalar düz metindir. Özel bir klasörde saklayın. Rustype yazdıklarınızı göndermez. Otomatik güncelleme denetimleri GitHub’a bağlanır ve **Güncellemeler** bölümünden kapatılabilir.
+
+## Contribute / 参与
+
+[Report a bug or suggest a word](https://github.com/poopsterbate/Rustype/issues/new/choose) with a short, invented example and your OS version. [Add another language](CONTRIBUTING.md) by submitting a data pack. The shared Rust engine compiles reviewed packs into releases. You can test one in your own fork. Please do not upload real dictionary backups.
+
+欢迎用虚构的例子[反馈问题或建议词条](https://github.com/poopsterbate/Rustype/issues/new/choose)。也可以参考[贡献指南](CONTRIBUTING.md)在自己的分支中测试新语言包，审核后随正式版本发布。请勿上传真实个人词库。
+
 ## Build / 构建
 
 The input engine and Windows TSF loader use Rust. The standalone setup and
@@ -476,7 +541,11 @@ bash mac/build.sh
 
 ## Data and licenses / 数据与许可
 
+Original code and original language pack entries are licensed under [GNU GPL version 3 only](LICENSE). Distributed modifications must follow the GPL, including its corresponding source requirements. [Dependency notices](NOTICE.txt) · [Privacy](PRIVACY.md) · [Release source](https://github.com/poopsterbate/Rustype/releases).
+
+Rustype 原创代码和原创语言包词条采用 [GPLv3](LICENSE)。分发修改版时请遵守该许可证，包括提供相应源代码的要求。第三方数据及图标保留各自的许可。
+
 - Chinese dictionary / 中文词库 — [Rime Ice](https://github.com/iDvel/rime-ice), [GPL-3.0](data/LICENSE)
 - Tone marks and offline meanings / 声调与离线释义 — [CC-CEDICT via MDBG](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), [CC BY-SA 4.0 and adaptation notes](data/ENGLISH.md)
-- English completions / 英文补全 — [FrequencyWords](https://github.com/hermitdave/FrequencyWords), [CC BY-SA 4.0](data/ENGLISH.md)
+- English and Turkish completions / 英文和土耳其语补全 — [FrequencyWords](https://github.com/hermitdave/FrequencyWords), [CC BY-SA 4.0](data/ENGLISH.md)
 - Emoji / 表情 — [Rime Ice, Unicode CLDR, Twemoji](data/EMOJI.md)

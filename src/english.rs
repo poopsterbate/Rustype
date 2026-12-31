@@ -13,9 +13,6 @@ fn bucket(key: &str, include_extra: bool) -> &'static str {
     let i = ((a - b'a') as usize * 26 + (b - b'a') as usize) * 2;
     &WORDS[OFFSETS[i]..OFFSETS[i + 1 + usize::from(include_extra)]]
 }
-pub(crate) fn listed(key: &str) -> bool {
-    bucket(key, true).lines().any(|word| word == key) || (key.len() <= 3 && known(key))
-}
 // Only an exact entry can opt into automatic English. Suggestions and
 // spelling repairs are intentionally separate from this decision.
 pub fn known(key: &str) -> bool {
@@ -116,6 +113,7 @@ pub fn common<'a>(key: &'a str, original: &'a str) -> impl Iterator<Item = Strin
 
 #[derive(Default)]
 pub struct Word {
+    pub(crate) exact: bool,
     pub prefix: String,
     pub symbol: Option<&'static str>,
     pub(crate) items: Vec<String>,
@@ -197,6 +195,7 @@ impl Word {
                     | "we"
             ) || bucket.lines().any(|w| w == key)
             {
+                word.exact = true;
                 return word;
             }
             for candidate in bucket.lines().filter(|s| s.starts_with(&key)) {
