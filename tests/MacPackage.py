@@ -103,7 +103,7 @@ for folder,exe in (("Library/Input Methods","Rustype"),("Applications","Rustype 
             cpus.remove(cpu)
             image=engine[offset:offset+length]
             assert struct.unpack_from("<II",image)==(0xfeedfacf,cpu)
-            assert b"_rt_translate_words" in image and b"_rt_translation" in image and b"_RustypeEngineV1" in image and b"/usr/lib/libsqlite3" in image
+            assert b"_rt_meanings" in image and b"_rt_translate_words" in image and b"_rt_translation" in image and b"_RustypeEngineV1" in image and b"/usr/lib/libsqlite3" in image
             assert f"RustypeEngine-{version}.dylib".encode() in image
         assert not cpus
         print("Versioned engine, V1 bridge and system SQLite passed on both architectures")

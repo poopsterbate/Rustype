@@ -11,9 +11,13 @@ The source and Rustype's adapted glossary are available under
 `python scripts/glossary.py path/to/cedict.gz` filters to supported words,
 converts tone numbers to diacritics, shortens definitions, adds selected
 common meanings and builds an English reverse index ranked for everyday use.
-The result in `data/glossary.tsv` uses a single representative meaning or
-reading for ambiguous entries. The spelling and frequency filters use the
-existing Rustype input dictionaries. No cloud translation is involved.
+Repeated lines for a headword in `data/glossary.tsv` are alternative senses
+in display order. The first matching reading is used while typing. A paused
+lookup can show up to five senses, including selected slang. The generator
+also uses the short definitions, extra readings and ranked translations in
+`scripts/meanings.tsv`, distributed under the same CC BY-SA 4.0 license.
+The spelling and frequency filters use Rustype's existing input dictionaries.
+No cloud translation is involved.
 
 # English completions
 

@@ -374,7 +374,7 @@ namespace Rustype {
             },Brushes.Transparent,7,7);
             body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
             if(!quick) {
-                body.Children.Add(Row("Show language on switch","Briefly show 中文 or English near the cursor.",
+                body.Children.Add(Row("Show language on switch","Briefly show 中文 or English above the cursor.",
                     Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
                 body.Children.Add(Row("Show extra 中 / 英 button","Left-click to switch. Right-click for Settings.",
                     Switch("Show extra 中 / 英 button",prefs.ModeButton,()=>{prefs.ModeButton=!prefs.ModeButton;Save();})));

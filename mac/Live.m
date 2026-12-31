@@ -48,6 +48,7 @@ static BOOL validBundle(void) {
 @public
     const RTApi *api;
     const char *(*translation)(Session *,uint32_t);
+    const char *(*meanings)(Session *,uint32_t);
     void (*translateWords)(Session *,bool);
     NSString *version;
 }
@@ -67,6 +68,7 @@ static BOOL validBundle(void) {
     const RTApi *(*entry)(void)=dlsym(_library,"RustypeEngineV1");
     api=entry?entry():NULL;
     translation=dlsym(_library,"rt_translation");
+    meanings=dlsym(_library,"rt_meanings");
     translateWords=dlsym(_library,"rt_translate_words");
     if(!api || api->size!=sizeof(RTApi) || !api->version || strcmp(api->version,v.UTF8String) ||
        !api->map || !api->unmap || !api->create || !api->release || !api->idle || !api->learning ||
@@ -210,6 +212,15 @@ static void filesChanged(ConstFSEventStreamRef stream,void *context,size_t count
     if(slot>=5 || !_current->module->translation)return nil;
     const char *result=_current->module->translation(_current->session,(uint32_t)slot);
     return result?[NSString stringWithUTF8String:result]:nil;
+}
+- (NSArray<NSString *> *)meanings:(NSUInteger)slot {
+    if(slot>=5)return nil;
+    if(!_current->module->meanings){
+        NSString *first=[self translation:slot];
+        return first?@[first]:nil;
+    }
+    const char *result=_current->module->meanings(_current->session,(uint32_t)slot);
+    return result?[[NSString stringWithUTF8String:result] componentsSeparatedByString:@"\n"]:nil;
 }
 - (void)view:(Page *)page {_current->module->api->view(_current->session,page);}
 @end

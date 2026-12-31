@@ -118,6 +118,21 @@ impl Resources {
     // The first key is the candidate text. Only decode the sound tokens
     // for matching words, checking the actual spelling for polyphones.
     pub(crate) fn reference(&self, word: &str, code: &str) -> Option<(String, &str)> {
+        let mut first = None;
+        self.visit(word, code, |reading, gloss| {
+            first = Some((reading, gloss));
+            false
+        });
+        first
+    }
+    // Entries sharing a headword are adjacent. Pronunciation hints on the
+    // typing path stop at the first match. Only a paused lookup walks the rest.
+    pub(crate) fn visit<'a>(
+        &'a self,
+        word: &str,
+        code: &str,
+        mut take: impl FnMut(String, &'a str) -> bool,
+    ) -> Option<()> {
         let data = self.bytes();
         let offsets = data.get(GLOSSARY_INDEX..DEFINITIONS)?;
         let at = |i: usize| {
@@ -136,9 +151,12 @@ impl Resources {
             }
         }
         'reading: for i in lo..count {
-            let line = record(i)?
-                .strip_prefix(word.as_bytes())?
-                .strip_prefix(&[0])?;
+            let Some(line) = record(i)?
+                .strip_prefix(word.as_bytes())
+                .and_then(|s| s.strip_prefix(&[0]))
+            else {
+                break;
+            };
             let (&n, tail) = line.split_first()?;
             let (tokens, meaning) = tail.split_at_checked(n as usize * 2)?;
             let mut remaining = code.as_bytes();
@@ -158,26 +176,35 @@ impl Resources {
                 }
                 tones.push_str(std::str::from_utf8(rest.get(..entry[1] as usize)?).ok()?);
             }
-            if remaining.is_empty() {
-                return Some((tones, std::str::from_utf8(meaning).ok()?));
+            if remaining.is_empty() && !take(tones, std::str::from_utf8(meaning).ok()?) {
+                break;
             }
         }
-        None
+        Some(())
     }
 }
 
 #[test]
 fn compact_glossary_matches_source() {
     let resources = Resources::default();
-    for row in include_str!("../data/glossary.tsv").lines() {
-        let (key, values) = row.split_once('\t').unwrap();
-        let (tones, definition) = values.split_once('\t').unwrap();
+    let mut rows = include_str!("../data/glossary.tsv").lines().peekable();
+    while let Some(row) = rows.peek() {
+        let (key, _) = row.split_once('\t').unwrap();
         let word = if key.is_ascii() {
             key
         } else {
             key.trim_end_matches(|c: char| c.is_ascii())
         };
-        let actual = resources.reference(word, &key[word.len()..]).unwrap();
-        assert_eq!((actual.0.as_str(), actual.1), (tones, definition), "{key}");
+        let code = &key[word.len()..];
+        let mut count = 0;
+        resources
+            .visit(word, code, |reading, meaning| {
+                let record = rows.next().unwrap();
+                assert_eq!(record, format!("{key}\t{reading}\t{meaning}"));
+                count += 1;
+                true
+            })
+            .unwrap();
+        assert!(count > 0 && count <= 5, "{key}");
     }
 }

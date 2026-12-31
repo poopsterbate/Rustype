@@ -7,13 +7,34 @@
 static NSRange here(void) { return NSMakeRange(NSNotFound,0); }
 static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:s] : @""; }
 
+// AppKit screen coordinates increase upwards. Leave the space below
+// the insertion point for candidates and quiet English definitions.
+static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat height,BOOL language) {
+    const CGFloat gap=5;
+    CGFloat above=NSMaxY(anchor)+gap,below=NSMinY(anchor)-height-gap;
+    CGFloat left=NSMinX(anchor)-8,bottom=below;
+    if(language) {
+        bottom=above;
+        if(above+height>NSMaxY(screen)) {
+            left=NSMaxX(anchor)+gap+width<=NSMaxX(screen)?NSMaxX(anchor)+gap:NSMinX(anchor)-gap-width;
+            bottom=NSMidY(anchor)-height/2;
+        }
+    } else if(below<NSMinY(screen))bottom=above;
+    left=MAX(NSMinX(screen),MIN(NSMaxX(screen)-width,left));
+    bottom=MAX(NSMinY(screen),MIN(NSMaxY(screen)-height,bottom));
+    return NSMakeRect(round(left),round(bottom),width,height);
+}
+
 @interface Strip : NSView
 @property(copy) void (^selectKey)(unichar);
 @property(copy) NSArray<NSAttributedString *> *items;
 @property(copy) NSString *caption;
 @property(copy) NSString *paging;
 @property(copy) NSString *notice;
-@property(copy) NSString *(^translation)(NSUInteger);
+@property(copy) NSArray<NSString *> *(^translation)(NSUInteger);
+@property(copy,nonatomic) NSArray<NSString *> *meanings;
+- (BOOL)turnMeaningAt:(NSPoint)point;
+- (NSString *)meaning;
 @property NSTimeInterval hoverTime;
 @property BOOL automatic;
 - (void)followSelection:(NSTimeInterval)elapsed;
@@ -29,7 +50,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     NSTrackingArea *_tracking;
     NSTimer *_hover;
     NSUInteger _hoverSlot;
-    NSString *_meaning;
+    NSUInteger _sense;
 }
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
@@ -41,7 +62,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 }
 - (void)cancelHover {
     [_hover invalidate];_hover=nil;_hoverSlot=NSNotFound;
-    if(_meaning){_meaning=nil;self.needsDisplay=YES;}
+    if(_meanings)self.meanings=nil;
 }
 - (NSUInteger)slot:(NSPoint)point {
     for(NSUInteger i=0;i<_items.count;i++)if(NSPointInRect(point,_boxes[i]))return i;
@@ -53,7 +74,9 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 - (void)mouseExited:(NSEvent *)event {[self followSelection:0];}
 - (void)mouseEntered:(NSEvent *)event {[self mouseMoved:event];}
 - (void)mouseMoved:(NSEvent *)event {
-    NSUInteger i=[self slot:[self convertPoint:event.locationInWindow fromView:nil]];
+    NSPoint point=[self convertPoint:event.locationInWindow fromView:nil];
+    if(_notice || (_meanings.count && point.y>=_row))return;
+    NSUInteger i=[self slot:point];
     if(i==NSNotFound || (_automatic && i==_current)){[self followSelection:0];return;}
     [self scheduleSlot:i elapsed:0 mouse:YES];
 }
@@ -70,15 +93,51 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
         if(mouse && [s slot:[s convertPoint:s.window.mouseLocationOutsideOfEventStream fromView:nil]]!=i){
             [s followSelection:0];return;
         }
-        s->_meaning=s.translation(i);
-        if(s->_meaning)s.needsDisplay=YES;
+        s.meanings=s.translation(i);
     }];
+}
+- (void)setMeanings:(NSArray<NSString *> *)pages {
+    _meanings=[pages copy];_sense=0;self.needsDisplay=YES;
+}
+- (NSString *)meaning {return _meanings.count?_meanings[_sense]:nil;}
+- (BOOL)turnMeaningAt:(NSPoint)point {
+    if(!_meanings.count || (!_notice && point.y<_row))return NO;
+    CGFloat edge=NSWidth(self.bounds)-point.x;
+    if(_meanings.count>1 && ((edge>=4 && edge<29) || (edge>=57 && edge<82))){
+        _sense=(_sense+(edge<29?1:_meanings.count-1))%_meanings.count;
+        self.needsDisplay=YES;
+    }
+    return YES;
+}
+- (void)drawMeaningAt:(CGFloat)y {
+    NSMutableParagraphStyle *line=[NSMutableParagraphStyle new];
+    line.lineBreakMode=NSLineBreakByTruncatingTail;
+    CGFloat w=NSWidth(self.bounds),width=w-(_meanings.count>1?96:24);
+    NSDictionary *info=@{NSFontAttributeName:_font,NSParagraphStyleAttributeName:line,NSForegroundColorAttributeName:NSColor.labelColor};
+    NSString *value=self.meaning;
+    if([value sizeWithAttributes:info].width>width)value=[value stringByReplacingOccurrencesOfString:@"   ·   " withString:@" · "];
+    [value drawInRect:NSMakeRect(12,y,MAX(0,width),ceil(_font.pointSize*1.5)) withAttributes:info];
+    if(_meanings.count<2)return;
+    NSDictionary *marker=@{NSFontAttributeName:[NSFont systemFontOfSize:12],NSForegroundColorAttributeName:NSColor.secondaryLabelColor};
+    NSString *count=[NSString stringWithFormat:@"%lu/%lu",(unsigned long)_sense+1,(unsigned long)_meanings.count];
+    CGFloat mid=y+_font.pointSize*0.65;
+    [count drawAtPoint:NSMakePoint(round(w-43-[count sizeWithAttributes:marker].width/2),round(mid-7)) withAttributes:marker];
+    [_accent setStroke];
+    for(int d=-1;d<=1;d+=2){
+        CGFloat x=w-43+27*d;
+        NSBezierPath *arrow=[NSBezierPath bezierPath];
+        arrow.lineWidth=1.5;
+        [arrow moveToPoint:NSMakePoint(x-2*d,mid+4)];
+        [arrow lineToPoint:NSMakePoint(x+2*d,mid)];
+        [arrow lineToPoint:NSMakePoint(x-2*d,mid-4)];
+        [arrow stroke];
+    }
 }
 - (void)setBox:(NSRect)rect atIndex:(NSUInteger)index { _boxes[index]=rect; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event {return YES;}
 - (void)mouseDown:(NSEvent *)event {
     NSPoint p=[self convertPoint:event.locationInWindow fromView:nil];
-    if(_notice)return;
+    if([self turnMeaningAt:p] || _notice)return;
     if(p.y>_row && [_paging hasPrefix:@"‹"] && p.x>self.bounds.size.width-90){
         self.selectKey(p.x<self.bounds.size.width-45?NSPageUpFunctionKey:NSPageDownFunctionKey);
         return;
@@ -96,6 +155,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
         NSBezierPath *pill=[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:radius yRadius:radius];
         [[[NSColor.windowBackgroundColor blendedColorWithFraction:0.14 ofColor:_accent] colorWithAlphaComponent:1] setFill];
         [pill fill];
+        if(_meanings.count>1){[self drawMeaningAt:round(radius-_font.pointSize*0.65)];return;}
         NSDictionary *attrs=@{NSFontAttributeName:_font,NSForegroundColorAttributeName:NSColor.labelColor};
         NSSize size=[_notice sizeWithAttributes:attrs];
         [_notice drawAtPoint:NSMakePoint(round((NSWidth(self.bounds)-size.width)/2),round((NSHeight(self.bounds)-size.height)/2)) withAttributes:attrs];
@@ -105,10 +165,11 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:9 yRadius:9] fill];
     NSMutableParagraphStyle *line=[NSMutableParagraphStyle new];
     line.lineBreakMode=NSLineBreakByTruncatingTail;
-    NSDictionary *info=@{NSFontAttributeName:_font,NSParagraphStyleAttributeName:line,NSForegroundColorAttributeName:_meaning?NSColor.labelColor:NSColor.secondaryLabelColor};
+    NSDictionary *info=@{NSFontAttributeName:_font,NSParagraphStyleAttributeName:line,NSForegroundColorAttributeName:NSColor.secondaryLabelColor};
     CGFloat baseline=(_row-_font.pointSize*1.25)/2;
-    [(_meaning?:_caption) drawInRect:NSMakeRect(12,_row+baseline,NSWidth(self.bounds)-(!_meaning && _paging.length?104:24),_row) withAttributes:info];
-    if(!_meaning && _paging.length) [_paging drawAtPoint:NSMakePoint(NSWidth(self.bounds)-[_paging sizeWithAttributes:info].width-12,_row+baseline) withAttributes:info];
+    if(_meanings.count)[self drawMeaningAt:_row+baseline];
+    else [_caption drawInRect:NSMakeRect(12,_row+baseline,NSWidth(self.bounds)-(_paging.length?104:24),_row) withAttributes:info];
+    if(!_meanings.count && _paging.length) [_paging drawAtPoint:NSMakePoint(NSWidth(self.bounds)-[_paging sizeWithAttributes:info].width-12,_row+baseline) withAttributes:info];
     [NSColor.separatorColor setFill];
     NSRectFill(NSMakeRect(9,_row,NSWidth(self.bounds)-18,0.5));
     for(NSUInteger i=0;i<_items.count;i++){
@@ -199,7 +260,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     if(!_noticeTimer && !_strip.notice)return;
     [_noticeTimer invalidate];_noticeTimer=nil;
     [_strip.layer removeAnimationForKey:@"RustypeNotice"];
-    _strip.notice=nil;_panel.ignoresMouseEvents=NO;_panel.hasShadow=YES;
+    _strip.meanings=nil;_strip.notice=nil;_panel.ignoresMouseEvents=NO;_panel.hasShadow=YES;
 }
 - (void)hide {
     [_suggestionTimer invalidate];_suggestionTimer=nil;
@@ -256,11 +317,14 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     _strip=[[Strip alloc] initWithFrame:_panel.contentView.bounds];
     _strip.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
     __weak RustypeController *weakSelf=self;
-    _strip.translation=^NSString *(NSUInteger i) {
+    _strip.translation=^NSArray<NSString *> *(NSUInteger i) {
         RustypeController *c=weakSelf;
         if(!c || !c->_live || c->_editing || IsSecureEventInputEnabled())return nil;
-        NSString *meaning=[c->_session translation:i];
-        return meaning?Converted(meaning,c->_traditional):nil;
+        NSArray *pages=[c->_session meanings:i];
+        if(!c->_traditional || !pages.count)return pages;
+        NSMutableArray *converted=[NSMutableArray arrayWithCapacity:pages.count];
+        for(NSString *page in pages)[converted addObject:Converted(page,YES)];
+        return converted;
     };
     _strip.selectKey=^(unichar key){
         RustypeController *controller=weakSelf;
@@ -281,11 +345,8 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     for(NSScreen *s in NSScreen.screens)if(NSIntersectsRect(s.frame,_anchor))return s.visibleFrame;
     return NSScreen.mainScreen.visibleFrame;
 }
-- (void)present:(NSRect)screen width:(CGFloat)width height:(CGFloat)height {
-    CGFloat left=MIN(NSMaxX(screen)-width,MAX(NSMinX(screen),NSMinX(_anchor)-8));
-    CGFloat bottom=NSMinY(_anchor)-height-5;
-    if(bottom<NSMinY(screen))bottom=MIN(NSMaxY(screen)-height,NSMaxY(_anchor)+5);
-    NSRect frame=NSMakeRect(round(left),round(bottom),width,height);
+- (void)present:(NSRect)screen width:(CGFloat)width height:(CGFloat)height language:(BOOL)language {
+    NSRect frame=popupFrame(screen,_anchor,width,height,language);
     if(!NSEqualRects(frame,_panel.frame))[_panel setFrame:frame display:NO];
     _strip.needsDisplay=YES;
     if(!_panel.visible)[_panel orderFrontRegardless];
@@ -298,7 +359,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     _strip.notice=_manualEnglish?@"English":@"中文";
     _panel.ignoresMouseEvents=YES;_panel.hasShadow=NO;
     CGFloat width=ceil([_strip.notice sizeWithAttributes:@{NSFontAttributeName:_font}].width+_font.pointSize*1.6);
-    [self present:screen width:width height:ceil(_font.pointSize*2)];
+    [self present:screen width:width height:ceil(_font.pointSize*2) language:YES];
     BOOL motion=!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
     if(motion) {
         _strip.wantsLayer=YES;
@@ -343,14 +404,21 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
             @try {
                 if(owner->_definitionPending){
                     if(!owner->_session.translateWords)return;
-                    NSString *text=[owner->_session translation:0];
-                    if(!text.length)return;
+                    NSArray *pages=[owner->_session meanings:0];
+                    if(!pages.count)return;
                     NSRect screen=[owner screenAtCursor:owner.client];
-                    owner->_strip.notice=Converted(text,owner->_traditional);
+                    NSMutableArray *entries=[NSMutableArray arrayWithCapacity:pages.count];
+                    CGFloat width=0;
+                    for(NSString *page in pages){
+                        NSString *text=Converted(page,owner->_traditional);
+                        [entries addObject:text];
+                        width=MAX(width,[text sizeWithAttributes:@{NSFontAttributeName:owner->_font}].width);
+                    }
+                    owner->_strip.notice=entries.firstObject;owner->_strip.meanings=entries;
                     owner->_strip.font=owner->_font;owner->_strip.accent=owner->_accent;
-                    owner->_panel.ignoresMouseEvents=YES;owner->_panel.hasShadow=NO;
-                    CGFloat width=ceil([owner->_strip.notice sizeWithAttributes:@{NSFontAttributeName:owner->_font}].width+owner->_font.pointSize*1.6);
-                    [owner present:screen width:MIN(width,NSWidth(screen)) height:ceil(owner->_font.pointSize*2)];
+                    owner->_panel.ignoresMouseEvents=entries.count==1;owner->_panel.hasShadow=NO;
+                    width=ceil(width+(entries.count>1?102:owner->_font.pointSize*1.6));
+                    [owner present:screen width:MIN(width,NSWidth(screen)) height:ceil(owner->_font.pointSize*2) language:NO];
                     return;
                 }
                 Page latest={0};[owner->_session view:&latest];
@@ -391,7 +459,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     _strip.caption=[reading stringByAppendingString:UTF(page.hint)];
     width=MIN(NSWidth(screen),MAX(width,ceil([_strip.caption sizeWithAttributes:@{NSFontAttributeName:font}].width)+(page.pages>1?114:72)));
     _strip.paging=page.pages>1?[NSString stringWithFormat:@"‹   %u / %u   ›",page.page+1,page.pages]:page.unnumbered?@"Tab":@"";
-    [self present:screen width:width height:row*2];
+    [self present:screen width:width height:row*2 language:NO];
     [_strip followSelection:(page.english || page.unnumbered)?_suggestionDelay:0];
 }
 - (BOOL)process:(unichar)key client:(id<IMKTextInput, NSObject>)client {
@@ -485,6 +553,19 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 @end
 
 static int verify(void) {
+    NSRect screen=NSMakeRect(-1440,-100,1440,900);
+    NSRect caret=NSMakeRect(-500,400,1,24);
+    if(NSMinY(popupFrame(screen,caret,80,30,YES))<=NSMaxY(caret))return 34;
+    if(NSMaxY(popupFrame(screen,caret,80,30,NO))>=NSMinY(caret))return 35;
+    NSRect low=NSMakeRect(-500,-100,1,24);
+    if(NSMinY(popupFrame(screen,low,360,60,NO))<=NSMaxY(low))return 36;
+    for(int x=-1440;x<0;x+=1439){
+        NSRect top=NSMakeRect(x,776,1,24);
+        NSRect notice=popupFrame(screen,top,80,30,YES);
+        if(!NSContainsRect(screen,notice) || NSIntersectsRect(notice,top) ||
+           NSMaxY(notice)!=NSMaxY(screen))return 37;
+    }
+    puts("Language notice above caret, side fallback and candidate placement passed.");
     RTInput *s=[RTInput new];
     if(!s)return 1;
     const char *text,*replace;
@@ -534,7 +615,7 @@ static int verify(void) {
     [s reset];[s configure:YES completions:YES emoji:YES manual:NO];
     for(const char *p="nihao";*p;p++)if(![s key:*p text:&text replace:&replace])return 31;
     __block NSInteger lookups=0;
-    strip.translation=^NSString *(NSUInteger i){lookups++;return [s translation:i];};
+    strip.translation=^NSArray<NSString *> *(NSUInteger i){lookups++;return [s meanings:i];};
     panel.contentView=strip;[panel orderFrontRegardless];
     [strip cancelHover];[strip followSelection:0];[strip cancelHover];
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.08]];
@@ -542,6 +623,20 @@ static int verify(void) {
     [strip followSelection:0];
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
     if(lookups!=1 || ![[s translation:0] containsString:@"hello"])return 33;
+    [strip cancelHover];
+    // Disable the bank emoji here to exercise a definition with no candidates.
+    [s reset];[s configure:YES completions:YES emoji:NO manual:YES];
+    for(const char *p="bank";*p;p++){
+        if(![s key:*p text:&text replace:&replace] || !text)return 38;
+        [s finish:YES];
+    }
+    strip.meanings=[s meanings:0];strip.notice=strip.meaning;
+    if(strip.meanings.count!=2 || ![strip.meaning containsString:@"银行"])return 39;
+    if(![strip turnMeaningAt:NSMakePoint(NSWidth(strip.bounds)-16,15)] || ![strip.meaning containsString:@"河岸"])return 40;
+    [strip turnMeaningAt:NSMakePoint(NSWidth(strip.bounds)-70,15)];
+    if(![strip.meaning containsString:@"银行"])return 41;
+    [s view:&page];if(!page.english || page.count)return 42;
+    puts("Meaning buttons cycled without committing or suggesting text.");
     [strip cancelHover];[panel orderOut:nil];
     puts("Input method bundle, data mapping, Chinese conversion and Rust bridge passed. Both language notices and spelling selection passed.");
     puts("Automatic translation, canceled lookup and complete English word passed.");

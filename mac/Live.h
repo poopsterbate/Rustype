@@ -13,6 +13,7 @@
 - (void)finish:(BOOL)ok;
 - (void)view:(Page *)page;
 - (NSString *)translation:(NSUInteger)slot;
+- (NSArray<NSString *> *)meanings:(NSUInteger)slot;
 - (void)beginEdit;
 - (void)endEdit;
 @end

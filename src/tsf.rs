@@ -324,7 +324,7 @@ impl Session {
                     if unsafe { disabled(&ctx) } {
                         return None;
                     }
-                    s.engine().try_borrow().ok()?.translation(index)
+                    s.engine().try_borrow().ok()?.translations(index)
                 },
                 move |action| {
                     let _keep_loaded = &lease;
@@ -373,7 +373,7 @@ impl Session {
                         s.popup().reveal(view, anchor);
                     } else if s.popup().preferences().pause_ms() > 0
                         && engine.quiet_word().is_some()
-                        && let Some(info) = engine.translation(0)
+                        && let Some(info) = engine.translations(0)
                     {
                         drop(engine);
                         s.popup().definition(info, anchor);

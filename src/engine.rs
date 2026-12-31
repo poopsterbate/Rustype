@@ -516,6 +516,9 @@ impl Engine {
     }
     // Look up a meaning only after a pause or hover.
     pub fn translation(&self, slot: usize) -> Option<String> {
+        self.translations(slot)?.into_iter().next()
+    }
+    pub fn translations(&self, slot: usize) -> Option<Vec<String>> {
         if slot >= PAGE {
             return None;
         }
@@ -531,13 +534,23 @@ impl Engine {
         } else {
             &choice?.text
         };
+        let mut results = Vec::new();
         if word.is_ascii() {
-            let (reading, zh) = self.resources.reference(&word.to_ascii_lowercase(), "")?;
-            return Some(format!("{}   ·   {reading}", self.output(zh.to_owned())));
+            self.resources
+                .visit(&word.to_ascii_lowercase(), "", |reading, zh| {
+                    results.push(format!("{}   ·   {reading}", self.output(zh.to_owned())));
+                    true
+                })?;
+        } else {
+            let key = self.spelling(choice?)?;
+            self.resources.visit(word, key, |reading, meaning| {
+                if meaning != "-" {
+                    results.push(format!("{reading}   ·   {}", meaning.replace("; ", " / ")));
+                }
+                true
+            })?;
         }
-        let key = self.spelling(choice?)?;
-        let (reading, meaning) = self.resources.reference(word, key)?;
-        (meaning != "-").then(|| format!("{reading}   ·   {}", meaning.replace("; ", " / ")))
+        (!results.is_empty()).then_some(results)
     }
 
     pub fn view(&self) -> View {
@@ -1053,6 +1066,41 @@ mod tests {
         type_in(&mut e, "cj");
         assert_eq!(e.view().items[0], "创界");
         assert!(e.view().hint.contains("chuàng jiè"));
+    }
+    #[test]
+    fn multiple_meanings_follow_the_reading_without_selecting_text() {
+        let mut e = fresh();
+        for (code, word, first, next) in [
+            ("moyu", "摸鱼", "slack off", "fish"),
+            ("tangping", "躺平", "rat race", "lie flat"),
+            ("hao", "好", "hǎo", "OK"),
+            ("chigua", "吃瓜", "drama", "melon"),
+        ] {
+            e.reset();
+            type_in(&mut e, &code.to_ascii_lowercase());
+            let view = e.view();
+            let slot = view
+                .items
+                .iter()
+                .position(|s| s == word)
+                .unwrap_or_else(|| panic!("{code} {:?}", view.items));
+            let values = e.translations(slot).unwrap();
+            assert!(
+                values[0].contains(first) && values[1].contains(next),
+                "{values:?}"
+            );
+            if code == "hao" {
+                assert!(values.iter().any(|s| s.contains("hào")));
+            }
+            assert_eq!(view.items, e.view().items);
+        }
+        e.reset();
+        e.english = Some(Word::suggest("bank", true, true));
+        assert_eq!(
+            e.translations(0).unwrap(),
+            ["银行   ·   yín háng", "河岸   ·   hé àn"]
+        );
+        assert!(e.translations(1).is_none());
     }
     #[test]
     fn translations_are_read_only_and_follow_the_candidate() {

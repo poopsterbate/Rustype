@@ -160,6 +160,19 @@ unsafe fn popup_image(name: &str) -> Vec<u8> {
         .unwrap();
     rgb
 }
+unsafe fn click_meaning(next: bool, standalone: bool) {
+    let wnd = popup_window();
+    assert!(!wnd.is_null());
+    let mut rect = windows_sys::Win32::Foundation::RECT::default();
+    assert_ne!(GetClientRect(wnd, &mut rect), 0);
+    let u = (rect.bottom as f64 / if standalone { 7.0 } else { 15.0 }).round() as i32;
+    let x = rect.right - if next { 3 * u } else { 14 * u };
+    let point = ((3 * u) << 16 | x) as isize;
+    SendMessageW(wnd, WM_MOUSEMOVE, 0, point);
+    SendMessageW(wnd, WM_LBUTTONDOWN, 1, point);
+    SendMessageW(wnd, WM_LBUTTONUP, 0, point);
+    pump();
+}
 unsafe fn memory_sample(stage: &str) {
     use windows_sys::Win32::System::{ProcessStatus::*, Threading::GetCurrentProcess};
     let mut m = PROCESS_MEMORY_COUNTERS_EX::default();
@@ -195,22 +208,28 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
     let pm: ITfInputProcessorProfileMgr =
         CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?;
     let mut profile = TF_INPUTPROCESSORPROFILE::default();
-    pm.GetProfile(
-        TF_PROFILETYPE_INPUTPROCESSOR,
-        0x804,
-        &CLSID,
-        &PROFILE,
-        HKL::default(),
-        &mut profile,
-    )?;
-    println!(
-        "{}-bit profile flags = {} category = {:?}",
-        usize::BITS,
-        profile.dwFlags,
-        profile.catid
-    );
-    assert_eq!(profile.catid, GUID_TFCAT_TIP_KEYBOARD);
-    assert_ne!(profile.dwFlags & TF_IPP_FLAG_ENABLED, 0);
+    if staged.is_some() && std::env::args().any(|arg| arg == "--unregistered") {
+        println!(
+            "Testing the staged loader in this editor without requiring an installed keyboard"
+        );
+    } else {
+        pm.GetProfile(
+            TF_PROFILETYPE_INPUTPROCESSOR,
+            0x804,
+            &CLSID,
+            &PROFILE,
+            HKL::default(),
+            &mut profile,
+        )?;
+        println!(
+            "{}-bit profile flags = {} category = {:?}",
+            usize::BITS,
+            profile.dwFlags,
+            profile.catid
+        );
+        assert_eq!(profile.catid, GUID_TFCAT_TIP_KEYBOARD);
+        assert_ne!(profile.dwFlags & TF_IPP_FLAG_ENABLED, 0);
+    }
     let service: ITfTextInputProcessor = if let Some(fixture) = staged {
         fixture.create()?
     } else {
@@ -474,6 +493,26 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
                 press(&keys, b' ')?;
                 assert!(!popup_visible());
                 println!("Chinese definition changed only the reading row after pausing");
+                if std::env::args().any(|arg| arg == "--meanings") {
+                    let before = read(edit);
+                    for k in b"HAO" {
+                        press(&keys, *k)?;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(780));
+                    pump();
+                    let first = popup_image("hao-first");
+                    click_meaning(true, false);
+                    let second = popup_image("hao-next");
+                    assert!(
+                        first != second && first[first.len() / 2..] == second[second.len() / 2..]
+                    );
+                    click_meaning(false, false);
+                    assert!(first == popup_image("hao-prev"));
+                    assert_eq!(read(edit), before);
+                    press(&keys, b' ')?;
+                    assert_eq!(read(edit), format!("{before}好"));
+                    println!("Chinese meaning clicks preserved the candidate and selection");
+                }
             }
             enabled.delay(300);
             let item = bar
@@ -558,7 +597,15 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
                 let literal = read(edit);
                 pause();
                 assert!(popup_visible(), "missing English meaning after 700 ms");
-                popup_image("icon-translation");
+                let first = popup_image("icon-translation");
+                if std::env::args().any(|arg| arg == "--meanings") {
+                    click_meaning(true, true);
+                    let second = popup_image("icon-next");
+                    assert!(first != second && first.len() == second.len());
+                    click_meaning(false, true);
+                    assert!(first == popup_image("icon-prev"));
+                    println!("English meaning clicks changed the text of the definition only");
+                }
                 assert_eq!(read(edit), literal);
                 println!("Complete English translation appeared without changing the text");
             }

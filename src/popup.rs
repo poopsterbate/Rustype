@@ -50,6 +50,44 @@ fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
         bottom,
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placement {
+    Input,
+    Language,
+}
+
+fn popup_origin(
+    area: RECT,
+    anchor: RECT,
+    w: i32,
+    h: i32,
+    gap: i32,
+    placement: Placement,
+) -> (i32, i32) {
+    let above = anchor.top - h - gap;
+    let below = anchor.bottom + gap;
+    let mut x = anchor.left - 2 * gap;
+    let y = match placement {
+        Placement::Language if above >= area.top => above,
+        // At the top of the work area, keep the notice beside the caret
+        // so it still cannot be confused with a suggestion beneath it.
+        Placement::Language => {
+            x = if anchor.right + gap + w <= area.right {
+                anchor.right + gap
+            } else {
+                anchor.left - gap - w
+            };
+            anchor.top + (anchor.bottom - anchor.top - h) / 2
+        }
+        Placement::Input if below + h <= area.bottom => below,
+        Placement::Input => above,
+    };
+    (
+        x.clamp(area.left, (area.right - w).max(area.left)),
+        y.clamp(area.top, (area.bottom - h).max(area.top)),
+    )
+}
+
 fn rgb(hex: u32) -> u32 {
     (hex & 255) << 16 | (hex & 0xff00) | ((hex >> 16) & 255)
 }
@@ -135,7 +173,8 @@ impl Palette {
 }
 
 struct Frame {
-    translation: Option<String>,
+    translation: Option<Vec<String>>,
+    sense: usize,
     view: View,
     font: Rc<Font>,
     w: i32,
@@ -316,6 +355,7 @@ impl Frame {
             SelectObject(dc, before);
             return Self {
                 translation: None,
+                sense: 0,
                 view,
                 font,
                 w,
@@ -389,6 +429,7 @@ impl Frame {
         SelectObject(dc, before);
         Self {
             translation: None,
+            sense: 0,
             view,
             font,
             w,
@@ -400,6 +441,77 @@ impl Frame {
         }
     }
 
+    fn multi(&self) -> bool {
+        self.translation
+            .as_ref()
+            .is_some_and(|pages| pages.len() > 1)
+    }
+    fn meaning_control(&self, x: i32, y: i32) -> Option<bool> {
+        if !self.multi() || y < 0 || y >= self.mid {
+            return None;
+        }
+        let edge = self.w - x;
+        if (self.unit..6 * self.unit).contains(&edge) {
+            Some(true)
+        } else if (12 * self.unit..17 * self.unit).contains(&edge) {
+            Some(false)
+        } else {
+            None
+        }
+    }
+    fn page_meaning(&mut self, forward: bool) {
+        if let Some(pages) = &self.translation
+            && pages.len() > 1
+        {
+            self.sense = (self.sense + if forward { 1 } else { pages.len() - 1 }) % pages.len();
+        }
+    }
+    unsafe fn draw_meaning(&self, dc: HDC, p: Palette) {
+        let Some(pages) = &self.translation else {
+            return;
+        };
+        let (w, u, m) = (self.w, self.unit, self.mid);
+        let right = if pages.len() > 1 {
+            w - 17 * u
+        } else {
+            w - 2 * u
+        };
+        let text = &pages[self.sense];
+        let align = if self.view.items.is_empty() {
+            DT_CENTER
+        } else {
+            DT_LEFT
+        };
+        if measure(dc, text) > right - 2 * u {
+            label(
+                dc,
+                &text.replace("   ·   ", " · "),
+                rect(2 * u, 0, right, m),
+                align,
+                p.fg,
+            );
+        } else {
+            label(dc, text, rect(2 * u, 0, right, m), align, p.fg);
+        }
+        if pages.len() > 1 {
+            label(
+                dc,
+                &format!("{}/{}", self.sense + 1, pages.len()),
+                rect(w - 12 * u, 0, w - 6 * u, m),
+                DT_CENTER,
+                p.sub,
+            );
+            for (center, d) in [(w - 14 * u - u / 2, -1), (w - 3 * u - u / 2, 1)] {
+                let pen = CreatePen(PS_SOLID, (u / 2).max(1), p.accent);
+                let old = SelectObject(dc, pen);
+                MoveToEx(dc, center - d * u / 2, m / 2 - u, null_mut());
+                LineTo(dc, center + d * u / 2, m / 2);
+                LineTo(dc, center - d * u / 2, m / 2 + u);
+                SelectObject(dc, old);
+                DeleteObject(pen);
+            }
+        }
+    }
     unsafe fn draw(&self, dc: HDC, hover: Option<Action>, p: Palette) {
         let (w, h, u, m) = (self.w, self.h, self.unit, self.mid);
         let v = &self.view;
@@ -410,26 +522,20 @@ impl Frame {
             // Read-only language notices and definitions share a single line.
             // The compositor clips the whole surface once, including its edge.
             fill(dc, rect(0, 0, w, h), p.active, 0);
-            let text = &v.reading;
-            label(dc, text, rect(0, 0, w, h), DT_CENTER, p.on_active);
+            if self.translation.is_some() {
+                self.draw_meaning(dc, p);
+            } else {
+                label(dc, &v.reading, rect(0, 0, w, h), DT_CENTER, p.on_active);
+            }
             SelectObject(dc, oldpen);
             SelectObject(dc, prev);
             return;
         }
         fill(dc, rect(0, 0, w, h), p.bg, 0);
         fill(dc, rect(2 * u, m, w - 2 * u, m + 1), p.line, 0);
-        let hide_paging = v.pages > 1
-            && self
-                .translation
-                .as_ref()
-                .is_some_and(|s| measure(dc, s) > w - 26 * u);
-        if let Some(info) = &self.translation {
-            let right = if v.pages > 1 && !hide_paging {
-                w - 24 * u
-            } else {
-                w - 2 * u
-            };
-            label(dc, info, rect(2 * u, 0, right, m), DT_LEFT, p.fg);
+        let hide_paging = self.translation.is_some();
+        if hide_paging {
+            self.draw_meaning(dc, p);
         } else {
             let bound = if v.english {
                 w - 9 * u
@@ -682,7 +788,7 @@ struct Data {
     layered: Cell<bool>,
     hover: Cell<Option<Action>>,
     hover_deadline: Cell<Option<Instant>>,
-    translate: Box<dyn Fn(usize) -> Option<String>>,
+    translate: Box<dyn Fn(usize) -> Option<Vec<String>>>,
     dispatch: Box<dyn Fn(Action)>,
 }
 impl Data {
@@ -693,6 +799,7 @@ impl Data {
         self.hover.set(None);
         if let Some(f) = self.frame.borrow_mut().as_mut() {
             f.translation = None;
+            f.sense = 0;
         }
     }
     unsafe fn hover_at(&self, hwnd: HWND, hit: Option<Action>) {
@@ -851,7 +958,7 @@ pub struct Popup {
 
 impl Popup {
     pub fn new(
-        translate: impl Fn(usize) -> Option<String> + 'static,
+        translate: impl Fn(usize) -> Option<Vec<String>> + 'static,
         dispatch: impl Fn(Action) + 'static,
         timeout: impl Fn() + 'static,
         reveal: impl Fn() + 'static,
@@ -952,7 +1059,7 @@ impl Popup {
             return;
         }
         self.cancel_notice();
-        self.present_view(mode_view(english), anchor, 0);
+        self.present_view(mode_view(english), anchor, 0, Placement::Language, None);
         unsafe {
             let mut motion = 0i32;
             SystemParametersInfoW(
@@ -1034,17 +1141,32 @@ impl Popup {
             self.hide();
             return;
         }
-        self.present_view(view, anchor, 0);
+        self.present_view(view, anchor, 0, Placement::Input, None);
     }
     pub fn reveal(&self, view: View, anchor: RECT) {
-        self.present_view(view, anchor, self.preferences().suggestion_delay_ms);
+        self.present_view(
+            view,
+            anchor,
+            self.preferences().suggestion_delay_ms,
+            Placement::Input,
+            None,
+        );
     }
-    pub fn definition(&self, text: String, anchor: RECT) {
-        let mut view = mode_view(true);
-        view.reading = text;
-        self.present_view(view, anchor, 0);
+    pub fn definition(&self, pages: Vec<String>, anchor: RECT) {
+        if pages.is_empty() {
+            self.hide();
+            return;
+        }
+        self.present_view(mode_view(true), anchor, 0, Placement::Input, Some(pages));
     }
-    fn present_view(&self, view: View, anchor: RECT, elapsed_ms: u32) {
+    fn present_view(
+        &self,
+        view: View,
+        anchor: RECT,
+        elapsed_ms: u32,
+        placement: Placement,
+        definitions: Option<Vec<String>>,
+    ) {
         if self.wnd.is_null() {
             return;
         }
@@ -1067,23 +1189,26 @@ impl Popup {
             let font = cached
                 .filter(|f| !stale && f.dpi == dpi)
                 .unwrap_or_else(|| Font::new(dc, dpi, self.preferences()));
-            let frame = Frame::layout(
+            let mut frame = Frame::layout(
                 dc,
                 view,
                 font,
                 area.right - area.left,
                 old.map_or(0, |b| b.2),
             );
+            if let Some(pages) = definitions {
+                // Measure the widest entry once. Browsing must not shift the arrows.
+                let old = SelectObject(dc, frame.font.face);
+                let width = pages.iter().map(|s| measure(dc, s)).max().unwrap_or(0);
+                SelectObject(dc, old);
+                let padding = if pages.len() > 1 { 21 } else { 6 };
+                frame.w = (width + padding * frame.unit).min(area.right - area.left);
+                frame.translation = Some(pages);
+            }
             let (w, h, gap) = (frame.w, frame.h, frame.unit);
-            let x = (anchor.left - 2 * gap).clamp(area.left, area.right - w);
-            let y = if anchor.bottom + h + gap > area.bottom {
-                anchor.top - h - gap
-            } else {
-                anchor.bottom + gap
-            };
+            let (x, y) = popup_origin(area, anchor, w, h, gap, placement);
             self.data.hover.set(None);
             self.data.frame.replace(Some(frame));
-            let y = y.clamp(area.top, (area.bottom - h).max(area.top));
             ReleaseDC(self.wnd, dc);
             self.data.bounds.set(Some((x, y, w, h)));
             self.data.arm_translation(self.wnd, elapsed_ms);
@@ -1135,6 +1260,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                     && data.hover_deadline.get().is_none()
                 {
                     if let Some(f) = data.frame.borrow_mut().as_mut() {
+                        f.sense = 0;
                         f.translation = Some(text)
                     }
                     data.repaint(hwnd);
@@ -1185,7 +1311,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 .frame
                 .borrow()
                 .as_ref()
-                .is_some_and(|f| f.view.items.is_empty()) =>
+                .is_some_and(|f| f.view.items.is_empty() && !f.multi()) =>
         {
             HTTRANSPARENT as isize
         }
@@ -1221,6 +1347,35 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         }
         WM_MOUSEMOVE | WM_LBUTTONDOWN | 0x02a3 => {
             let (x, y) = (lp as i16 as i32, (lp >> 16) as i16 as i32);
+            // A translated header owns its arrows. Never send those clicks
+            // to the editor or the underlying candidate page controls.
+            if msg != 0x02a3 {
+                let header = data
+                    .frame
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|f| f.translation.is_some() && y <= f.mid + (f.unit + 1) / 2);
+                if header {
+                    if msg == WM_LBUTTONDOWN && data.bounds.get().is_some() && !data.scheduled.get()
+                    {
+                        let changed = {
+                            let mut frame = data.frame.borrow_mut();
+                            if let Some(f) = frame.as_mut()
+                                && let Some(next) = f.meaning_control(x, y)
+                            {
+                                f.page_meaning(next);
+                                true
+                            } else {
+                                false
+                            }
+                        };
+                        if changed {
+                            data.repaint(hwnd);
+                        }
+                    }
+                    return 0;
+                }
+            }
             let hit = if msg == 0x02a3 {
                 None
             } else {

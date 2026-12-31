@@ -175,7 +175,7 @@ fn keyboard_pause_tracks_selection_and_cancels() {
             engine.handle(Action::Letter(c));
         }
         let view = engine.view();
-        let popup = Popup::new(move |slot| engine.translation(slot), |_| {}, || {}, || {});
+        let popup = Popup::new(move |slot| engine.translations(slot), |_| {}, || {}, || {});
         let p = Preferences::default();
         assert_eq!((p.suggestion_delay_ms, p.pause_ms()), (0, 700));
         popup.data.prefs.set(p);
@@ -189,7 +189,8 @@ fn keyboard_pause_tracks_selection_and_cancels() {
                 .as_ref()
                 .unwrap()
                 .translation
-                .clone()
+                .as_ref()
+                .map(|p| p[0].clone())
         };
         let tick = || {
             window_proc(popup.wnd, WM_TIMER, HOVER_TIMER, 0);
@@ -209,7 +210,7 @@ fn keyboard_pause_tracks_selection_and_cancels() {
         popup.finish_word();
         tick();
         assert!(note().is_none() && popup.data.hover_deadline.get().is_none());
-        popup.definition("图标   ·   tú biāo".into(), anchor);
+        popup.definition(vec!["图标   ·   tú biāo".into()], anchor);
         assert_eq!(
             window_proc(popup.wnd, WM_NCHITTEST, 0, 0),
             HTTRANSPARENT as isize
@@ -222,7 +223,12 @@ fn keyboard_pause_tracks_selection_and_cancels() {
 #[test]
 fn hover_waits_and_cancels_without_resizing() {
     unsafe {
-        let popup = Popup::new(|i| Some(format!("candidate {i}")), |_| {}, || {}, || {});
+        let popup = Popup::new(
+            |i| Some(vec![format!("candidate {i}")]),
+            |_| {},
+            || {},
+            || {},
+        );
         let mut prefs = popup.preferences();
         prefs.hover_ms = 700;
         prefs.translate_on_pause = false;
@@ -241,7 +247,8 @@ fn hover_waits_and_cancels_without_resizing() {
                 .as_ref()
                 .unwrap()
                 .translation
-                .clone()
+                .as_ref()
+                .map(|p| p[0].clone())
         };
         let tick = || {
             window_proc(popup.wnd, WM_TIMER, HOVER_TIMER, 0);
@@ -264,6 +271,49 @@ fn hover_waits_and_cancels_without_resizing() {
         assert!(popup.data.hover_deadline.get().is_none());
         popup.hide();
     }
+}
+
+#[test]
+fn language_is_above_or_beside_input_only_flips_at_bottom() {
+    for (left, top) in [(0, 0), (-1920, -240), (1920, 40)] {
+        let area = rect(left, top, left + 1920, top + 1040);
+        let point = |x, y| rect(left + x, top + y, left + x + 1, top + y + 20);
+        for (w, h, gap) in [(64, 30, 4), (120, 60, 8)] {
+            let position = |caret, placement| popup_origin(area, caret, w, h, gap, placement);
+            let middle = point(500, 450);
+            assert_eq!(
+                position(middle, Placement::Language).1 + h,
+                middle.top - gap
+            );
+            assert_eq!(position(middle, Placement::Input).1, middle.bottom + gap);
+            let bottom = point(500, 1020);
+            assert_eq!(position(bottom, Placement::Input).1 + h, bottom.top - gap);
+            assert_eq!(position(point(0, h + gap), Placement::Language).1, top);
+            for x in [0, 500, 1919] {
+                let caret = point(x, 0);
+                let (x, y) = position(caret, Placement::Language);
+                assert!(x >= area.left && x + w <= area.right && y == area.top);
+                assert!(x >= caret.right + gap || x + w <= caret.left - gap);
+                assert_eq!(position(caret, Placement::Input).1, caret.bottom + gap);
+            }
+        }
+    }
+}
+
+#[test]
+fn language_and_definition_use_different_sides_of_the_same_caret() {
+    let popup = Popup::new(|_| None, |_| {}, || {}, || {});
+    popup.data.prefs.set(Preferences::default());
+    let anchor = rect(240, 320, 241, 342);
+    for english in [false, true] {
+        popup.language(english, anchor);
+        let (_, y, _, h) = popup.data.bounds.get().unwrap();
+        assert!(y + h < anchor.top);
+        popup.finish_word();
+        popup.definition(vec!["图标   ·   tú biāo".into()], anchor);
+        assert!(popup.data.bounds.get().unwrap().1 > anchor.bottom);
+    }
+    popup.hide();
 }
 
 #[test]

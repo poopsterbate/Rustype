@@ -236,6 +236,17 @@ pub extern "C" fn rt_view(s: &mut Session, page: &mut Page) {
 pub extern "C" fn rt_translate_words(s: &mut Session, enabled: bool) {
     s.engine.translate_words = enabled;
 }
+// Optional entry point for hosts with definition paging. Older hosts
+// continue to receive only the first definition via rt_translation.
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_meanings(s: &mut Session, index: u32) -> *const c_char {
+    let Some(pages) = s.engine.translations(index as usize) else {
+        return std::ptr::null();
+    };
+    s.translation = CString::new(pages.join("\n")).unwrap_or_default();
+    s.translation.as_ptr()
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn rt_translation(s: &mut Session, index: u32) -> *const c_char {
     let Some(text) = s.engine.translation(index as usize) else {
@@ -279,7 +290,17 @@ mod tests {
             unsafe { CStr::from_ptr(text) }.to_str().unwrap(),
             "图标   ·   tú biāo"
         );
+        let pages = rt_meanings(&mut s, 0);
+        assert!(!pages.is_null());
+        let meanings = unsafe { CStr::from_ptr(pages) }
+            .to_str()
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>();
+        assert_eq!(meanings.len(), 3);
+        assert_eq!(meanings[1], "偶像   ·   ǒu xiàng");
         assert_eq!(send(&mut s, " "), " ");
+        assert!(rt_meanings(&mut s, 0).is_null());
         assert!(rt_translation(&mut s, 0).is_null());
     }
     #[test]

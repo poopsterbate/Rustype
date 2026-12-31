@@ -21,7 +21,7 @@ mkdir -p "$ime/Contents/Frameworks"
 engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"
 link_engine() {
     clang -arch "$arch" -Os -dynamiclib mac/Exports.c "$lib" -DRT_VERSION="\"$1\"" \
-        -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1,-exported_symbol,_rt_translation,-exported_symbol,_rt_translate_words -install_name "@rpath/RustypeEngine-$1.dylib" \
+        -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1,-exported_symbol,_rt_translation,-exported_symbol,_rt_translate_words,-exported_symbol,_rt_meanings -install_name "@rpath/RustypeEngine-$1.dylib" \
         -liconv -lz -lsqlite3 -framework SystemConfiguration -framework Security -o "$2"
 }
 for arch in arm64 x86_64; do

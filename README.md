@@ -29,7 +29,8 @@ to switch, right-click to open Settings or bring it forward. Updates keep your
 saved preference. If the taskbar is stale, use **Win + Space** to select
 another keyboard and then switch back.
 
-On both platforms, a brief **中文** or **English** notice appears by the cursor.
+On both platforms, a brief **中文** or **English** notice appears above the
+text cursor. If there is no room above, the notice moves to the side.
 Start typing to dismiss it immediately. You can also turn it off under
 **Typing → Show language on switch**.
 
@@ -84,7 +85,7 @@ The Mac input method uses InputMethodKit and AppKit. Compatible engine and
 dictionary updates take effect when you finish the current word. Reopen
 Settings to use its updated interface.
 
-**Upgrading from 1.2.7 or earlier** or installing a change to the input
+**Upgrading from 1.2.8 or earlier** or installing a change to the input
 method host itself? Finish typing and select another keyboard. Quit and
 reopen **Rustype Settings → Updates**. Click **Reload input method** if
 shown, then select Rustype again. If the old input method is still running,
@@ -123,10 +124,16 @@ In **Settings → Typing → Translations**, choose **On pause**, **Hover only**
 or **Off**. The translation delay is adjustable from 100 to 2,000 ms.
 Updates keep your saved delays and respect an earlier Off setting.
 
-The offline dictionary gives a common reading and a short meaning. Names,
-new combinations and words with several readings can be ambiguous. If a
-whole-word definition is missing, the picker keeps the spelling visible and
-uses individual character readings where available.
+When the definition has **‹ 1/2 ›** beside it, click **‹** or **›** to
+browse meanings. The candidate and the text in your editor stay put. The
+keyboard arrows still move between Chinese candidates. Try `bank` in English
+for 银行 (bank) and 河岸 (riverbank). In Chinese, try `moyu` for 摸鱼,
+which can mean slacking off at work or catching fish. Entries such as
+吃瓜, 躺平 and 破防 include informal usage.
+
+The offline dictionary looks up words and phrases. It cannot translate
+a whole sentence or choose the right meaning from context. If a definition
+is missing, the picker keeps the spelling and available readings visible.
 
 ### Try it
 
@@ -221,7 +228,7 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 
 自动识别为英文后，轻按一次切换键即可回到中文。Windows 新安装时默认只显示一个带红色斜线的 **R/中** 系统键盘图标。这个图标表示当前选用了 Rustype，不随中英文模式变化。想随时查看输入模式，可以开启「输入 → 额外显示中 / 英按钮」。系统图标左侧会多出一个按钮，中文显示「中」，英文显示「英」。左键切换语言，右键打开设置或将已打开的设置窗口移到前台。更新会保留已有选择。如果图标没有刷新，请按 **Win + Space** 切换到其他键盘，再切回 Rustype。
 
-切换语言时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可在「输入 → 切换时显示输入模式」中关闭提示。
+切换语言时，光标上方会短暂显示「中文」或「English」。若上方空间不足，提示会移到光标侧面。继续输入时提示立即消失。可在「输入 → 切换时显示输入模式」中关闭提示。
 
 如果连按五次 Shift 弹出粘滞键提示，可以开启「输入 → 禁用连按五次 Shift 快捷键」。此选项对当前 Windows 账户下的所有应用生效，粘滞键本身的开关状态保持不变。关闭此选项即可恢复快捷键。安装 Rustype 或恢复默认设置都不会改动这个 Windows 选项。
 
@@ -250,7 +257,7 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 
 Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后台加载，当前词输入完毕后自动切换。重新打开设置即可使用新版界面。
 
-**从 1.2.7 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
+**从 1.2.8 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
 
 如需卸载，先关闭自动更新，在键盘设置中移除 Rustype。注销并重新登录后，移除 `/Library/Input Methods/Rustype.app`、`/Applications/Rustype Settings.app`、`/Library/Application Support/Rustype` 和 `/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`。下次开机时系统将不再加载此任务。移除任一应用后，更新程序会直接退出。
 
@@ -271,7 +278,9 @@ Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后�
 
 打开「设置 → 输入 → 翻译」可选择「停顿时」「仅悬停」或「关」。翻译延迟可在 100 至 2,000 毫秒之间调节。升级时会保留原有延迟设置，先前关闭翻译的用户仍保持关闭。
 
-离线词典提供常用读音和简短释义，多音字或人名的读音可能因语境而异。词典中没有的新词和名字会尽量逐字标注读音，查不到整词释义时保留原有提示。
+释义旁出现 **‹ 1/2 ›** 时，点击 **‹** 或 **›** 可切换释义。当前候选和已输入的文字保持不变，键盘方向键仍可切换中文候选。英文模式试试 `bank`，可查看「银行」和「河岸」。中文模式输入 `moyu`，可查看「摸鱼」的网络用法和字面义。「吃瓜」「躺平」「破防」等词也收录了口语或网络用法。
+
+离线词典支持单词和短语查词，暂不支持整句翻译或根据上下文自动判断词义。查不到整词释义时，候选框会保留原拼音和可用读音。
 
 ### 试一试
 

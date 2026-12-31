@@ -5,6 +5,7 @@ import gzip
 from pathlib import Path
 import re
 import sys
+import unicodedata
 
 marks = dict(a="āáǎà", e="ēéěè", i="īíǐì", o="ōóǒò", u="ūúǔù", v="ǖǘǚǜ")
 def marked(syl):
@@ -24,13 +25,16 @@ def meanings(definitions):
     for sense in definitions.strip("/").split("/"):
         if not sense or sense.startswith(("CL:", "also written ", "variant of ", "see ", "used in ", "old variant")):
             continue
+        slang = "slang" in sense[:90].lower()
         sense = sense.removeprefix("(bound form) ")
         sense = re.sub(r"\s*\[[^\]]+\]", "", sense).strip()
         sense = re.sub(r"\s*\([^()]*[\u3400-\u9fff][^()]*\)", "", sense).strip()
         sense = re.sub(r"^(?:\([^()]+\)\s*)+(?=[a-zA-Z])", "", sense)
+        if re.fullmatch(r"\((?:neologism|slang|coll\.|Internet slang|abbr\.|old|archaic)[^()]*\)",sense):
+            continue
         if not sense or any(ord(ch)>0x2fff for ch in sense):
             continue
-        yield sense
+        yield ('(slang) ' if slang else '') + sense
 
 # Common ambiguous glosses where a literal reverse index picks the wrong sense.
 preferred = dict(hello="你好", hi="你好", world="世界", number="数字", love="爱", china="中国",
@@ -81,32 +85,32 @@ with gzip.open(sys.argv[1], "rt", encoding="utf8") as f:
         if key not in words or priority<words[key][0]:
             words[key]=(priority,word,tones,senses)
 
-overrides={}
-for en,zh in preferred.items():
-    overrides.setdefault(zh,[]).append(en)
 reverse={}
 rows={}
 for key,(_,word,tones,senses) in words.items():
-    gloss=""
-    for sense in senses[:2]:
-        if gloss and len(gloss)+len(sense)>29:
+    # Keep each sense independent. In particular, do not let a long literal
+    # definition push a later colloquial meaning out of the dictionary.
+    pages=[]
+    for sense in senses:
+        if len(sense)>48:
+            sense=sense.split("; ")[0]
+        if len(sense)>62:
+            sense=sense[:60].rsplit(" ",1)[0]+"…"
+        if sense not in pages:
+            pages.append(sense)
+        if len(pages)==5:
             break
-        gloss+=("; " if gloss else "")+sense
-    if len(gloss)>62:
-        gloss=gloss[:60].rsplit(" ",1)[0]+"…"
-    rows[key]=(tones,plain.get(key,gloss) or "-")
+    if key in plain:
+        pages=[plain[key]]
+    rows[key]=[(tones,s) for s in pages or ["-"]]
     for n,sense in enumerate(senses[:5]):
         for bit in sense.lower().split("; "):
             en=re.sub(r"\s*\([^()]*\)", "", bit).strip().removeprefix("to ")
             if not re.fullmatch("[a-z]{2,25}",en):
                 continue
             rank=(n==0,frequency.get(word,0),-n,-len(word))
-            if en not in reverse or rank>reverse[en][0]:
-                reverse[en]=(rank,tones,word)
-    if senses:
-        for en in overrides.get(word,()):
-            reverse[en]=((True,10**12,0,0),tones,word)
-rows["杭州东站hangzhoudongzhan"]=("háng zhōu dōng zhàn","Hangzhou East Station")
+            reverse.setdefault(en,[]).append((rank,tones,word))
+rows["杭州东站hangzhoudongzhan"]=[("háng zhōu dōng zhàn","Hangzhou East Station")]
 # Only keep headwords reachable from the installed dictionaries.
 allowed=set()
 for name in ("8105","base","ext","places"):
@@ -116,17 +120,54 @@ for name in ("8105","base","ext","places"):
             if len(fields)>=3:
                 allowed.add(fields[0]+fields[1].replace(" ",""))
 rows={k:v for k,v in rows.items() if k in allowed}
-readings=len(rows)
 english=set(Path("data/english-extra.txt").read_text(encoding="utf8").splitlines())
 english.update(l.split()[0] for l in Path("data/en_50k.txt").read_text(encoding="utf8").splitlines()[:20000])
-for en,(_,tones,word) in reverse.items():
-    if en in english:
-        rows[en]=(tones,word)
-assert rows["number"]==("shù zì","数字")
-assert rows["你好nihao"][0]=="nǐ hǎo"
-assert rows["银行yinhang"][0]=="yín háng"
-assert rows["绿lv"][0]=="lǜ"
+preferred_readings={}
+for key,values in rows.items():
+    word=key.rstrip("abcdefghijklmnopqrstuvwxyz")
+    if word in preferred.values():
+        preferred_readings.setdefault(word,values[0][0])
+for en,matches in reverse.items():
+    if en not in english or en=="the":
+        continue
+    # A reverse index is noisy. Require a frequent exact first sense for
+    # extra translations, and skip duplicate spellings of the same word.
+    pages=[]
+    for rank,tones,word in sorted(matches,key=lambda item:item[0],reverse=True):
+        if pages and (not rank[0] or rank[1]<5000 or len(word)<2):
+            continue
+        if word not in (p[1] for p in pages):
+            pages.append((tones,word))
+        if len(pages)==3:
+            break
+    rows[en]=pages
+
+for en,word in preferred.items():
+    if word in preferred_readings and en in english:
+        rows[en]=[(preferred_readings[word],word)]
+
+# Editorial overrides take precedence over automatic reverse matches.
+edited={}
+for line in Path("scripts/meanings.tsv").read_text(encoding="utf8").splitlines():
+    if line.startswith("#") or not line:
+        continue
+    word,tones,glosses=line.split("\t")
+    key=word
+    if not word.isascii():
+        code=unicodedata.normalize("NFD",tones).replace("u\u0308","v")
+        key+="".join(ch for ch in code if ch.isalpha())
+        assert key in allowed,key
+    for gloss in glosses.split("|"):
+        assert gloss and (tones,gloss) not in edited.get(key,[])
+        edited.setdefault(key,[]).append((tones,gloss))
+rows.update(edited)
+assert rows["number"][0]==("shù zì","数字")
+assert rows["你好nihao"][0][0]=="nǐ hǎo"
+assert rows["银行yinhang"][0][0]=="yín háng"
+assert rows["绿lv"][0][0]=="lǜ"
 with Path("data/glossary.tsv").open("w",encoding="utf8",newline="\n") as f:
-    for key,(tones,gloss) in sorted(rows.items()):
-        f.write(f"{key}\t{tones}\t{gloss}\n")
-print(f"{readings} readings, {len(rows)-readings} English headwords")
+    for key,pages in sorted(rows.items()):
+        for tones,gloss in pages:
+            f.write(f"{key}\t{tones}\t{gloss}\n")
+print(f"{len(rows)} keys, {sum(len(p) for p in rows.values())} records, "
+      f"{sum(len(p)>1 for p in rows.values())} with alternatives")

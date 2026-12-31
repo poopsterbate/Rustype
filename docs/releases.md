@@ -40,7 +40,7 @@ key is never part of the repository, installer or GitHub Actions.
    checks the signature and rejects modified packages and unsafe redirects.
    To check the actual older client's ability to recognize a new release
    without applying it, run
-   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.8` in Windows PowerShell
+   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.9` in Windows PowerShell
    with the version you published.
 
 The desktop checks render the installer and update states under
@@ -51,9 +51,11 @@ The shortcut tests use isolated Rustype preferences and only read the
 Windows five-Shift setting.
 
 To compare the typing footprint of two local builds, run
-`cargo run --example verify -- --reload --switch --delay --translations --corrections --idle --dist <release-directory>`
+`cargo run --example verify -- --reload --switch --delay --translations --meanings --corrections --idle --dist <release-directory>`
 for each build on the same PC with the same active keyboard. The test
-uses a private RichEdit window and a temporary history. Compare private
+uses a private RichEdit window and a temporary history. On machines with
+no Rustype profile, add `--unregistered` alongside `--reload` to test the
+staged DLL directly. This skips only the installed profile check. Compare private
 bytes after mixed input against the sample before activation. Resident
 memory also counts shared code and mapped dictionary pages.
 
