@@ -97,6 +97,29 @@ impl Session {
         })
     }
 }
+#[cfg(all(target_os = "macos", feature = "shared-data", not(test)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rt_map(path: *const c_char) -> *mut crate::resources::Resources {
+    use std::os::unix::ffi::OsStrExt;
+    let bytes = unsafe { std::ffi::CStr::from_ptr(path) }.to_bytes();
+    let path = std::path::Path::new(std::ffi::OsStr::from_bytes(bytes));
+    crate::resources::Resources::pin(path)
+        .map(Box::new)
+        .map_or(std::ptr::null_mut(), Box::into_raw)
+}
+#[cfg(all(target_os = "macos", feature = "shared-data", not(test)))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rt_unmap(map: *mut crate::resources::Resources) {
+    drop(unsafe { Box::from_raw(map) })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_learning(s: &Session) -> bool {
+    s.engine.history.is_some()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn rt_idle(s: &Session) -> bool {
+    s.pending.is_none() && !s.engine.active() && s.engine.english.is_none()
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn rt_create() -> *mut Session {
     let s = Session {
@@ -230,6 +253,7 @@ mod tests {
         let mut s = Session::default();
         let mut page = Page::default();
         assert_eq!(send(&mut s, "nih"), "");
+        assert!(!rt_idle(&s));
         rt_view(&mut s, &mut page);
         assert_eq!(
             unsafe { CStr::from_ptr(page.items[0]) }.to_str().unwrap(),
@@ -245,6 +269,7 @@ mod tests {
             "hello,你好问题不是"
         );
         assert_eq!(send(&mut s, "sjb shenjinbing nhm "), "神经病神经病你好吗");
+        assert!(rt_idle(&s));
         rt_config(&mut s, false, false, false, false);
         assert_eq!(send(&mut s, "hellnih "), "hell你好");
         rt_config(&mut s, false, true, false, true);

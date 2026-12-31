@@ -22,6 +22,13 @@ iconutil -c icns "$work/Rustype.iconset" -o "$work/Rustype.icns"
 clang -fobjc-arc mac/Menu.m -framework Cocoa -o "$work/menu"
 "$work/menu" "$work/Menu.tiff"
 python3 mac/bundles.py "$work" "$version"
+mkdir -p "$ime/Contents/Frameworks"
+engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"
+link_engine() {
+    clang -arch "$arch" -Os -dynamiclib mac/Exports.c "$lib" -DRT_VERSION="\"$1\"" \
+        -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1 -install_name "@rpath/RustypeEngine-$1.dylib" \
+        -liconv -lz -lsqlite3 -framework SystemConfiguration -framework Security -o "$2"
+}
 for arch in arm64 x86_64; do
     cpu="$arch"
     if [[ "$arch" == "arm64" ]]; then cpu=aarch64; fi
@@ -49,10 +56,18 @@ PY
     fi
     if [[ "$arch" == arm64 ]]; then cp "$pack" "$ime/Contents/Resources/Rustype.dat"; else cmp "$pack" "$ime/Contents/Resources/Rustype.dat"; fi
     options=(-arch "$arch" -Os -fobjc-arc -fblocks -framework Cocoa -framework Security -Wl,-dead_strip)
-    clang -c -arch "$arch" -Os -fobjc-arc -fblocks mac/Input.m -o "$work/input.o"
-    clang "$work/input.o" "$lib" -framework InputMethodKit -framework Carbon -framework QuartzCore -liconv -lz -framework SystemConfiguration "${options[@]}" -o "$work/input-$arch"
+    link_engine "$version" "$work/engine-$arch"
+    if [[ "$arch" == "$(uname -m)" && "${RUSTYPE_TEST_INSTALL:-}" == 1 ]]; then
+        link_engine 0.0.1 "$work/fixture.dylib"
+    fi
+    clang mac/Input.m mac/Live.m -framework InputMethodKit -framework Carbon -framework CoreServices -framework QuartzCore "${options[@]}" -o "$work/input-$arch"
     clang mac/Settings.m -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
 done
+lipo -create "$work/engine-arm64" "$work/engine-x86_64" -output "$engine"
+strip -x "$engine"
+codesign --force --sign "${MAC_APP_IDENTITY:--}" "$engine"
+codesign --verify --strict "$engine"
+otool -L "$engine" | grep libsqlite3
 lipo -create "$work/input-arm64" "$work/input-x86_64" -output "$ime/Contents/MacOS/Rustype"
 lipo -create "$work/settings-arm64" "$work/settings-x86_64" -output "$settings/Contents/MacOS/Rustype Settings"
 for bundle in "$ime" "$settings"; do
@@ -88,3 +103,6 @@ grep 'Rustype.app/Contents/MacOS/Rustype' "$work/files.txt"
 grep 'Rustype Settings.app/Contents/MacOS/Rustype Settings' "$work/files.txt"
 cp "$work/Rustype.pkg" dist/Rustype.pkg
 shasum -a 256 dist/Rustype.pkg
+if [[ "${RUSTYPE_TEST_INSTALL:-}" == 1 ]]; then
+    bash mac/TestUpdate.sh "$work" "$ime" "$version"
+fi

@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "rustype"
-version = "1.2.2"
+version = "1.2.3"
 edition = "2024"
 
 [lib]
@@ -15,9 +15,15 @@ lto = "thin"
 strip = "symbols"
 
 [dependencies]
-rusqlite = { version = "0.37", features = ["bundled"] }
 png = "0.18"
 memmap2 = { version = "0.9", optional = true }
+
+# Overlapping generations must share SQLite's process-wide file locks.
+[target.'cfg(target_os = "macos")'.dependencies]
+rusqlite = "0.37"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62"

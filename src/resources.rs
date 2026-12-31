@@ -37,13 +37,7 @@ mod storage {
             .open(path)
             .ok()
     }
-    #[cfg(target_os = "macos")]
-    fn file() -> Option<std::fs::File> {
-        let binary = std::env::current_exe().ok()?;
-        std::fs::File::open(binary.parent()?.parent()?.join("Resources/Rustype.dat")).ok()
-    }
-    fn open() -> Option<Mmap> {
-        let file = file()?;
+    fn open(file: std::fs::File) -> Option<Mmap> {
         if file.metadata().ok()?.len() != super::LENGTH as u64 {
             return None;
         }
@@ -52,15 +46,31 @@ mod storage {
         let map = unsafe { Mmap::map(&file).ok()? };
         (map[..8] == super::BUILD.to_le_bytes()).then_some(map)
     }
+    static CACHE: Mutex<Weak<Mmap>> = Mutex::new(Weak::new());
+    #[cfg(target_os = "macos")]
+    impl Resources {
+        // Pin the map for this dylib's lifetime. The installer can replace the
+        // app bundle while an old controller is still composing a word.
+        pub fn pin(path: &std::path::Path) -> Option<Self> {
+            let map = Arc::new(open(std::fs::File::open(path).ok()?)?);
+            let mut shared = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+            *shared = Arc::downgrade(&map);
+            Some(Self(Some(map)))
+        }
+    }
     impl Default for Resources {
         fn default() -> Self {
-            static CACHE: Mutex<Weak<Mmap>> = Mutex::new(Weak::new());
-            let mut shared = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-            Self(shared.upgrade().or_else(|| {
-                let map = Arc::new(open()?);
-                *shared = Arc::downgrade(&map);
-                Some(map)
-            }))
+            #[cfg(target_os = "macos")]
+            return Self(CACHE.lock().unwrap_or_else(|e| e.into_inner()).upgrade());
+            #[cfg(windows)]
+            {
+                let mut shared = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+                Self(shared.upgrade().or_else(|| {
+                    let map = Arc::new(open(file()?)?);
+                    *shared = Arc::downgrade(&map);
+                    Some(map)
+                }))
+            }
         }
     }
     impl Resources {

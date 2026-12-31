@@ -1,5 +1,5 @@
 #import "Common.h"
-#import "Rustype.h"
+#import "Live.h"
 #import <InputMethodKit/InputMethodKit.h>
 #import <Carbon/Carbon.h>
 #import <QuartzCore/QuartzCore.h>
@@ -77,10 +77,10 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 @interface RustypeController : IMKInputController
 @end
 @implementation RustypeController {
-    Session *_session;
+    RTInput *_session;
     NSPanel *_panel;
     Strip *_strip;
-    NSTimer *_timer,*_noticeTimer;
+    NSTimer *_timer,*_noticeTimer,*_suggestionTimer;
     NSFont *_font;
     NSColor *_accent;
     CGFloat _gap;
@@ -95,7 +95,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 - (id)initWithServer:(IMKServer *)server delegate:(id)delegate client:(id)client {
     self=[super initWithServer:server delegate:delegate client:client];
     if(self) {
-        _session=rt_create();
+        _session=[RTInput new];
         if(!_session)return nil;
         [NSDistributedNotificationCenter.defaultCenter addObserver:self selector:@selector(preferences:) name:RTChange object:nil];
         [self preferences:nil];
@@ -107,7 +107,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     [_timer invalidate];
     [_noticeTimer invalidate];
     [_panel orderOut:nil];
-    rt_free(_session);
+    [_suggestionTimer invalidate];
 }
 - (void)preferences:(NSNotification *)notification {
     [Prefs() synchronize];
@@ -120,7 +120,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     _gap=MAX(0,MIN(2,[Prefs() integerForKey:@"Spacing"]))*_font.pointSize*0.1;
     _accent=Accent();
     _alone=NO;
-    rt_config(_session,[Prefs() boolForKey:@"AutoEnglish"],[Prefs() boolForKey:@"Completions"],[Prefs() boolForKey:@"Emoji"],_manualEnglish);
+    [_session configure:[Prefs() boolForKey:@"AutoEnglish"] completions:[Prefs() boolForKey:@"Completions"] emoji:[Prefs() boolForKey:@"Emoji"] manual:_manualEnglish];
     _panel.appearance=Theme();
     if(_panel.visible && _live)[self refresh:self.client];
 }
@@ -135,12 +135,13 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     _strip.notice=nil;_panel.ignoresMouseEvents=NO;
 }
 - (void)hide {
+    [_suggestionTimer invalidate];_suggestionTimer=nil;
     [_panel orderOut:nil];[self cancelNotice];_anchor=NSZeroRect;
     _strip.items=nil;_strip.caption=nil;_strip.paging=nil;
 }
 - (void)clear {
     [_timer invalidate];_timer=nil;_english=NO;_deadline=0;
-    _marked=NO; [self hide]; if(_session)rt_reset(_session);
+    _marked=NO; [self hide]; [_session reset];
 }
 - (void)deactivateServer:(id)sender {
     if(_marked && !_editing)[self commitComposition:sender];
@@ -240,7 +241,8 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 }
 - (void)refresh:(id<IMKTextInput, NSObject>)client {
     [self cancelNotice];
-    Page page={0};rt_view(_session,&page);
+    [_suggestionTimer invalidate];_suggestionTimer=nil;
+    Page page={0};[_session view:&page];
     _english=page.english;
     [self arm];
     NSString *reading=Converted(UTF(page.reading),_traditional);
@@ -252,6 +254,27 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
         [client setMarkedText:@"" selectionRange:NSMakeRange(0,0) replacementRange:here()];
     }
     if(!page.count){ [self hide];return; }
+    if(page.english || page.unnumbered) {
+        // English is already inserted or marked. Only defer the panel.
+        [self hide];
+        __weak RustypeController *weakSelf=self;
+        _suggestionTimer=[NSTimer scheduledTimerWithTimeInterval:0.30 repeats:NO block:^(NSTimer *timer){
+            RustypeController *owner=weakSelf;
+            if(!owner || owner->_suggestionTimer!=timer)return;
+            owner->_suggestionTimer=nil;
+            if(!owner->_live || owner->_editing || IsSecureEventInputEnabled() || [owner expired])return;
+            @try {
+                Page latest={0};[owner->_session view:&latest];
+                if(latest.count && (latest.english || latest.unnumbered))
+                    [owner showPage:latest client:owner.client];
+            } @catch(NSException *error){[owner hide];}
+        }];
+        return;
+    }
+    [self showPage:page client:client];
+}
+- (void)showPage:(Page)page client:(id<IMKTextInput, NSObject>)client {
+    NSString *reading=Converted(UTF(page.reading),_traditional);
     NSRect screen=[self screenAtCursor:client];
     CGFloat size=_font.pointSize, gap=_gap;
     NSFont *font=_font;
@@ -280,10 +303,10 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 }
 - (BOOL)process:(unichar)key client:(id<IMKTextInput, NSObject>)client {
     if(_editing || !_session || !client)return NO;
-    _editing=YES;
+    _editing=YES;[_session beginEdit];
     @try {
         const char *text=NULL,*replace=NULL;
-        BOOL handled=rt_key(_session,key,&text,&replace);
+        BOOL handled=[_session key:key text:&text replace:&replace];
         if(text) {
             NSString *value=Converted(UTF(text),_traditional);
             NSRange range=here();
@@ -297,27 +320,27 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
             }
             [client insertText:value replacementRange:range];
             _marked=NO;
-            rt_finish(_session,true);
+            [_session finish:YES];
         }
         if(!handled && _marked) {
             const char *last=NULL,*ignored=NULL;
-            if(rt_key(_session,' ',&last,&ignored) && last) {
+            if([_session key:' ' text:&last replace:&ignored] && last) {
                 [client insertText:Output(UTF(last)) replacementRange:here()];
-                rt_finish(_session,true);
+                [_session finish:YES];
             }
             [self clear];
         } else [self refresh:client];
         return handled;
     } @catch(NSException *error) {
         [self clear];return NO;
-    } @finally { _editing=NO; }
+    } @finally { _editing=NO;[_session endEdit]; }
 }
 - (void)switchLanguage:(id)sender {
     [self expired];
     BOOL toEnglish=!_manualEnglish && !_english;
     if(_marked)[self process:0xe000 client:sender];
     [self clear]; _manualEnglish=toEnglish;
-    rt_config(_session,[Prefs() boolForKey:@"AutoEnglish"],[Prefs() boolForKey:@"Completions"],[Prefs() boolForKey:@"Emoji"],_manualEnglish);
+    [_session configure:[Prefs() boolForKey:@"AutoEnglish"] completions:[Prefs() boolForKey:@"Completions"] emoji:[Prefs() boolForKey:@"Emoji"] manual:_manualEnglish];
     @try { [self notice:sender]; } @catch(NSException *error) { [self hide]; }
 }
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
@@ -369,23 +392,23 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 @end
 
 static int verify(void) {
-    Session *s=rt_create();
+    RTInput *s=[RTInput new];
     if(!s)return 1;
     const char *text,*replace;
-    for(const char *p="nih";*p;p++)if(!rt_key(s,*p,&text,&replace))return 2;
-    Page page={0};rt_view(s,&page);
+    for(const char *p="nih";*p;p++)if(![s key:*p text:&text replace:&replace])return 2;
+    Page page={0};[s view:&page];
     if(!page.count || strcmp(page.items[0],"你好"))return 3;
-    if(!rt_key(s,' ',&text,&replace) || !text || strcmp(text,"你好"))return 4;
-    rt_finish(s,false);
-    rt_config(s,true,true,true,true);
+    if(![s key:' ' text:&text replace:&replace] || !text || strcmp(text,"你好"))return 4;
+    [s finish:NO];
+    [s configure:YES completions:YES emoji:YES manual:YES];
     for(const char *p="numbar";*p;p++){
-        if(!rt_key(s,*p,&text,&replace) || !text)return 6;
-        rt_finish(s,true);
+        if(![s key:*p text:&text replace:&replace] || !text)return 6;
+        [s finish:YES];
     }
-    rt_view(s,&page);
+    [s view:&page];
     if(!page.count || strcmp(page.items[0],"number"))return 7;
-    if(!rt_key(s,0xe001,&text,&replace) || !text || !replace || strcmp(text,"number") || strcmp(replace,"numbar"))return 8;
-    rt_finish(s,true);rt_free(s);
+    if(![s key:0xe001 text:&text replace:&replace] || !text || !replace || strcmp(text,"number") || strcmp(replace,"numbar"))return 8;
+    [s finish:YES];
     if(![[@"中国" stringByApplyingTransform:@"Hans-Hant" reverse:NO] isEqual:@"中國"])return 5;
     [NSApplication sharedApplication];
     Strip *strip=[[Strip alloc]initWithFrame:NSMakeRect(0,0,82,32)];
@@ -399,10 +422,53 @@ static int verify(void) {
     puts("Input method bundle, data mapping, Chinese conversion and Rust bridge passed. Both language notices and spelling selection passed.");
     return 0;
 }
+// Used only by the disposable macOS runner. Keep two unfinished sessions
+// and one idle controller open while Installer replaces this app on disk.
+static int verifyUpdate(void) {
+    RTInput *cn=[RTInput new],*en=[RTInput new],*idle=[RTInput new];
+    if(!cn || !en || !idle)return 11;
+    [en configure:YES completions:YES emoji:YES manual:YES];
+    NSString *old=cn.version;
+    const char *text,*replace;
+    for(const char *p="nih";*p;p++)if(![cn key:*p text:&text replace:&replace] || text)return 12;
+    for(const char *p="numb";*p;p++){
+        if(![en key:*p text:&text replace:&replace] || !text)return 13;
+        [en finish:YES];
+    }
+    puts("WAITING for package");fflush(stdout);
+    NSDate *end=[NSDate dateWithTimeIntervalSinceNow:55];
+    while([idle.version isEqual:old] && end.timeIntervalSinceNow>0)
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.04]];
+    if([idle.version isEqual:old] || ![cn.version isEqual:old] || ![en.version isEqual:old])return 14;
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.35]];
+    [cn beginEdit];
+    if(![cn key:' ' text:&text replace:&replace] || !text || strcmp(text,"你好"))return 15;
+    [cn finish:YES];[cn endEdit];
+    if(![cn.version isEqual:idle.version] || ![en.version isEqual:old])return 16;
+    [en beginEdit];
+    for(const char *p="ar";*p;p++){
+        if(![en key:*p text:&text replace:&replace] || !text)return 17;
+        [en finish:YES];
+    }
+    if(![en key:'\t' text:&text replace:&replace] || !text || !replace ||
+       strcmp(text,"number") || strcmp(replace,"numbar"))return 18;
+    [en finish:YES];[en endEdit];
+    if(![en.version isEqual:idle.version] || ![en key:'n' text:&text replace:&replace] || !text || strcmp(text,"n"))return 19;
+    [en finish:YES];
+    for(const char *p="sjb";*p;p++)if(![cn key:*p text:&text replace:&replace] || text)return 20;
+    if(![cn key:' ' text:&text replace:&replace] || !text || strcmp(text,"神经病"))return 21;
+    [cn finish:YES];
+    printf("Live engine %s -> %s passed in PID %d, including Pinyin, spelling and manual English.\n",
+           old.UTF8String,idle.version.UTF8String,NSProcessInfo.processInfo.processIdentifier);
+    return 0;
+}
 static IMKServer *server;
 int main(int argc,const char **argv) {
     @autoreleasepool {
-        if(argc==2 && !strcmp(argv[1],"--test"))return verify();
+        BOOL test=argc==2 && !strcmp(argv[1],"--test");
+        if(![RTInput startWatching:!test])return 10;
+        if(test)return verify();
+        if(argc==2 && !strcmp(argv[1],"--test-update"))return verifyUpdate();
         [NSApplication sharedApplication];
         NSBundle *bundle=NSBundle.mainBundle;
         server=[[IMKServer alloc] initWithName:[bundle objectForInfoDictionaryKey:@"InputMethodConnectionName"] bundleIdentifier:bundle.bundleIdentifier];

@@ -34,6 +34,7 @@ def add(path, content, executable=False):
 files = ["Cargo.toml", "desktop/publisher.xml", "locales/ui.tsv",
     "mac/build.sh", "mac/bundles.py", "mac/Common.h", "mac/Input.m",
     "mac/Settings.m", "mac/Menu.m", "mac/Rustype.h", "mac/Rustype.png",
+    "mac/Exports.c", "mac/Live.h", "mac/Live.m",
     "mac/Distribution.xml", "data/LICENSE", "data/ENGLISH.md",
     "data/CC-BY-SA-4.0.txt", "data/EMOJI.md", "data/UNICODE-LICENSE.txt",
     "data/TWEMOJI-LICENSE.txt"]

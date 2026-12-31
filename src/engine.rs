@@ -43,7 +43,7 @@ pub struct Engine {
     pub traditional: bool,
     pub(crate) hide_completions: bool,
     pub(crate) hide_emoji: bool,
-    history: Option<History>,
+    pub(crate) history: Option<History>,
 }
 
 #[derive(Clone)]

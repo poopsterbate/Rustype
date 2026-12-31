@@ -1,0 +1,31 @@
+#!/bin/bash
+# Exercise the real package only inside a disposable GitHub-hosted Mac.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+work=$1
+fixture="$work/fixture/Rustype.app"
+target="/Library/Input Methods/Rustype.app"
+[[ ! -e "$target" && ! -e "/Applications/Rustype Settings.app" ]]
+ditto "$2" "$fixture"
+frameworks="$fixture/Contents/Frameworks"
+plutil -replace CFBundleVersion -string 0.0.1 "$fixture/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string 0.0.1 "$fixture/Contents/Info.plist"
+mv "$work/fixture.dylib" "$frameworks/RustypeEngine-0.0.1.dylib"
+rm "$frameworks/RustypeEngine-$3.dylib"
+codesign --force --sign - "$frameworks/RustypeEngine-0.0.1.dylib"
+codesign --force --sign - "$fixture"
+sudo ditto "$fixture" "$target"
+sudo chown -R root:wheel "$target"
+HOME="$work/live-home" "$target/Contents/MacOS/Rustype" --test-update >"$work/live.log" 2>&1 &
+pid=$!
+trap 'cat "$work/live.log"' EXIT
+for i in {1..100}; do
+    if grep -q WAITING "$work/live.log"; then break; fi
+    kill -0 "$pid"
+    sleep 0.1
+done
+grep -q WAITING "$work/live.log"
+sudo /usr/sbin/installer -pkg "$PWD/dist/Rustype.pkg" -target /
+wait "$pid"
+grep -Fq "0.0.1 -> $3 passed in PID $pid" "$work/live.log"
+codesign --verify --strict --deep "$target"
