@@ -1,8 +1,18 @@
+use crate::changes::Signal;
 use crate::dictionary::Choice;
 use rusqlite::{Connection, Result, TransactionBehavior, params};
-use std::{path::Path, time::Duration};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
-pub struct History(pub(crate) Connection);
+struct Revision {
+    signal: Option<Signal>,
+    check: Instant,
+    version: i64,
+    empty: bool,
+}
+pub struct History(pub(crate) Connection, Revision);
 
 const EXACT: &str = "SELECT written, ends, priority FROM choices WHERE code=?1 AND (ends & ?2)=?2
      ORDER BY priority DESC, uses DESC, recent DESC LIMIT 256";
@@ -29,6 +39,17 @@ impl History {
     }
     pub fn open(path: &Path) -> Result<Self> {
         let mut db = Connection::open(path)?;
+        // These short prepared queries do not need SQLite's default 48 KB
+        // per-connection lookaside allocation. SQLite owns the smaller pool.
+        unsafe {
+            rusqlite::ffi::sqlite3_db_config(
+                db.handle(),
+                rusqlite::ffi::SQLITE_DBCONFIG_LOOKASIDE,
+                std::ptr::null_mut::<std::ffi::c_void>(),
+                512i32,
+                8i32,
+            );
+        }
         db.busy_timeout(Duration::from_millis(4))?;
         // WAL keeps another app reading while a choice is recorded. Avoid
         // forcing a synchronous disk flush inside each TSF edit session.
@@ -53,7 +74,15 @@ impl History {
         if db.prepare(INITIALS).is_err() {
             let _ = Self::index_existing(&mut db);
         }
-        Ok(Self(db))
+        Ok(Self(
+            db,
+            Revision {
+                signal: Signal::open(),
+                check: Instant::now(),
+                version: -1,
+                empty: false,
+            },
+        ))
     }
 
     fn index_existing(db: &mut Connection) -> Result<()> {
@@ -79,8 +108,71 @@ impl History {
         }
         tx.commit()
     }
+    // Poll SQLite as a backstop for older clients and on every key if
+    // the OS signal is unavailable. No timers or background work.
+    pub fn revision(&mut self) -> Result<i64> {
+        let result = self.check_version();
+        if result.is_err() {
+            self.1.empty = false;
+        }
+        result
+    }
+    fn check_version(&mut self) -> Result<i64> {
+        let state = &mut self.1;
+        let now = Instant::now();
+        if state.signal.as_mut().and_then(Signal::changed) != Some(false) || now >= state.check {
+            state.check = now;
+            let version = self
+                .0
+                .prepare_cached("PRAGMA data_version")?
+                .query_row([], |r| r.get::<_, i64>(0))?;
+            if version != state.version {
+                state.empty =
+                    !self
+                        .0
+                        .query_row("SELECT EXISTS(SELECT 1 FROM choices)", [], |r| {
+                            r.get::<_, bool>(0)
+                        })?;
+                state.version = version;
+            }
+            state.check = now + Duration::from_millis(50);
+        }
+        Ok(state.version)
+    }
+    pub fn empty(&self) -> bool {
+        self.1.empty
+    }
+    pub fn published(&mut self) {
+        self.1.empty = false;
+        if self.1.signal.as_mut().is_none_or(Signal::publish) {
+            self.1.check = Instant::now();
+        }
+    }
     pub fn snapshot(&self) -> Result<rusqlite::Transaction<'_>> {
         self.0.unchecked_transaction()
+    }
+    // Every stored prefix sorts at or below code. The nearest such row
+    // must share at least as many leading bytes as any actual prefix.
+    // Bound the per-prefix probes using one index seek in the same snapshot.
+    pub fn prefix_bound(&self, code: &str) -> usize {
+        let result = self
+            .0
+            .prepare_cached("SELECT code FROM choices WHERE code<=?1 ORDER BY code DESC LIMIT 1")
+            .and_then(|mut q| {
+                q.query_row([code], |row| {
+                    let bytes = row.get_ref(0)?.as_str()?.as_bytes();
+                    Ok(bytes
+                        .iter()
+                        .zip(code.as_bytes())
+                        .take_while(|(a, b)| a == b)
+                        .count())
+                })
+            });
+        match result {
+            Ok(bound) => bound,
+            Err(rusqlite::Error::QueryReturnedNoRows) => 0,
+            Err(_) => code.len(),
+        }
     }
     pub fn abbreviated(&self, key: u32) -> Result<Vec<Choice>> {
         let mut stmt = self.0.prepare_cached(INITIALS)?;
@@ -210,7 +302,9 @@ impl History {
                 tx.execute(INDEX_WORD, params![key, code, c.text])?;
             }
         }
-        tx.commit()
+        tx.commit()?;
+        self.published();
+        Ok(())
     }
 
     // Write only completed selections. A user-built combination leads the
@@ -247,7 +341,9 @@ impl History {
                 stmt.execute(params![key, code, whole])?;
             }
         }
-        tx.commit()
+        tx.commit()?;
+        self.published();
+        Ok(())
     }
 }
 

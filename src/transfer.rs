@@ -181,6 +181,7 @@ fn words_in(h: &mut History, text: &str) -> Result<()> {
         }
     }
     tx.commit()?;
+    h.published();
     Ok(())
 }
 fn export(path: &Path, text: String) -> Result<()> {
@@ -294,6 +295,37 @@ mod tests {
             assert_eq!(words_out(&h).unwrap(), rows);
         }
     }
+    #[test]
+    fn imports_and_pins_refresh_other_readers() {
+        use crate::engine::{Action, Engine, Preference};
+        let path =
+            std::env::temp_dir().join(format!("rustype-{}-notify.sqlite3", std::process::id()));
+        let mut reader = Engine::default();
+        reader.history = Some(History::open(&path).unwrap());
+        let mut writer = History::open(&path).unwrap();
+        let type_shi = |e: &mut Engine| {
+            e.reset();
+            for c in "shi".chars() {
+                e.handle(Action::Letter(c));
+            }
+            e.view().items[0].clone()
+        };
+        assert_eq!(type_shi(&mut reader), "是");
+        words_in(&mut writer, "Rustype words 1\nshi\t室\t8\t10\t1\t1\n").unwrap();
+        assert_eq!(type_shi(&mut reader), "室");
+        let trial = crate::dictionary::Choice {
+            text: "试".into(),
+            prediction: None,
+            ends: 8,
+        };
+        writer.customize("shi", &trial, Preference::Pin).unwrap();
+        assert_eq!(type_shi(&mut reader), "试");
+        reader.handle(Action::Customize(Preference::Forget));
+        assert_ne!(type_shi(&mut reader), "试");
+        drop((reader, writer));
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn only_portable_fields_are_accepted() {
         let mut values = vec![0; size()];

@@ -207,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "rustype"
-version = "1.4.1"
+version = "1.4.2"
 dependencies = [
  "memmap2",
  "png",
@@ -219,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "rustype-desktop"
-version = "1.4.1"
+version = "1.4.2"
 dependencies = [
  "crc32fast",
  "windows",

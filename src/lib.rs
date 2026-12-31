@@ -1,6 +1,7 @@
 #[cfg(windows)]
 #[allow(dead_code)]
 mod abi;
+mod changes;
 mod dictionary;
 mod emoji;
 pub mod engine;
@@ -13,6 +14,7 @@ mod mode_button;
 mod packs;
 #[cfg(windows)]
 mod popup;
+mod recent;
 mod resources;
 mod sentence;
 #[cfg(windows)]

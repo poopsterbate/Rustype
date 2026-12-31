@@ -28,13 +28,13 @@ impl Active {
             .enumerate()
         {
             let slot = &CACHE[info.ordinal];
-            if slot.get().is_none() {
-                if let Some(data) = info.data().and_then(|s| languages::parse(&s)) {
-                    let _ = slot.set(Box::new(Pack {
-                        name: info.name,
-                        data,
-                    }));
-                }
+            if slot.get().is_none()
+                && let Some(data) = info.data().and_then(|s| languages::parse(&s))
+            {
+                let _ = slot.set(Box::new(Pack {
+                    name: info.name,
+                    data,
+                }));
             }
             result.0[n] = (info.ordinal + 1) as u16;
         }

@@ -35,10 +35,12 @@ pub enum Action {
 #[derive(Default)]
 pub struct Engine {
     pub(crate) resources: Resources,
+    recent: crate::recent::Recent,
     code: String,
     original: String,
     required: u64,
     picked: Vec<Choice>,
+    /// Loaded candidates. Use all_choices() to inspect pages beyond the visible one.
     pub choices: Vec<Choice>,
     pub cursor: usize,
     pub english: Option<Word>,
@@ -76,6 +78,7 @@ impl Commit {
 }
 
 #[derive(Clone)]
+#[cfg_attr(test, derive(PartialEq, Debug))]
 pub struct View {
     pub reading: String,
     pub hint: String,
@@ -255,14 +258,20 @@ fn lookup(
     required: u64,
     history: Option<&History>,
     list: &mut Vec<Choice>,
-) {
+) -> bool {
     list.clear();
     if code.is_empty() {
-        return;
+        return false;
     }
+    let mut prefix_only = true;
     // Use one short read snapshot for the entire candidate list. Reopening
     // the WAL for every prefix is costly and can mix different revisions.
-    let _read = history.and_then(|h| h.snapshot().ok());
+    let snapshot = history.and_then(|h| h.snapshot().ok());
+    let learned_limit = if snapshot.is_some() {
+        history.map_or(0, |h| h.prefix_bound(code))
+    } else {
+        code.len()
+    };
     let mut demoted = Vec::new();
     let best = paths(resources, code, required);
     // Most dictionary hits are distinct. Don't allocate a second copy of
@@ -301,7 +310,8 @@ fn lookup(
         if !exact && raw.peek().is_none() && history.is_none() {
             continue;
         }
-        if let Some(h) = history
+        if len <= learned_limit
+            && let Some(h) = history
             && let Ok(learned) = h.ranked(key, need)
         {
             for (choice, lower) in learned {
@@ -334,6 +344,7 @@ fn lookup(
             }
         }
         if exact && raw.peek().is_none() && list.is_empty() {
+            prefix_only = false;
             for word in predictions(resources, code, required, history) {
                 if unique(&word.text, list, &demoted) {
                     list.push(word)
@@ -383,6 +394,7 @@ fn lookup(
     }
     let at = list.len().min(PAGE - 1);
     list.splice(at..at, demoted);
+    prefix_only
 }
 
 impl Engine {
@@ -411,6 +423,7 @@ impl Engine {
             .as_mut()
             .is_some_and(|h| h.customize(key, c, op).is_ok())
         {
+            self.recent.changed(key);
             self.refresh();
         }
     }
@@ -462,6 +475,7 @@ impl Engine {
             || self.unresolved.as_ref().is_some_and(|v| v.english)
     }
     pub fn reset(&mut self) {
+        self.recent.clear_current();
         self.english = None;
         self.unresolved = None;
         self.code.clear();
@@ -485,13 +499,14 @@ impl Engine {
         Commit::plain(self.output(text), true)
     }
     fn refresh(&mut self) {
+        self.recent.clear_current();
         let start = self.consumed();
         self.cursor = 0;
-        lookup(
+        self.recent.prefix_only = lookup(
             &self.resources,
             &self.code[start..],
             (self.required >> start) & !1,
-            self.history.as_ref(),
+            self.history.as_ref().filter(|h| !h.empty()),
             &mut self.choices,
         );
         if !self.hide_emoji && start == 0 && !self.choices.is_empty() {
@@ -663,26 +678,13 @@ impl Engine {
         (!results.is_empty()).then_some(results)
     }
 
-    pub fn view(&self) -> View {
-        if let Some(view) = &self.unresolved {
-            return view.clone();
-        }
-        if let Some(word) = &self.english {
-            return word.view();
-        }
-        let start = self.consumed();
-        let mut reading: String = self.picked.iter().map(|c| c.text.as_str()).collect();
-        if start != 0 {
-            reading.push(' ')
-        }
+    fn hint(&self) -> String {
         let choice = self.choices.get(self.cursor);
-        let typed = &self.code[start..];
         let prediction = choice.and_then(|c| c.prediction.as_deref());
-        let mut inferred = choice.map_or(0, |c| c.ends << start);
+        let typed = &self.code[self.consumed()..];
         let mut hint = match prediction {
             Some(key) if key.starts_with(typed) => key[typed.len()..].to_owned(),
             Some(key) => {
-                inferred = 0;
                 let c = choice.unwrap();
                 format!(
                     " → {}",
@@ -692,17 +694,7 @@ impl Engine {
             }
             None => String::new(),
         };
-        for i in start..self.code.len() {
-            if i > start && (self.required | inferred) & (1 << i) != 0 {
-                reading.push('\'')
-            }
-            reading.push(self.code.as_bytes()[i] as char)
-        }
-        if self.required & (1 << self.code.len()) != 0 {
-            reading.push('\'')
-        }
-        let page = self.cursor / PAGE;
-        if page == 0 && hint.is_empty() && self.cursor == 0 {
+        if hint.is_empty() && self.cursor == 0 {
             for (index, other) in self.choices.iter().take(PAGE).enumerate().skip(1) {
                 if let Some(key) = other.prediction.as_deref()
                     && !other.text.is_ascii()
@@ -727,6 +719,47 @@ impl Engine {
             hint.push_str("   ");
             hint.push_str(&tones);
         }
+        hint
+    }
+
+    pub fn view(&self) -> View {
+        if let Some(view) = &self.unresolved {
+            return view.clone();
+        }
+        if let Some(word) = &self.english {
+            return word.view();
+        }
+        let start = self.consumed();
+        let mut reading = String::with_capacity(self.code.len() * 2);
+        for c in &self.picked {
+            reading.push_str(&c.text);
+        }
+        if start != 0 {
+            reading.push(' ')
+        }
+        let choice = self.choices.get(self.cursor);
+        let typed = &self.code[start..];
+        let prediction = choice.and_then(|c| c.prediction.as_deref());
+        let mut inferred = choice.map_or(0, |c| c.ends << start);
+        if prediction.is_some_and(|s| !s.starts_with(typed)) {
+            inferred = 0;
+        }
+        for i in start..self.code.len() {
+            if i > start && (self.required | inferred) & (1 << i) != 0 {
+                reading.push('\'')
+            }
+            reading.push(self.code.as_bytes()[i] as char)
+        }
+        if self.required & (1 << self.code.len()) != 0 {
+            reading.push('\'')
+        }
+        let page = self.cursor / PAGE;
+        let hint = if self.cursor == 0 {
+            self.recent.hint()
+        } else {
+            None
+        }
+        .map_or_else(|| self.hint(), str::to_owned);
         View {
             reading: self.output(reading),
             hint,
@@ -739,7 +772,10 @@ impl Engine {
                 .collect(),
             selected: self.cursor % PAGE,
             page,
-            pages: self.choices.len().div_ceil(PAGE),
+            pages: self
+                .recent
+                .pages()
+                .unwrap_or_else(|| self.choices.len().div_ceil(PAGE)),
             english: false,
         }
     }
@@ -796,6 +832,20 @@ impl Engine {
         }
         base
     }
+    /// Expand a cached first page on demand, preserving the current selection.
+    pub fn all_choices(&mut self) -> &[Choice] {
+        if self
+            .recent
+            .pages()
+            .is_some_and(|p| p > self.choices.len().div_ceil(PAGE))
+        {
+            let cursor = self.cursor;
+            self.recent.clear_current();
+            self.resolve();
+            self.cursor = cursor.min(self.choices.len().saturating_sub(1));
+        }
+        &self.choices
+    }
     pub fn handle(&mut self, action: Action) -> Option<Commit> {
         use Action::*;
         if let Some(view) = &self.unresolved {
@@ -843,6 +893,11 @@ impl Engine {
                 Accept => Some(Commit::plain(" ".into(), false)),
                 _ => None,
             };
+        }
+        if matches!(action, Singles | Next)
+            || (action == Right && self.cursor + 1 == self.choices.len())
+        {
+            self.all_choices();
         }
         let end = self.code.len();
         match action {
@@ -944,6 +999,39 @@ impl Engine {
             }
             _ => return None,
         }
+        self.recent.clear_current();
+        let rev = self.history.as_mut().map_or(Some(0), |h| h.revision().ok());
+        let key = if self.required == 0
+            && self.picked.is_empty()
+            && !self.code.is_empty()
+            && self.code == self.original
+            && self.packs.iter().next().is_none()
+        {
+            let flags = self.pinyin_only as u8
+                | (self.hide_completions as u8) << 1
+                | (self.hide_emoji as u8) << 2;
+            rev.map(|version| self.recent.key(&self.code, flags, version))
+        } else {
+            None
+        };
+        if let Some(key) = key
+            && self.recent.restore(key, &mut self.choices)
+        {
+            self.cursor = 0;
+            return None;
+        }
+        let commit = self.resolve();
+        if let Some(key) = key
+            && commit.is_none()
+            && !self.choices.is_empty()
+            && self.unresolved.is_none()
+        {
+            self.recent
+                .remember(key, &self.code, &self.choices, &self.hint());
+        }
+        commit
+    }
+    fn resolve(&mut self) -> Option<Commit> {
         let start = self.consumed();
         let possible = dictionary::possible(&self.code[start..], (self.required >> start) & !1);
         if possible || !self.active() {
@@ -987,6 +1075,7 @@ impl Engine {
             }
         }
         self.choices.clear();
+        self.recent.prefix_only = false;
         self.cursor = 0;
         let whole = start == 0 && self.required == 0;
         let known = whole && !self.pinyin_only && self.known_word();
@@ -1070,8 +1159,13 @@ impl Engine {
     pub fn learn(&mut self, commit: &Commit) {
         if !commit.parts.is_empty()
             && let Some(h) = &mut self.history
+            && h.save(&commit.code, &commit.parts).is_ok()
         {
-            let _ = h.save(&commit.code, &commit.parts);
+            let mut start = 0;
+            for c in &commit.parts {
+                self.recent.changed(&commit.code[start..start + c.len()]);
+                start += c.len();
+            }
         }
     }
     #[cfg(test)]
@@ -1102,7 +1196,7 @@ mod tests {
     }
     fn choose(e: &mut Engine, s: &str) -> Option<Commit> {
         let i = e
-            .choices
+            .all_choices()
             .iter()
             .position(|c| c.text == s)
             .unwrap_or_else(|| panic!("no {s} for {}", e.code));
@@ -1780,6 +1874,55 @@ mod tests {
         assert_eq!(e.choices.iter().filter(|c| c.text == "室").count(), 1);
     }
     #[test]
+    fn repeated_pages_match_fresh_lookups_and_navigation() {
+        let mut cached = fresh();
+        for code in [
+            "shi",
+            "nihao",
+            "shijie",
+            "meiguo",
+            "nih",
+            "shenjinbing",
+            "sjb",
+            "woshizhongguoren",
+        ] {
+            cached.reset();
+            type_in(&mut cached, code);
+            cached.reset();
+            let mut direct = fresh();
+            for c in code.chars() {
+                cached.handle(Action::Letter(c));
+                direct.handle(Action::Letter(c));
+                assert_eq!(cached.view(), direct.view(), "{code}");
+            }
+            assert!(cached.recent.pages().is_some(), "{code}");
+            for event in [
+                Action::Right,
+                Action::Left,
+                Action::Next,
+                Action::Previous,
+                Action::Singles,
+                Action::Back,
+            ] {
+                cached.handle(event);
+                direct.handle(event);
+                assert_eq!(cached.view(), direct.view(), "{code} {event:?}");
+            }
+            assert_eq!(cached.all_choices().len(), direct.all_choices().len());
+        }
+        cached.reset();
+        cached.hide_emoji = true;
+        type_in(&mut cached, "meiguo");
+        assert!(
+            !cached
+                .view()
+                .items
+                .iter()
+                .any(|x| crate::emoji::is_symbol(x))
+        );
+    }
+
+    #[test]
     fn learn_after_insert_across_process_connections() {
         let path =
             std::env::temp_dir().join(format!("rustype-{}-test.sqlite3", std::process::id()));
@@ -1802,6 +1945,9 @@ mod tests {
         type_in(&mut other, "chuangjie");
         assert_ne!(other.choices[0].text, "创界");
         e.inserted(commit);
+        other.reset();
+        type_in(&mut other, "chuangjie");
+        assert_eq!(other.choices[0].text, "创界");
         other.reset();
         type_in(&mut other, "chuang'jie");
         assert_eq!(other.choices[0].text, "创界");
