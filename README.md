@@ -1,6 +1,19 @@
 # Rustype 全拼
 
-[English](#english) · [简体中文](#简体中文) · [Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe) · [macOS](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)
+[English](#english) · [简体中文](#简体中文) · [Release notes / 更新日志](https://github.com/poopsterbate/Rustype/releases/latest)
+
+Type Simplified or Traditional Chinese with Pinyin. Learn tones, compare meanings and look up slang offline.
+
+用拼音输入简体或繁体中文，离线查看声调、不同词义和网络用语。
+
+| Download / 下载 | System / 系统要求 | Saved as / 保存为 |
+| --- | --- | --- |
+| **[Rustype-Windows.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)** | Windows 10 / 11 · x64 | `RustypeSetup.exe` |
+| **[Rustype-macOS.pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)** | macOS 13+ · Apple silicon / Intel | `Rustype.pkg` |
+
+**Download one installer for your system.** Rustype handles the `.update` files automatically. You can skip the source code archives.
+
+**只需下载适合你系统的一个安装包。** Rustype 会自动读取 `.update` 文件，无需手动下载更新文件或源码压缩包。
 
 ![Rustype suggesting 你好 for nihao](docs/nihao.png)
 
@@ -55,8 +68,8 @@ key in Rustype or change that option in Keyboard settings.
 
 ### Windows
 
-1. [Download RustypeSetup.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)
-   for x64 Windows 10 or 11 with .NET Framework 4.8. Run it and approve the
+1. [Download Rustype for Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)
+   for x64 Windows 10 or 11 with .NET Framework 4.8. Run `RustypeSetup.exe` and approve the
    Windows administrator prompt. Your other keyboards and default stay in place.
 2. Quick setup walks through appearance, typing and translations. It starts
    with your system language, theme and accent, Simplified Chinese, one-word
@@ -71,7 +84,7 @@ certificate. Updates have a separate signature checked by Rustype Settings.
 
 ### macOS
 
-1. [Download and open Rustype.pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg).
+1. [Download Rustype for macOS](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg) and open `Rustype.pkg`.
    This universal installer includes both apps for macOS 13 or later on
    Apple silicon and Intel. It has no Apple Developer ID signature or notarization.
    [macOS may block installation](https://support.apple.com/en-us/102445).
@@ -130,6 +143,9 @@ keyboard arrows still move between Chinese candidates. Try `bank` in English
 for 银行 (bank) and 河岸 (riverbank). In Chinese, try `moyu` for 摸鱼,
 which can mean slacking off at work or catching fish. Entries such as
 吃瓜, 躺平 and 破防 include informal usage.
+
+![First meaning of 摸鱼, slack off at work](docs/moyu.png)
+![Second meaning of 摸鱼, catch fish by hand](docs/moyu-next.png)
 
 The offline dictionary looks up words and phrases. It cannot translate
 a whole sentence or choose the right meaning from context. If a definition
@@ -243,7 +259,7 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 
 ### Windows 安装
 
-1. [下载 RustypeSetup.exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)，适用于装有 .NET Framework 4.8 的 x64 版 Windows 10 和 11。运行安装包，根据 Windows 提示授予管理员权限。安装会保留原有键盘和默认输入法。
+1. [下载 Rustype Windows 版](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)，适用于装有 .NET Framework 4.8 的 x64 版 Windows 10 和 11。运行 `RustypeSetup.exe`，根据 Windows 提示授予管理员权限。安装会保留原有键盘和默认输入法。
 2. 快速设置分为外观、输入和翻译三步。默认跟随系统语言、主题和强调色，使用简体中文，开启单词级自动英文、即时英文建议和表情推荐。选择繁体后仍可用全拼输入。Windows 和 Mac 上都可以从「Rustype 设置 → 关于 → 快速设置」重新打开。
 3. 按 **Win + 空格** 切换到 **Rustype 全拼**，输入 `nihao`，按空格即可打出「你好」。
 
@@ -251,7 +267,7 @@ Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切�
 
 ### macOS 安装
 
-1. [下载并打开 Rustype.pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)。通用安装包包含输入法和设置程序，支持搭载 Apple 芯片或 Intel 处理器的 Mac，需要 macOS 13 或更高版本。安装包未使用 Apple 开发者 ID 签名，也未经 Apple 公证，[macOS 可能阻止安装](https://support.apple.com/zh-cn/102445)。
+1. [下载 Rustype macOS 版](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)，打开 `Rustype.pkg`。通用安装包包含输入法和设置程序，支持搭载 Apple 芯片或 Intel 处理器的 Mac，需要 macOS 13 或更高版本。安装包未使用 Apple 开发者 ID 签名，也未经 Apple 公证，[macOS 可能阻止安装](https://support.apple.com/zh-cn/102445)。
 2. 在「应用程序」中打开 **Rustype 设置**，按提示完成快速设置，点击「打开键盘设置」。
 3. 前往「键盘 → 文本输入 → 编辑 → +」，在简体中文下添加 **Rustype 全拼**，然后从输入法菜单切换到 Rustype。如果没有看到 Rustype，请注销后重新登录。输入 `nihao` 并按空格即可打出「你好」。
 
@@ -269,8 +285,8 @@ Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后�
 
 | 输入示例 | 默认停顿 700 毫秒后显示 |
 | --- | --- |
-| Type `nihao` for 你好 | nǐ hǎo · hello / hi |
-| Type `yinhang` for 银行 | yín háng · bank |
+| 输入 `nihao`，选中「你好」 | nǐ hǎo · hello / hi |
+| 输入 `yinhang`，选中「银行」 | yín háng · bank |
 | 英文模式输入 `numbe` 或 `numbar` 后出现的 `number` | 数字 · shù zì |
 | 英文模式输入完整单词 `icon` | 图标 · tú biāo |
 
@@ -279,6 +295,9 @@ Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后�
 打开「设置 → 输入 → 翻译」可选择「停顿时」「仅悬停」或「关」。翻译延迟可在 100 至 2,000 毫秒之间调节。升级时会保留原有延迟设置，先前关闭翻译的用户仍保持关闭。
 
 释义旁出现 **‹ 1/2 ›** 时，点击 **‹** 或 **›** 可切换释义。当前候选和已输入的文字保持不变，键盘方向键仍可切换中文候选。英文模式试试 `bank`，可查看「银行」和「河岸」。中文模式输入 `moyu`，可查看「摸鱼」的网络用法和字面义。「吃瓜」「躺平」「破防」等词也收录了口语或网络用法。
+
+![「摸鱼」的网络用法，上班时偷懒](docs/moyu.png)
+![「摸鱼」的字面义，徒手抓鱼](docs/moyu-next.png)
 
 离线词典支持单词和短语查词，暂不支持整句翻译或根据上下文自动判断词义。查不到整词释义时，候选框会保留原拼音和可用读音。
 

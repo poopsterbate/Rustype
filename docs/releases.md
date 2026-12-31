@@ -30,18 +30,44 @@ key is never part of the repository, installer or GitHub Actions.
    **RustypeMac.update**. The manifest signature authenticates an update
    inside Rustype. Distributing a notarized installer also requires Apple
    Developer ID signing and notarization before calculating this digest.
-4. Create a GitHub release targeting the verified commit. Attach
-   **dist/RustypeSetup.exe**, **dist/Rustype.update**, **dist/Rustype.pkg**
-   and **dist/RustypeMac.update**. Keep the filenames unchanged. Make it
-   the latest stable release only after all assets are uploaded.
+4. Create a draft targeting the verified commit. Use the
+   [download labels below](#release-downloads) and put the two installer links
+   at the top of the bilingual notes. Check all four uploaded digests against
+   the local files before publishing the draft as the latest stable release.
 5. Run `.\scripts\Test-Release.ps1 -Published` to verify the public manifest
    against the local installer. Add `-Install` to download, verify and run
    the public installer on the test PC. The offline test without switches
    checks the signature and rejects modified packages and unsafe redirects.
    To check the actual older client's ability to recognize a new release
    without applying it, run
-   `.\tests\InstalledUpdate.ps1 -ExpectedVersion 1.2.9` in Windows PowerShell
-   with the version you published.
+   `.\tests\InstalledUpdate.ps1 -ExpectedVersion $version` in Windows PowerShell
+   with `$version` set to the published version without the leading `v`.
+
+## Release downloads
+
+Keep the four filenames stable. Installed versions request them directly.
+GitHub displays the text after `#` as the label. Browsers save the original
+filename. Each manual install needs just the installer for its platform.
+
+Start `artifacts/release-notes.md` with the download table and the two short
+instructions from the [README](../README.md). In that table, change
+`/releases/latest/download/` to `/releases/download/v<version>/` for the
+specific tag so older releases keep pointing to their own installers.
+Add the changes in English and Chinese below the table. From the verified
+commit, use the following PowerShell commands to create the draft.
+
+```powershell
+$version = (Select-String -Path Cargo.toml -Pattern '^version = "(\d+\.\d+\.\d+)"$').Matches[0].Groups[1].Value
+$assets = @(
+    'dist/RustypeSetup.exe#Rustype-Windows.exe'
+    'dist/Rustype.pkg#Rustype-macOS.pkg'
+    'dist/Rustype.update#Windows · Auto-update only / 仅供自动更新'
+    'dist/RustypeMac.update#macOS · Auto-update only / 仅供自动更新'
+)
+gh release create "v$version" @assets --draft --target (git rev-parse HEAD) --title "Rustype $version" --notes-file artifacts/release-notes.md
+```
+
+## Desktop checks
 
 The desktop checks render the installer and update states under
 `artifacts` in all three languages. The navigation test measures 40 page
