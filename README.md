@@ -18,13 +18,13 @@ the characters you type. Simplified Chinese is the default output.
 
 Tap **Shift** on Windows or **Caps Lock** on Mac. Tap again to go back.
 Holding Shift to capitalize a letter keeps the current language. English
-selected with the switch stays on through a pause. The three-second timeout
-only applies when Rustype detects English automatically. If Rustype has
-already detected English, one tap returns you to Chinese.
+selected with the switch stays on through a pause. Automatic English lasts
+one word. A space, punctuation, accepting a suggestion or the three-second
+idle timeout returns you to Pinyin. One tap also returns you to Chinese.
 
 On Windows the **中 / EN** indicator follows your accent color. Right-click
 it for **Rustype Settings** or **Updates**. Windows controls the adjacent
-keyboard picker. A brief **中文** or **English** notice appears by the cursor.
+keyboard picker. On both platforms, a brief **中文** or **English** notice appears by the cursor.
 Start typing to dismiss it immediately. You can also turn it off under
 **Typing → Show language on switch**.
 
@@ -86,6 +86,9 @@ settings, then remove `/Library/Input Methods/Rustype.app` and
 | Type | What happens |
 | --- | --- |
 | `nih` or `niha` | 你好 appears before you finish typing. |
+| `sjb`, `nhm`, `wsm` | Try initials for 神经病, 你好吗 and 为什么. The highlighted suggestion shows its full Pinyin. |
+| `shenjinbing` | The first suggestion is 神经病 with the spelling `shen jing bing`. |
+| `wenti` or `bushi` | Keep typing past `went` and `bush` to get 问题 and 不是. |
 | `shi` | Common characters come first. Picking 室 repeatedly moves it up. |
 | `zhongguo` | Choose 中国 in Simplified or 中國 in Traditional. |
 | `nihx`, Backspace, `ao` | The typo stays editable. Space selects 你好 after the correction. |
@@ -95,7 +98,14 @@ settings, then remove `/Library/Input Methods/Rustype.app` and
 | `hello`, pause three seconds, then `nih` and Space | You get hello你好. Pausing during Pinyin keeps your unfinished word. |
 | `meiguo` or `USA` | The word stays first. Press **2** for 🇺🇸. |
 
-Rustype uses full Pinyin without fuzzy matching. Press **1–5** to pick a
+Full Pinyin comes first. For common phrases of two to six characters, try
+typing one lowercase initial per syllable. Rustype also indexes learned
+phrases. If an abbreviation overlaps with Pinyin or English, use the full
+spelling. For a missing final `g` in `ang`, `eng` or `ing`, Rustype can
+suggest a dictionary phrase and show the corrected syllables. Selecting it
+teaches the correct spelling. Other sounds stay distinct.
+
+Press **1–5** to pick a
 candidate, **Space** or **Enter** to accept the highlighted one, **Page Up**
 or **Page Down** to change pages, and **Esc** to cancel. **Tab** jumps to
 individual characters in Pinyin and accepts a suggested completion in English.
@@ -142,7 +152,7 @@ and learned words are kept.
 
 ### 中英文切换
 
-Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。默认的三秒等待时间只适用于自动识别的英文。
+Windows 上轻按 **Shift**，Mac 上按 **Caps Lock**，再按一次就能切回。按住 Shift 输入大写字母时，输入模式保持不变。手动切到英文后，即使停顿也会保持英文。自动英文只持续一个单词，按空格、输入标点、接受建议或停顿三秒后就会回到拼音。
 
 自动识别为英文后，轻按一次切换键即可回到中文。Windows 任务栏的 **中 / EN** 图标使用所选主题色，右键可打开「Rustype 设置」或「更新」。切换时，光标旁会短暂显示「中文」或「English」，继续输入时提示立即消失。可以在「输入 → 切换时显示输入模式」中关闭提示。
 
@@ -178,6 +188,9 @@ Mac 版使用原生 InputMethodKit 和 AppKit。在 Rustype 设置的「更新�
 | 输入 | 效果 |
 | --- | --- |
 | `nih` 或 `niha` | 拼音还没打完，候选框里就有「你好」。 |
+| `sjb`、`nhm`、`wsm` | 用首字母输入「神经病」「你好吗」「为什么」，候选框会显示完整拼音。 |
+| `shenjinbing` | 首位推荐「神经病」，同时提示正确拼音 `shen jing bing`。 |
+| `wenti` 或 `bushi` | 输入到 `went` 或 `bush` 时仍可继续输入，得到「问题」或「不是」。 |
 | `shi` | 开始按常用程度排序。如果经常选「室」，它就会往前排。 |
 | `zhongguo` | 简体模式显示「中国」，繁体模式显示「中國」。 |
 | 输入 `nihx`，退格后输入 `ao` | 打错时可以继续改拼音，改好后按空格即可打出「你好」。 |
@@ -187,7 +200,9 @@ Mac 版使用原生 InputMethodKit 和 AppKit。在 Rustype 设置的「更新�
 | 输入 `hello`，停三秒，再打 `nih` 并按空格 | 得到「hello你好」。打拼音时停顿，未完成的拼音会保留。 |
 | `meiguo` 或 `USA` | 文字排在首位，按 **2** 可以选 🇺🇸。 |
 
-Rustype 只用全拼，不做模糊匹配。按 **1–5** 选词，按**空格**或**回车**确认当前候选，按 **Page Up / Page Down** 翻页，按 **Esc** 取消。输入拼音时按 **Tab** 跳到单字候选，输入英文时按 **Tab** 补全单词。可以用单引号分隔音节，例如 `xi'an`。
+Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝试用小写首字母输入。若与全拼或英文冲突，请输入完整拼音。输入 `ang`、`eng`、`ing` 时漏掉一个 `g`，候选框会根据词库提示正确拼音，选中后按正确拼音学习。其他读音仍严格区分。
+
+按 **1–5** 选词，按**空格**或**回车**确认当前候选，按 **Page Up / Page Down** 翻页，按 **Esc** 取消。输入拼音时按 **Tab** 跳到单字候选，输入英文时按 **Tab** 接受建议。可以用单引号分隔音节，例如 `xi'an`。
 
 从开始菜单或「应用程序」打开 **Rustype 设置**。默认主题色跟随系统。可以选择预设颜色，也可以通过 Windows 版的 **RGB** 按钮或 Mac 的系统颜色面板自定义颜色。还可以调整候选字大小、字距、英文自动切换等待时间、英文补全和表情推荐。简繁体共用选词记录。繁体输出采用系统的简繁转换，遇到一简对多繁的字，尤其是人名和地名，建议确认一下。
 

@@ -471,6 +471,22 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             println!(
                 "numbe and numbar → number via Tab, original spelling via Space in manual and automatic English passed"
             );
+            if std::env::args().any(|arg| arg == "--corrections") {
+                let before = read(edit).to_ascii_lowercase();
+                for k in b"HELLO\xbcNIHAO WENTI BUSHI SHENJINBING SJB NHM CJ " {
+                    press(&keys, *k)?;
+                    if *k == 0xbc || *k == b' ' {
+                        assert_eq!(mode()?, "中");
+                    }
+                }
+                assert_eq!(
+                    read(edit).to_ascii_lowercase(),
+                    format!("{before}hello,你好问题不是神经病神经病你好吗创界")
+                );
+                println!(
+                    "One-word automatic English, Pinyin collisions, missing g, initials and personalized initials passed"
+                );
+            }
             let before = read(edit).to_ascii_lowercase();
             for k in b"NIHX" {
                 press(&keys, *k)?;
