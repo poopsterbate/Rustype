@@ -76,13 +76,13 @@ Compact	紧凑	緊密
 Regular	标准	標準
 Wide	宽松	寬鬆
 Automatic English	自动切换英文	自動切換英文
-Switch when the letters no longer form Pinyin.	字母无法拼成拼音时，自动切换到英文。	字母無法拼成拼音時，自動切換至英文。
+Switch only for a recognized English word.	仅识别到完整的英文单词时切换。	僅辨識到完整的英文單字時切換。
 Return to Pinyin after a pause	停顿后切回拼音	暫停後切回拼音
 Keeps your English text. Space ends the word.	保留已输入的英文。空格结束当前单词。	保留已輸入的英文。空白鍵結束目前單字。
 On	开	開
 Off	关	關
 sec	秒	秒
-English suggestions	英文补全	英文補全
+English suggestions	英文建议	英文建議
 Press Tab to complete an English word.	按 Tab 键补全英文单词。	按 Tab 鍵補全英文單字。
 Emoji suggestions	表情推荐	表情符號建議
 Show matching emoji alongside words.	在候选词旁显示相关表情。	在候選詞旁顯示相關表情符號。

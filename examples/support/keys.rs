@@ -50,6 +50,9 @@ pub(super) unsafe fn custom(keys: &Keys, edit: HWND) -> Result<()> {
         (w!("SwitchKey"), VK_F8 as u32),
         (w!("Traditional"), 1),
         (w!("IdleSeconds"), 1),
+        (w!("SwitchPopup"), 0),
+        (w!("Completions"), 0),
+        (w!("Emoji"), 0),
     ] {
         assert_eq!(
             RegSetKeyValueW(
@@ -77,6 +80,7 @@ pub(super) unsafe fn custom(keys: &Keys, edit: HWND) -> Result<()> {
             .as_bool()
     );
     press(keys, VK_F8 as u8)?;
+    assert!(!popup_visible(), "disabled language notice appeared");
     let until = std::time::Instant::now() + std::time::Duration::from_millis(1300);
     while std::time::Instant::now() < until {
         pump();

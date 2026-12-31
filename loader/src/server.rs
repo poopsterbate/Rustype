@@ -181,8 +181,12 @@ unsafe extern "system" fn DllUnregisterServer() -> HRESULT {
     register(false)
 }
 
+// DllCanUnloadNow covers all concurrent COM objects in this process.
+#[cfg(test)]
+pub static COM_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[test]
 fn factory_supports_tsf() {
+    let _serial = COM_TEST.lock().unwrap();
     unsafe {
         let mut raw = null_mut();
         DllGetClassObject(&CLSID, &IClassFactory::IID, &mut raw)

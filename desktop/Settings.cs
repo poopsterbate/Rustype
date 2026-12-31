@@ -138,9 +138,10 @@ namespace Rustype {
             labels.VerticalAlignment = VerticalAlignment.Center;
             if (desc != null) labels.Children.Add(Space(Text(desc,12.5,Muted,Normal),0,4,0,0));
             right.VerticalAlignment = VerticalAlignment.Center;
-            var row = Box(Pair(Space(labels,0,0,12,0),right),Panel,9,16,13,Line);
-            row.MinHeight = 68;
-            return Space(row,0,0,0,8);
+            bool typing = !quick && page == 1;
+            var row = Box(Pair(Space(labels,0,0,12,0),right),Panel,9,16,typing?8:13,Line);
+            row.MinHeight = typing?58:68;
+            return Space(row,0,0,0,typing?6:8);
         }
         FrameworkElement Choices(string title, string[] options, int selected, Action<int> change) {
             var list = new StackPanel { Orientation = Orientation.Horizontal };
@@ -274,7 +275,7 @@ namespace Rustype {
             body.Children.Add(Row("Switch Chinese / English","Tap once to switch. Tap again to return.", Stack(true,keyButton,Space(reset,5,0,0,0))));
             body.Children.Add(Row("Show language on switch","Briefly show 中 or EN near the cursor.",
                 Switch("Show language on switch",prefs.SwitchPopup,()=>{prefs.SwitchPopup=!prefs.SwitchPopup;Save();})));
-            body.Children.Add(Row("Automatic English","Switch when the letters no longer form Pinyin.",
+            body.Children.Add(Row("Automatic English","Switch only for a recognized English word.",
                 Switch("Automatic English",prefs.English,()=>{prefs.English=!prefs.English;Save();})));
             var idle=Step("English timeout",prefs.Idle==0?"Off":prefs.Idle+" "+T("sec"),
                 ()=>{prefs.Idle--; Save();},()=>{prefs.Idle++;Save();},prefs.Idle>0,prefs.Idle<60);

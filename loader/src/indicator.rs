@@ -343,3 +343,97 @@ fn icon(english: bool, color: u32) -> Result<HICON> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Graphics::Gdi::HBITMAP;
+    type Entries = Rc<RefCell<Vec<(u32, String)>>>;
+    #[implement(ITfMenu)]
+    struct Menu(Entries);
+    impl ITfMenu_Impl for Menu_Impl {
+        fn AddMenuItem(
+            &self,
+            id: u32,
+            _: u32,
+            _: HBITMAP,
+            _: HBITMAP,
+            label: &PCWSTR,
+            len: u32,
+            _: OutRef<ITfMenu>,
+        ) -> Result<()> {
+            let buf = unsafe { std::slice::from_raw_parts(label.0, len as usize) };
+            self.0
+                .borrow_mut()
+                .push((id, String::from_utf16_lossy(buf)));
+            Ok(())
+        }
+    }
+    #[implement(ITfLangBarItemSink)]
+    struct Sink(Rc<Cell<u32>>);
+    impl ITfLangBarItemSink_Impl for Sink_Impl {
+        fn OnUpdate(&self, flags: u32) -> Result<()> {
+            self.0.set(flags);
+            Ok(())
+        }
+    }
+    #[test]
+    fn menu_and_icon_events() -> Result<()> {
+        let _serial = crate::server::COM_TEST.lock().unwrap();
+        let state = Rc::new(State::default());
+        let button = Button::make(state.clone());
+        let entries = Entries::default();
+        let menu: ITfMenu = Menu(entries.clone()).into();
+        let source = button.cast::<ITfSource>()?;
+        let flags = Rc::new(Cell::new(0));
+        let sink: ITfLangBarItemSink = Sink(flags.clone()).into();
+        let sink = sink.cast::<IUnknown>()?;
+        unsafe {
+            let mut info = TF_LANGBARITEMINFO::default();
+            button.GetInfo(&mut info)?;
+            assert_eq!(info.guidItem, GUID_LBI_INPUTMODE);
+            assert_ne!(info.dwStyle & TF_LBI_STYLE_SHOWNINTRAY, 0);
+            button.InitMenu(&menu)?;
+            let [settings, updates] = labels();
+            assert_eq!(
+                *entries.borrow(),
+                [(SETTINGS, settings.into()), (UPDATES, updates.into())]
+            );
+            assert!(button.OnMenuSelect(99).is_err());
+            let cookie = source.AdviseSink(&ITfLangBarItemSink::IID, &sink)?;
+            assert!(source.AdviseSink(&ITfLangBarItemSink::IID, &sink).is_err());
+            button.Show(false)?;
+            assert_eq!(button.GetStatus()?, TF_LBI_STATUS_HIDDEN);
+            assert_eq!(flags.get(), TF_LBI_STATUS);
+            button.Show(true)?;
+            for (english, expected) in [(false, "中"), (true, "EN")] {
+                state.english.set(english);
+                state.notify(TF_LBI_ICON);
+                assert_eq!(flags.get(), TF_LBI_ICON);
+                assert_eq!(button.GetText()?.to_string(), expected);
+                let icon = button.GetIcon()?;
+                assert_ne!(DestroyIcon(icon.0), 0);
+            }
+            source.UnadviseSink(cookie)?;
+            assert!(source.UnadviseSink(cookie).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn accent_and_language() {
+        assert_eq!(language(0, 0x804), 1);
+        assert_eq!(language(0, 0x404), 2);
+        assert_eq!(language(1, 0x804), 0);
+        for size in [16, 20, 24, 32, 48, 64] {
+            let cn = pixels(false, 0x23ab78, size);
+            let en = pixels(true, 0x23ab78, size);
+            assert_ne!(cn, en);
+            for image in [cn, en] {
+                assert!(image.contains(&0xff23ab78));
+                assert!(image.contains(&0xffffffff));
+                assert_eq!(image[0], 0);
+            }
+            assert!(pixels(true, 0xffffaa, size).contains(&0xff101010));
+        }
+    }
+}

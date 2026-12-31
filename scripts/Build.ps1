@@ -37,7 +37,8 @@ try {
             $flags=@('--target','i686-pc-windows-msvc')
             $bin='target\i686-pc-windows-msvc\release'
         }
-        $packages=if($Loader){@('--workspace')}else{@('-p','rustype')}
+        $packages=@('-p','rustype')
+        if($Loader){$packages=@('--workspace')}
         $pack=$null
         cargo build --locked --release --features rustype/shared-data --message-format json-render-diagnostics @packages @flags |
             ForEach-Object {

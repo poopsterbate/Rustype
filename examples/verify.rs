@@ -333,7 +333,7 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             ("HELL", "hell", true),
             ("O", "hello", true),
             (" ", "hello ", false),
-            ("WORL", "hello worl", true),
+            ("WORL", "hello ", true),
             ("D ", "hello world ", false),
             ("NIHAO ", "hello world 你好", false),
             ("HELL\t", "hello world 你好hello", false),
@@ -368,6 +368,12 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
         assert!(!popup_visible());
         println!("144 consecutive mixed keys passed in {time:?}, without pauses between keys");
         if std::env::args().any(|arg| arg == "--switch") {
+            let bar = tm.cast::<ITfLangBarItemMgr>()?;
+            let item = bar
+                .GetItem(&GUID_LBI_INPUTMODE)?
+                .cast::<ITfLangBarItemButton>()?;
+            let mode = || -> Result<String> { Ok(item.GetText()?.to_string()) };
+            assert_eq!(mode()?, "中");
             let shift = WPARAM(VK_SHIFT as usize);
             let down = LPARAM(1);
             let up = LPARAM(0xc0000001u32 as isize);
@@ -386,18 +392,56 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             }
             tap()?;
             assert_eq!(read(edit).to_ascii_lowercase(), format!("{before}nih"));
-            assert!(!popup_visible());
-            for k in b"NIHAO " {
-                assert!(!keys.TestKeyDown(WPARAM(*k as usize), down)?.as_bool());
+            assert!(popup_visible(), "notice did not appear");
+            assert_eq!(mode()?, "EN");
+            std::thread::sleep(std::time::Duration::from_millis(880));
+            pump();
+            assert!(!popup_visible(), "notice did not dismiss");
+            for k in b"NIHAO HELO\t TEH\t HELLO\xbcWORLD\t " {
+                // Space after a completed correction has no pending word,
+                // so let the editor process it just as the real host would.
+                if *k == b' ' && !keys.TestKeyDown(WPARAM(32), down)?.as_bool() {
+                    SendMessageW(edit, WM_CHAR, 32, 1);
+                    pump();
+                } else {
+                    press(&keys, *k)?;
+                }
             }
+            assert_eq!(
+                read(edit).to_ascii_lowercase(),
+                format!("{before}nihnihao hello the hello, world ")
+            );
+            assert_eq!(mode()?, "EN");
             tap()?;
+            assert_eq!(mode()?, "中");
+            let before = read(edit).to_ascii_lowercase();
+            for k in b"NIHX" {
+                press(&keys, *k)?;
+            }
+            assert_eq!(read(edit).to_ascii_lowercase(), before);
+            assert_eq!(mode()?, "中");
+            press(&keys, VK_BACK as u8)?;
+            for k in b"AO HELLO" {
+                press(&keys, *k)?;
+            }
+            assert_eq!(mode()?, "EN");
+            tap()?;
+            assert_eq!(mode()?, "中");
+            assert_eq!(
+                read(edit).to_ascii_lowercase(),
+                format!("{before}你好hello")
+            );
+            let before = read(edit).to_ascii_lowercase();
             assert!(!keys.TestKeyDown(shift, down)?.as_bool());
             press(&keys, b'N')?;
             assert!(!keys.TestKeyUp(shift, up)?.as_bool());
             for k in b"IHAO " {
                 press(&keys, *k)?;
             }
-            assert_eq!(read(edit).to_ascii_lowercase(), format!("{before}nih你好"));
+            assert_eq!(read(edit).to_ascii_lowercase(), format!("{before}你好"));
+            println!(
+                "Language indicator, switch notice, spelling, punctuation, Pinyin repair and single-tap English exit passed"
+            );
             println!(
                 "Shift tap, repeated tests, literal preservation, Shift chord and manual English passed"
             );
@@ -406,6 +450,10 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             }
         }
         if std::env::args().any(|arg| arg == "--idle") {
+            let bar = tm.cast::<ITfLangBarItemMgr>()?;
+            let item = bar
+                .GetItem(&GUID_LBI_INPUTMODE)?
+                .cast::<ITfLangBarItemButton>()?;
             let wait = |ms| {
                 let until = std::time::Instant::now() + std::time::Duration::from_millis(ms);
                 while std::time::Instant::now() < until {
@@ -420,8 +468,10 @@ unsafe fn check(staged: Option<&reload::Fixture>) -> Result<()> {
             press(&keys, b'O')?;
             wait(1650);
             assert!(popup_visible(), "did not extend timer");
+            assert_eq!(item.GetText()?.to_string(), "EN");
             wait(1550);
             assert!(!popup_visible());
+            assert_eq!(item.GetText()?.to_string(), "中");
             assert_eq!(read(edit).to_ascii_lowercase(), format!("{base}hello"));
             for k in b"NIH" {
                 press(&keys, *k)?;
