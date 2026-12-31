@@ -21,11 +21,11 @@ Type `nih` for **你好**, pause to see **nǐ hǎo**, then compare meanings with
 
 **Mac 提示「未打开」？** 点 **完成** 保留安装包，按 [Mac 安装说明](#macos-安装) 操作。
 
-### 0.040 ms per key · 3.2 MiB private memory · 23 MB Windows installer
+### 17.8 µs per key · 3.2 MiB private memory · 23 MB Windows installer
 
-**Rustype 1.4.1 ranked first for speed, memory and exact first choices** among four offline Pinyin engines on our 735-passage Windows benchmark. The next fastest took **14.4× as long** to return candidates. Rustype used **70% less private memory** than the next lightest. [Results, repeat typing and test code](#benchmarks--性能实测)
+**Rustype 1.4.2 preview** returned candidates in **0.6 µs** per key on repeated inputs, 40% less time than the previous leader in our Windows test. It placed all 40 examples first. On 735 longer passages it led the four tested offline engines in median speed, private memory and first-choice accuracy. [Measurements and test code](#benchmarks--性能实测)
 
-在 Windows 的 735 段全拼测试中，Rustype 1.4.1 在四款离线引擎中**响应最快、内存占用最低、首选命中率最高**。第二快的引擎中位耗时是 Rustype 的 **14.4 倍**，Rustype 的私有内存占用比第二低的引擎少 **70%**。[查看数据与复测方法](#benchmarks--性能实测)
+**Rustype 1.4.2 测试版**在 Windows 重复输入测试中，每键中位耗时 **0.6 微秒**，比原先最快的引擎缩短 40%，40 个例子全部首选命中。另测 735 段较长文本，Rustype 在四款离线引擎中响应最快、私有内存占用最低、首选命中率最高。[查看数据与复测方法](#benchmarks--性能实测)
 
 ![Rustype suggesting 你好 for nihao](docs/nihao.png)
 
@@ -520,24 +520,40 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 ## Benchmarks / 性能实测
 
-We typed 735 public Chinese passages, one letter at a time, on the same Windows PC. Each engine processed 16,717 keystrokes per run. These are medians of three runs. A match requires the entire passage, character for character.
+**Repeated typing / 重复输入**
 
-在同一台 Windows 电脑上逐字母输入 735 段公开中文文本。每轮每款引擎处理 16,717 次按键，下表取三轮的中位数。候选必须与原文整段完全一致才算命中。
+We reran Rustype and C, the previous leader, on the same PC. Each run scored the first attempt at 40 everyday inputs, then timed 3,720 keystrokes across eight more passes. The smaller the time, the faster the suggestions.
+
+在同一台电脑上复测 Rustype 和此前最快的 C。每轮先用 40 个日常输入例子统计首选和前五命中，再重复八遍，共计时 3,720 次按键。耗时越短，候选词出现得越快。
+
+| Engine / 引擎 | Median / 中位耗时 | P95 | First / 首选 | Top 5 / 前五 |
+| --- | ---: | ---: | ---: | ---: |
+| **Rustype 1.4.2** | **0.6 µs** | **0.7 µs** | **40/40** | **40/40** |
+| C | 1.0 µs | 1.2 µs | 26/40 | 30/40 |
+| Rustype 1.4.1 | 27.7 µs | 69.4 µs | 40/40 | 40/40 |
+
+The repeat test favors caching and excludes learning writes. A separate test accepted and learned every word. Median lookup time fell from **23.0 to 19.6 µs** per key. Saving a choice took **14.1 µs**, up from 13.6 µs.
+
+重复测试受缓存影响，不写入个人词库。另测每次选词都上屏并学习的场景，每键中位耗时从 **23.0 微秒降至 19.6 微秒**，保存选词的耗时从 13.6 微秒增至 **14.1 微秒**。
+
+**735 passages / 735 段全拼**
+
+Each engine processed 16,717 keystrokes per run. A match requires the entire passage, character for character. / 每轮每款引擎处理 16,717 次按键。候选须与原文整段完全一致才算命中。
 
 | Engine / 引擎 | Median / 中位耗时 | P95 | First / 首选 | Top 5 / 前五 | Private / 私有内存 | Resident / 驻留内存 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Rustype 1.4.1** | **40.2 µs** | **93.8 µs** | **68.0%** | **81.1%** | **3.2 MiB** | **25.6 MiB** |
+| **Rustype 1.4.2** | **17.8 µs** | **66.0 µs** | **68.0%** | **81.1%** | **3.2 MiB** | **25.7 MiB** |
 | A | 982.9 µs | 2637.7 µs | 56.9% | 66.7% | 27.0 MiB | 179.9 MiB |
 | B | 594.9 µs | 1892.9 µs | 66.3% | 66.7% | 36.5 MiB | 195.6 MiB |
 | C | 580.5 µs | 3556.0 µs | 41.8% | 51.7% | 10.6 MiB | 26.8 MiB |
 
-Rustype returned the exact passage first **500/735** times, up from **421** in 1.4.0. The closest competitor scored **487**. On 5,938 additional passages, Rustype led **64.5% to 62.0%**. For 40 frequently repeated inputs, Rustype got **40/40** first choices right. C was fastest on repeats at **1.0 µs** per key versus **27.7 µs** for Rustype.
+Rustype returned the exact passage first **500/735** times. The closest competitor scored **487**. On 5,938 additional passages, Rustype led **64.5% to 62.0%**. Its first five suggestions stayed identical to 1.4.1 across both sets.
 
-Rustype 整段首选命中 **500/735**，上版为 **421**，第二名为 **487**。另测 5,938 段文本，首选命中率为 **64.5%**，第二名为 **62.0%**。反复输入 40 个日常例子时，Rustype **40 个全部首选命中**。重复输入时 C 最快，每键中位耗时 **1.0 µs**，Rustype 为 **27.7 µs**。
+Rustype 整段首选命中 **500/735**，第二名为 **487**。另测 5,938 段文本，首选命中率为 **64.5%**，第二名为 **62.0%**。两组测试中每段的前五个候选及排序均与 1.4.1 一致。
 
-These figures measure the first offline candidate list. They exclude drawing, background reranking and Mac performance. Private and resident memory overlap. Only the engines tested are included. / 测量范围为离线引擎首次返回的候选列表，不含界面绘制、后台重排及 Mac 性能。私有内存和驻留内存有重叠，不可相加。结果仅适用于参测引擎。
+Windows engine times exclude drawing, background reranking and Mac performance. We used five alternating trials for both Rustype versions and the repeat comparison with C. The A, B and C passage figures come from the original three trials. Private and resident memory overlap. / 数据仅反映 Windows 离线引擎，不含界面绘制、后台重排及 Mac 性能。两个 Rustype 版本的对比和与 C 的重复输入复测均取五轮交替运行的中位数。A、B、C 的长文数据沿用原始三轮测试。私有内存与驻留内存有重叠，不可相加。
 
-[Method, setup and repeat test / 测试条件与重复输入](docs/benchmark.md) · [1.4.1 results / 新版数据](docs/benchmark-141.csv) · [Original comparison / 原始对比](docs/benchmark-runs.csv)
+[Method and replay / 复测方法](docs/benchmark.md) · [1.4.2 results / 新版数据](docs/benchmark-142.csv) · [Original comparison / 原始对比](docs/benchmark-runs.csv)
 
 ## Contribute / 参与
 
