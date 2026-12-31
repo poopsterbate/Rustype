@@ -32,6 +32,11 @@ impl Session {
     }
     fn action(&mut self, k: u32) -> Option<Action> {
         use Action::*;
+        // Candidate clicks in an unnumbered English row. Ordinary digits
+        // remain literal input in the host editor.
+        if (0xe001..=0xe003).contains(&k) {
+            return Some(Choose((k - 0xe001) as usize));
+        }
         let c = char::from_u32(k)?;
         if let Some(w) = &self.engine.english {
             return match c {
@@ -124,6 +129,7 @@ pub extern "C" fn rt_config(
     manual: bool,
 ) {
     s.manual = manual;
+    s.engine.manual_english = manual;
     s.engine.pinyin_only = !english && !manual;
     s.engine.hide_completions = !completions;
     s.engine.hide_emoji = !emoji;
@@ -234,6 +240,10 @@ mod tests {
             "你好hello world 🇺🇸🇺🇸"
         );
         assert_eq!(send(&mut s, "shi\u{1b}nihao "), "你好");
+        assert_eq!(
+            send(&mut s, "hello,nihao wenti bushi "),
+            "hello,你好问题不是"
+        );
         rt_config(&mut s, false, false, false, false);
         assert_eq!(send(&mut s, "hellnih "), "hell你好");
         rt_config(&mut s, false, true, false, true);
@@ -244,6 +254,7 @@ mod tests {
         assert_eq!(send(&mut s, "recieve\t"), "receive");
         assert_eq!(send(&mut s, "numbe\t"), "number");
         assert_eq!(send(&mut s, "numbar\t"), "number");
+        assert_eq!(send(&mut s, "numbar\u{e001}"), "number");
         assert_eq!(send(&mut s, "unmber\t"), "number");
         assert_eq!(send(&mut s, "numbar "), "numbar ");
         assert_eq!(send(&mut s, "dont\t"), "don't");

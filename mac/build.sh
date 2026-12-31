@@ -31,7 +31,8 @@ for arch in arm64 x86_64; do
         pack="$prebuilt/Rustype.dat"
     else
         lib="target/$target/release/librustype.a"
-        cargo rustc --release --locked -p rustype --lib --features shared-data --target "$target" --crate-type staticlib --message-format json-render-diagnostics > "$work/build.json"
+        CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo rustc --release --locked --config 'profile.release.package.rustype.opt-level=3' \
+            -p rustype --lib --features shared-data --target "$target" --crate-type staticlib --message-format json-render-diagnostics > "$work/build.json"
         pack=$(python3 - "$work/build.json" <<'PY'
 import sys,json,pathlib
 for line in open(sys.argv[1]):
@@ -50,7 +51,7 @@ PY
     options=(-arch "$arch" -Os -fobjc-arc -fblocks -framework Cocoa -framework Security -Wl,-dead_strip)
     clang -c -arch "$arch" -Os -fobjc-arc -fblocks mac/Input.m -o "$work/input.o"
     clang "$work/input.o" "$lib" -framework InputMethodKit -framework Carbon -framework QuartzCore -liconv -lz -framework SystemConfiguration "${options[@]}" -o "$work/input-$arch"
-    clang mac/Settings.m "${options[@]}" -o "$work/settings-$arch"
+    clang mac/Settings.m -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
 done
 lipo -create "$work/input-arm64" "$work/input-x86_64" -output "$ime/Contents/MacOS/Rustype"
 lipo -create "$work/settings-arm64" "$work/settings-x86_64" -output "$settings/Contents/MacOS/Rustype Settings"

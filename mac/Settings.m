@@ -1,6 +1,7 @@
 #import "Common.h"
 #import <Security/Security.h>
 #import <CommonCrypto/CommonDigest.h>
+#import <QuartzCore/QuartzCore.h>
 
 static NSString *const source=@"https://github.com/poopsterbate/Rustype/releases/latest/download/";
 static NSData *SignedRelease(NSData *manifest,NSString **version,NSUInteger *length) {
@@ -63,23 +64,46 @@ static NSString *KeyName(NSEvent *event) {
 - (void)resignKeyWindow {if(self.pick)self.pick(nil);[super resignKeyWindow];}
 @end
 
+@interface UpdateCard : NSView
+@end
+@implementation UpdateCard
+- (void)drawRect:(NSRect)rect {
+    NSBezierPath *path=[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,0.5,0.5) xRadius:12 yRadius:12];
+    [NSColor.controlBackgroundColor setFill];[path fill];
+    [NSColor.separatorColor setStroke];[path stroke];
+}
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];self.needsDisplay=YES;
+}
+@end
+
 @interface Settings : NSObject <NSApplicationDelegate>
+- (BOOL)verifyPages;
 @end
 @implementation Settings {
     PickerWindow *_window;
     NSView *_body;
-    NSInteger _tab;
+    NSSegmentedControl *_tabs;
+    NSInteger _tab,_page,_language;
     BOOL _quick,_busy;
+    BOOL _failure,_success;
     NSString *_status;
     NSData *_expected;
     NSUInteger _length;
+    NSURLSessionDownloadTask *_download;
+    NSProgressIndicator *_progress;
+    NSTimer *_progressTimer;
 }
-- (void)applicationDidFinishLaunching:(NSNotification *)notification {
-    _quick=![Prefs() boolForKey:@"Started"];
+- (void)createWindow {
+    _page=-2;
     _window=[[PickerWindow alloc] initWithContentRect:NSMakeRect(0,0,548,470)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:NO];
     _window.releasedWhenClosed=NO;
+}
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    _quick=![Prefs() boolForKey:@"Started"];
+    [self createWindow];
     [self draw];[_window center];[_window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
 }
@@ -96,6 +120,7 @@ static NSString *KeyName(NSEvent *event) {
         [Prefs() setInteger:index forKey:key];
     }else if([sender isKindOfClass:NSButton.class]){
         [Prefs() setBool:((NSButton *)sender).state==NSControlStateValueOn forKey:key];
+        [self notify];return;
     }else if([sender isKindOfClass:NSColorWell.class]){
         NSData *data=[NSKeyedArchiver archivedDataWithRootObject:((NSColorWell *)sender).color requiringSecureCoding:YES error:nil];
         if(data)[Prefs() setObject:data forKey:@"Accent"];
@@ -139,7 +164,8 @@ static NSString *KeyName(NSEvent *event) {
     bar.selectedSegment=title?[Prefs() integerForKey:key]:_tab;
     bar.frame=NSMakeRect(title?192:57,y-4,title?330:434,29);
     bar.segmentDistribution=NSSegmentDistributionFill;
-    [_body addSubview:bar];
+    if(title)[_body addSubview:bar];
+    else { _tabs=bar;[_window.contentView addSubview:bar]; }
 }
 - (void)button:(NSString *)title action:(SEL)action x:(CGFloat)x y:(CGFloat)y width:(CGFloat)width {
     NSButton *b=[NSButton buttonWithTitle:Tr(title) target:self action:action];
@@ -178,11 +204,20 @@ static NSString *KeyName(NSEvent *event) {
 }
 - (void)draw {
     _window.appearance=Theme();_window.title=Tr(_quick?@"Welcome to Rustype":@"Rustype Settings");
-    _body=[[NSView alloc]initWithFrame:NSMakeRect(0,0,548,470)];_window.contentView=_body;
+    NSInteger page=_quick?-1:_tab;
+    BOOL changing=page!=_page;_page=page;
+    [_body removeFromSuperview];_progress=nil;
+    _body=[[NSView alloc]initWithFrame:NSMakeRect(0,0,548,_quick?470:396)];
+    [_window.contentView addSubview:_body];
+    if(_tabs && (_quick || _language!=Language())){[_tabs removeFromSuperview];_tabs=nil;}
     if(_quick) {
         [self label:@"Welcome to Rustype" y:405 width:492 size:21 bold:YES];
         [self label:@"Choose your theme and Chinese output. You can change these later in Rustype Settings." y:362 width:492 size:12 bold:NO];
-    }else [self segments:nil key:@"Tab" values:@[@"Appearance",@"Typing",@"Updates"] y:410];
+    }else if(!_tabs){
+        _language=Language();
+        [self segments:nil key:@"Tab" values:@[@"Appearance",@"Typing",@"Updates"] y:410];
+    }
+    _tabs.selectedSegment=_tab;
     if(_quick || _tab==0) {
         [self segments:@"Language" key:@"Language" values:@[@"System",@"English",@"简体中文",@"繁體中文"] y:_quick?310:350];
         [self segments:@"Theme" key:@"Theme" values:@[@"System",@"Light",@"Dark"] y:_quick?258:300];
@@ -207,17 +242,53 @@ static NSString *KeyName(NSEvent *event) {
         [self label:@"Switch Chinese / English" y:296 width:258 size:13 bold:NO];
         [self button:_window.pick?@"Press a key…":([Prefs() stringForKey:@"SwitchLabel"]?:@"Caps Lock") action:@selector(chooseKey:) x:269 y:289 width:158];
         [self button:_window.pick?@"Cancel":@"Reset" action:@selector(defaultKey:) x:433 y:289 width:90];
-        [self toggle:@"Automatic English" key:@"AutoEnglish" y:240];
-        [self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:195];
-        [self toggle:@"English suggestions" key:@"Completions" y:144];
-        [self toggle:@"Emoji suggestions" key:@"Emoji" y:99];
+        [self toggle:@"Show language on switch" key:@"SwitchPopup" y:248];
+        [self toggle:@"Automatic English" key:@"AutoEnglish" y:208];
+        [self step:@"Return to Pinyin after a pause" key:@"IdleSeconds" min:0 max:60 increment:1 y:166];
+        [self toggle:@"English suggestions" key:@"Completions" y:121];
+        [self toggle:@"Emoji suggestions" key:@"Emoji" y:80];
         [self label:@"Only completed Chinese selections are learned. Your history stays on this PC." y:52 width:490 size:12 bold:NO];
     }else {
-        [self label:[@"Rustype  " stringByAppendingString:Version()] y:326 width:490 size:21 bold:YES];
-        [self label:@"Updates are verified before the macOS installer opens." y:275 width:490 size:12 bold:NO];
-        [self label:_status?:@"Ready to check for updates." y:211 width:490 size:12 bold:NO];
-        [self button:_expected?@"Install update":@"Check for updates" action:@selector(update:) x:24 y:116 width:210];
+        [self updates];
     }
+    if(changing && _window.visible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+        _body.wantsLayer=YES;
+        CABasicAnimation *slide=[CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+        slide.fromValue=@(-6);slide.toValue=@0;slide.duration=0.135;
+        slide.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        [_body.layer addAnimation:slide forKey:@"RustypePage"];
+    }
+}
+- (void)updates {
+    [_body addSubview:[[UpdateCard alloc] initWithFrame:NSMakeRect(24,155,500,210)]];
+    NSString *symbol=_failure?@"exclamationmark.triangle.fill":_success?@"checkmark.circle.fill":
+        _expected?@"arrow.down.circle.fill":@"arrow.triangle.2.circlepath.circle.fill";
+    NSImageView *icon=[NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil]];
+    icon.frame=NSMakeRect(45,296,40,40);icon.imageScaling=NSImageScaleProportionallyUpOrDown;
+    icon.contentTintColor=_failure?NSColor.systemOrangeColor:_success?NSColor.systemGreenColor:Accent();
+    [_body addSubview:icon];
+    NSTextField *title=[NSTextField labelWithString:@"Rustype  全拼"];
+    title.font=[NSFont boldSystemFontOfSize:19];title.frame=NSMakeRect(98,314,394,24);[_body addSubview:title];
+    NSTextField *version=[NSTextField labelWithString:[NSString stringWithFormat:@"%@   %@   ·   macOS",Tr(@"Installed version"),Version()]];
+    version.textColor=NSColor.secondaryLabelColor;version.frame=NSMakeRect(98,292,394,20);[_body addSubview:version];
+    NSTextField *message=[NSTextField wrappingLabelWithString:Tr(_status?:@"Ready to check for updates.")];
+    message.frame=NSMakeRect(46,219,454,49);message.font=[NSFont systemFontOfSize:14];[_body addSubview:message];
+    if(_busy && _expected) {
+        _progress=[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(46,180,454,16)];
+        _progress.indeterminate=NO;_progress.minValue=0;_progress.maxValue=_length;
+        _progress.doubleValue=_download.countOfBytesReceived;
+        [_body addSubview:_progress];
+    }else [self button:_expected?@"Install update":_failure?@"Retry":@"Check for updates" action:@selector(update:) x:310 y:173 width:194];
+    [self label:@"Updates are verified before the macOS installer opens." y:114 width:490 size:12 bold:NO];
+}
+- (BOOL)verifyPages {
+    [self createWindow];_quick=YES;[self draw];_quick=NO;
+    for(_tab=0;_tab<3;_tab++) {
+        [self draw];
+        if(!_tabs || _tabs.selectedSegment!=_tab || !_body.subviews.count)return NO;
+    }
+    _tab=2;_busy=YES;_expected=[NSData data];_length=100;[self draw];
+    return _progress && !_progress.indeterminate;
 }
 - (void)resetColor:(id)sender {
     [Prefs() removeObjectForKey:@"Accent"];[self notify];[self draw];
@@ -230,7 +301,7 @@ static NSString *KeyName(NSEvent *event) {
 }
 - (void)update:(id)sender {
     if(_busy)return;
-    _busy=YES;
+    _busy=YES;_failure=NO;_success=NO;
     BOOL install=(_expected!=nil);
     _status=install?@"Downloading…":@"Checking for updates…";[self draw];
     NSURL *url=[NSURL URLWithString:[source stringByAppendingString:install?@"Rustype.pkg":@"RustypeMac.update"]];
@@ -259,10 +330,23 @@ static NSString *KeyName(NSEvent *event) {
             else message=[Tr(@"Version {0} is available.") stringByReplacingOccurrencesOfString:@"{0}" withString:version];
         }
         dispatch_async(dispatch_get_main_queue(),^{
-            self->_expected=hash;self->_length=total;self->_busy=NO;self->_status=message;[self draw];
+            [self->_progressTimer invalidate];self->_progressTimer=nil;self->_download=nil;
+            self->_expected=hash;self->_length=total;self->_busy=NO;self->_status=message;
+            self->_success=local!=nil || [message isEqual:@"You're up to date."];
+            self->_failure=!self->_success && !hash;
+            if(self->_tab==2)[self draw];
             if(local)[NSWorkspace.sharedWorkspace openURL:local];
         });
     }];
+    if(install) {
+        _download=task;
+        __weak Settings *weakSelf=self;
+        _progressTimer=[NSTimer scheduledTimerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *timer){
+            Settings *controller=weakSelf;
+            if(!controller){[timer invalidate];return;}
+            controller->_progress.doubleValue=controller->_download.countOfBytesReceived;
+        }];
+    }
     [task resume];
 }
 @end
@@ -270,7 +354,9 @@ int main(int argc,const char **argv){
     @autoreleasepool {
         if(argc==2 && !strcmp(argv[1],"--test")){
             if(![NSBundle.mainBundle pathForResource:@"ui" ofType:@"tsv"] || ![NSBundle.mainBundle pathForResource:@"publisher" ofType:@"der"])return 1;
-            puts("Settings bundle resources passed.");return 0;
+            [NSApplication sharedApplication];
+            if(![[Settings new] verifyPages])return 2;
+            puts("Settings bundle resources passed. Quick setup, all tabs and update progress passed.");return 0;
         }
         [NSApplication sharedApplication]; Settings *delegate=[Settings new];
         NSApp.delegate=delegate;

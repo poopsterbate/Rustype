@@ -39,6 +39,7 @@ pub struct Engine {
     // Non-Pinyin input that is not yet a dictionary word stays editable.
     unresolved: Option<View>,
     pub(crate) pinyin_only: bool,
+    pub(crate) manual_english: bool,
     pub traditional: bool,
     pub(crate) hide_completions: bool,
     pub(crate) hide_emoji: bool,
@@ -473,7 +474,11 @@ impl Engine {
             return match action {
                 // The prefix has already been written to the editor.
                 Letter(ch) => Some(Commit::plain(ch.to_string(), true)),
-                Punct(ch) if ch.is_ascii_punctuation() => Some(Commit::plain(ch.to_string(), true)),
+                // Only explicit English keeps context across punctuation
+                // for spacing suggestions. Automatic English lasts one word.
+                Punct(ch) if ch.is_ascii_punctuation() => {
+                    Some(Commit::plain(ch.to_string(), self.manual_english))
+                }
                 Choose(1) if word.symbol.is_some() => {
                     let mut c = Commit::plain(word.symbol?.into(), false);
                     c.replace = Some(word.prefix.clone());
@@ -590,18 +595,42 @@ impl Engine {
         }
         let start = self.consumed();
         let possible = dictionary::possible(&self.code[start..], (self.required >> start) & !1);
-        if !self.pinyin_only
-            && start == 0
-            && self.required == 0
-            && self.code.len() >= 4
-            && possible
-            && !dictionary::possible(&self.code, 1 << self.code.len())
-            && crate::english::known(&self.code)
-        {
-            return Some(self.literal());
-        }
         if possible || !self.active() {
             self.refresh();
+            if !self.pinyin_only
+                && start == 0
+                && self.required == 0
+                && self.code.len() >= 4
+                && !dictionary::possible(&self.code, 1 << self.code.len())
+                && crate::english::known(&self.code)
+            {
+                // "went" and "bush" are words, but also start 问题 and 不是.
+                // Respect full-phrase predictions, including learned ones.
+                if !self
+                    .choices
+                    .iter()
+                    .take(PAGE)
+                    .any(|c| c.prediction.is_some() && !c.text.is_ascii())
+                {
+                    return Some(self.literal());
+                }
+                if !self.hide_completions
+                    && !self
+                        .choices
+                        .iter()
+                        .take(PAGE)
+                        .any(|c| c.text == self.original)
+                {
+                    self.choices.insert(
+                        self.choices.len().min(PAGE - 1),
+                        Choice {
+                            text: self.original.clone(),
+                            ends: 1 << self.code.len(),
+                            prediction: None,
+                        },
+                    );
+                }
+            }
             if !self.active() || !self.choices.is_empty() {
                 return None;
             }
@@ -1002,6 +1031,43 @@ mod tests {
             );
             assert!(space.parts.is_empty());
             e.inserted(space);
+            assert!(e.english.is_none() && !e.active());
+        }
+    }
+    #[test]
+    fn english_collisions_and_word_boundaries() {
+        let mut e = fresh();
+        for prefix in ["went", "bush"] {
+            type_in(&mut e, prefix);
+            let items = e.view().items;
+            assert!(!items[0].is_ascii() && items.contains(&prefix.to_string()));
+            assert_eq!(choose(&mut e, prefix).unwrap().text, prefix);
+            e.reset();
+        }
+        let mut writes = String::new();
+        for (keys, expected) in [
+            ("wenti ", "问题"),
+            ("bushi ", "不是"),
+            ("women ", "我们"),
+            ("hello nihao ", "hello 你好"),
+            ("hello,nihao ", "hello,你好"),
+            ("hello.world nihao ", "hello.world 你好"),
+        ] {
+            e.reset();
+            writes.clear();
+            for c in keys.chars() {
+                let key = match c {
+                    ' ' => Action::Accept,
+                    ',' | '.' => Action::Punct(c),
+                    _ => Action::Letter(c),
+                };
+                if let Some(commit) = e.handle(key) {
+                    writes.push_str(&commit.text);
+                    e.advance(&commit);
+                }
+            }
+            println!("{keys} => {writes}");
+            assert_eq!(writes, expected, "{keys}");
             assert!(e.english.is_none() && !e.active());
         }
     }

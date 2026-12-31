@@ -7,7 +7,7 @@ static NSUserDefaults *Prefs(void) {
     if (!p) {
         p=[[NSUserDefaults alloc] initWithSuiteName:RTDomain];
         [p registerDefaults:@{@"Scale":@100,@"Spacing":@1,@"IdleSeconds":@3,
-          @"AutoEnglish":@YES,@"Completions":@YES,@"Emoji":@YES,@"SwitchKey":@57}];
+          @"AutoEnglish":@YES,@"Completions":@YES,@"Emoji":@YES,@"SwitchKey":@57,@"SwitchPopup":@YES}];
     }
     return p;
 }
@@ -61,9 +61,12 @@ static NSColor *Accent(void) {
     NSColor *c=data?[NSKeyedUnarchiver unarchivedObjectOfClass:NSColor.class fromData:data error:nil]:nil;
     return c ?: NSColor.controlAccentColor;
 }
-static NSString *Output(NSString *word) {
-    if(![Prefs() boolForKey:@"Traditional"] || [word canBeConvertedToEncoding:NSASCIIStringEncoding]) return word;
+static NSString *Converted(NSString *word,BOOL traditional) {
+    if(!traditional || [word canBeConvertedToEncoding:NSASCIIStringEncoding]) return word;
     return [word stringByApplyingTransform:@"Hans-Hant" reverse:NO] ?: word;
+}
+static NSString *Output(NSString *word) {
+    return Converted(word,[Prefs() boolForKey:@"Traditional"]);
 }
 static NSString *Version(void) {
     return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];

@@ -12,27 +12,41 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 @property(copy) NSArray<NSAttributedString *> *items;
 @property(copy) NSString *caption;
 @property(copy) NSString *paging;
+@property(copy) NSString *notice;
 @property NSInteger current;
 @property CGFloat row;
 @property(strong) NSFont *font;
 @property(strong) NSColor *accent;
-@property(strong) NSArray<NSValue *> *boxes;
+- (void)setBox:(NSRect)rect atIndex:(NSUInteger)index;
 @end
-@implementation Strip
+@implementation Strip {
+    NSRect _boxes[5];
+}
+- (void)setBox:(NSRect)rect atIndex:(NSUInteger)index { _boxes[index]=rect; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event {return YES;}
 - (void)mouseDown:(NSEvent *)event {
     NSPoint p=[self convertPoint:event.locationInWindow fromView:nil];
-    if(p.y>_row && _paging.length && p.x>self.bounds.size.width-90){
+    if(_notice)return;
+    if(p.y>_row && [_paging hasPrefix:@"‹"] && p.x>self.bounds.size.width-90){
         self.selectKey(p.x<self.bounds.size.width-45?NSPageUpFunctionKey:NSPageDownFunctionKey);
         return;
     }
-    for(NSUInteger i=0;i<_boxes.count;i++){
-        if(NSPointInRect(p,_boxes[i].rectValue)){ self.selectKey((unichar)('1'+i));return; }
+    for(NSUInteger i=0;i<_items.count;i++){
+        if(NSPointInRect(p,_boxes[i])){ self.selectKey((unichar)([_paging isEqual:@"Tab"]?0xe001+i:'1'+i));return; }
     }
 }
 - (void)drawRect:(NSRect)rect {
     [NSColor.windowBackgroundColor setFill];
     [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:9 yRadius:9] fill];
+    if(_notice) {
+        NSBezierPath *pill=[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds,0.5,0.5) xRadius:9 yRadius:9];
+        [[_accent colorWithAlphaComponent:0.15] setFill];[pill fill];
+        [NSColor.separatorColor setStroke];[pill stroke];
+        NSDictionary *attrs=@{NSFontAttributeName:_font,NSForegroundColorAttributeName:NSColor.labelColor};
+        NSSize size=[_notice sizeWithAttributes:attrs];
+        [_notice drawAtPoint:NSMakePoint(round((NSWidth(self.bounds)-size.width)/2),round((NSHeight(self.bounds)-size.height)/2)) withAttributes:attrs];
+        return;
+    }
     NSDictionary *info=@{NSFontAttributeName:_font,NSForegroundColorAttributeName:NSColor.secondaryLabelColor};
     CGFloat baseline=(_row-_font.pointSize*1.25)/2;
     [_caption drawInRect:NSMakeRect(12,_row+baseline,NSWidth(self.bounds)-(_paging.length?104:24),_row) withAttributes:info];
@@ -40,7 +54,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     [NSColor.separatorColor setFill];
     NSRectFill(NSMakeRect(9,_row,NSWidth(self.bounds)-18,0.5));
     for(NSUInteger i=0;i<_items.count;i++){
-        NSRect r=_boxes[i].rectValue;
+        NSRect r=_boxes[i];
         if(i==_current){
             [[_accent colorWithAlphaComponent:0.19] setFill];
             [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r,1,3) xRadius:6 yRadius:6] fill];
@@ -66,7 +80,12 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     Session *_session;
     NSPanel *_panel;
     Strip *_strip;
-    NSTimer *_timer;
+    NSTimer *_timer,*_noticeTimer;
+    NSFont *_font;
+    NSColor *_accent;
+    CGFloat _gap;
+    NSInteger _seconds;
+    BOOL _traditional,_switchPopup;
     BOOL _english, _marked, _editing, _live;
     BOOL _manualEnglish, _alone;
     unsigned short _switchKey;
@@ -86,12 +105,20 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
 - (void)dealloc {
     [NSDistributedNotificationCenter.defaultCenter removeObserver:self];
     [_timer invalidate];
+    [_noticeTimer invalidate];
     [_panel orderOut:nil];
     rt_free(_session);
 }
 - (void)preferences:(NSNotification *)notification {
     [Prefs() synchronize];
     _switchKey=(unsigned short)[Prefs() integerForKey:@"SwitchKey"];
+    _switchPopup=[Prefs() boolForKey:@"SwitchPopup"];
+    _traditional=[Prefs() boolForKey:@"Traditional"];
+    _seconds=[Prefs() integerForKey:@"IdleSeconds"];
+    CGFloat scale=MAX(0.8,MIN(1.8,[Prefs() integerForKey:@"Scale"]/100.0));
+    _font=[NSFont systemFontOfSize:round(NSFont.systemFontSize*scale)];
+    _gap=MAX(0,MIN(2,[Prefs() integerForKey:@"Spacing"]))*_font.pointSize*0.1;
+    _accent=Accent();
     _alone=NO;
     rt_config(_session,[Prefs() boolForKey:@"AutoEnglish"],[Prefs() boolForKey:@"Completions"],[Prefs() boolForKey:@"Emoji"],_manualEnglish);
     _panel.appearance=Theme();
@@ -101,8 +128,15 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     [super activateServer:sender]; _live=YES;
     [self preferences:nil];
 }
+- (void)cancelNotice {
+    if(!_noticeTimer)return;
+    [_noticeTimer invalidate];_noticeTimer=nil;
+    [_strip.layer removeAnimationForKey:@"RustypeNotice"];
+    _strip.notice=nil;_panel.ignoresMouseEvents=NO;
+}
 - (void)hide {
-    [_panel orderOut:nil];_anchor=NSZeroRect;
+    [_panel orderOut:nil];[self cancelNotice];_anchor=NSZeroRect;
+    _strip.items=nil;_strip.caption=nil;_strip.paging=nil;
 }
 - (void)clear {
     [_timer invalidate];_timer=nil;_english=NO;_deadline=0;
@@ -121,15 +155,22 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     [self clear];
 }
 - (NSUInteger)recognizedEvents:(id)sender {return NSEventMaskKeyDown|NSEventMaskFlagsChanged;}
-- (void)arm {
-    [_timer invalidate]; _timer=nil; _deadline=0;
-    NSInteger seconds=[Prefs() integerForKey:@"IdleSeconds"];
-    if(_manualEnglish || !_english || seconds<=0)return;
-    _deadline=NSProcessInfo.processInfo.systemUptime+seconds;
+- (void)scheduleIdle:(NSTimeInterval)interval {
     __weak RustypeController *weakSelf=self;
-    _timer=[NSTimer scheduledTimerWithTimeInterval:seconds repeats:NO block:^(NSTimer *t){
-        [weakSelf clear];
+    _timer=[NSTimer scheduledTimerWithTimeInterval:interval repeats:NO block:^(NSTimer *t){
+        RustypeController *owner=weakSelf;
+        if(!owner || owner->_timer!=t)return;
+        owner->_timer=nil;
+        NSTimeInterval remaining=owner->_deadline-NSProcessInfo.processInfo.systemUptime;
+        if(remaining>0)[owner scheduleIdle:remaining];else [owner clear];
     }];
+}
+- (void)arm {
+    if(_manualEnglish || !_english || _seconds<=0){
+        [_timer invalidate];_timer=nil;_deadline=0;return;
+    }
+    _deadline=NSProcessInfo.processInfo.systemUptime+_seconds;
+    if(!_timer)[self scheduleIdle:_seconds];
 }
 - (BOOL)expired {
     if(_deadline>0 && NSProcessInfo.processInfo.systemUptime>=_deadline){[self clear];return YES;}
@@ -153,19 +194,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     };
     _panel.contentView=_strip;
 }
-- (void)refresh:(id<IMKTextInput, NSObject>)client {
-    Page page={0};rt_view(_session,&page);
-    _english=page.english;
-    [self arm];
-    NSString *reading=Output(UTF(page.reading));
-    if(!page.english && page.count) {
-        _marked=YES;
-        [client setMarkedText:reading selectionRange:NSMakeRange(reading.length,0) replacementRange:here()];
-    } else if(_marked) {
-        _marked=NO;
-        [client setMarkedText:@"" selectionRange:NSMakeRange(0,0) replacementRange:here()];
-    }
-    if(!page.count){ [self hide];return; }
+- (NSRect)screenAtCursor:(id<IMKTextInput, NSObject>)client {
     [self makePanel];
     if(NSIsEmptyRect(_anchor)){
         NSRect r=NSZeroRect;
@@ -174,17 +203,64 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
         r.size.width=MAX(1,r.size.width);_anchor=r;
         if([client respondsToSelector:@selector(windowLevel)])_panel.level=MAX(NSPopUpMenuWindowLevel,[client windowLevel]+1);
     }
-    NSRect screen=NSScreen.mainScreen.visibleFrame;
-    for(NSScreen *s in NSScreen.screens)if(NSIntersectsRect(s.frame,_anchor)){screen=s.visibleFrame;break;}
-    CGFloat scale=MAX(0.8,MIN(1.8,[Prefs() integerForKey:@"Scale"]/100.0));
-    CGFloat size=round(NSFont.systemFontSize*scale), gap=MAX(0,MIN(2,[Prefs() integerForKey:@"Spacing"]))*size*0.1;
-    NSFont *font=[NSFont systemFontOfSize:size];
-    NSColor *accent=Accent();
+    for(NSScreen *s in NSScreen.screens)if(NSIntersectsRect(s.frame,_anchor))return s.visibleFrame;
+    return NSScreen.mainScreen.visibleFrame;
+}
+- (void)present:(NSRect)screen width:(CGFloat)width height:(CGFloat)height {
+    CGFloat left=MIN(NSMaxX(screen)-width,MAX(NSMinX(screen),NSMinX(_anchor)-8));
+    CGFloat bottom=NSMinY(_anchor)-height-5;
+    if(bottom<NSMinY(screen))bottom=MIN(NSMaxY(screen)-height,NSMaxY(_anchor)+5);
+    NSRect frame=NSMakeRect(round(left),round(bottom),width,height);
+    if(!NSEqualRects(frame,_panel.frame))[_panel setFrame:frame display:NO];
+    _strip.needsDisplay=YES;
+    if(!_panel.visible)[_panel orderFrontRegardless];
+}
+- (void)notice:(id<IMKTextInput, NSObject>)client {
+    if(!_switchPopup || !_live || IsSecureEventInputEnabled())return;
+    NSRect screen=[self screenAtCursor:client];
+    _strip.font=_font;_strip.accent=_accent;
+    _strip.notice=_manualEnglish?@"English":@"中文";
+    _panel.ignoresMouseEvents=YES;
+    CGFloat width=ceil([@"English" sizeWithAttributes:@{NSFontAttributeName:_font}].width+_font.pointSize*1.6);
+    [self present:screen width:width height:ceil(_font.pointSize*2)];
+    BOOL motion=!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+    if(motion) {
+        _strip.wantsLayer=YES;
+        CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
+        fade.fromValue=@1;fade.toValue=@0;fade.duration=0.09;
+        fade.beginTime=[_strip.layer convertTime:CACurrentMediaTime() fromLayer:nil]+0.65;
+        fade.fillMode=kCAFillModeForwards;fade.removedOnCompletion=NO;
+        [_strip.layer addAnimation:fade forKey:@"RustypeNotice"];
+    }
+    __weak RustypeController *weakSelf=self;
+    _noticeTimer=[NSTimer scheduledTimerWithTimeInterval:motion?0.74:0.65 repeats:NO block:^(NSTimer *t){
+        RustypeController *owner=weakSelf;
+        if(owner && owner->_noticeTimer==t)[owner hide];
+    }];
+}
+- (void)refresh:(id<IMKTextInput, NSObject>)client {
+    [self cancelNotice];
+    Page page={0};rt_view(_session,&page);
+    _english=page.english;
+    [self arm];
+    NSString *reading=Converted(UTF(page.reading),_traditional);
+    if(!page.english && page.count) {
+        _marked=YES;
+        [client setMarkedText:reading selectionRange:NSMakeRange(reading.length,0) replacementRange:here()];
+    } else if(_marked) {
+        _marked=NO;
+        [client setMarkedText:@"" selectionRange:NSMakeRange(0,0) replacementRange:here()];
+    }
+    if(!page.count){ [self hide];return; }
+    NSRect screen=[self screenAtCursor:client];
+    CGFloat size=_font.pointSize, gap=_gap;
+    NSFont *font=_font;
+    NSColor *accent=_accent;
     CGFloat row=ceil(size*2.3);
-    NSMutableArray *items=[NSMutableArray array],*boxes=[NSMutableArray array];
+    NSMutableArray *items=[NSMutableArray arrayWithCapacity:page.count];
     CGFloat x=5;
     for(uint32_t i=0;i<page.count;i++){
-        NSString *word=Output(UTF(page.items[i]));
+        NSString *word=Converted(UTF(page.items[i]),_traditional);
         NSString *prefix=page.unnumbered?@"":[NSString stringWithFormat:@"%d  ",i+1];
         NSMutableAttributedString *label=[[NSMutableAttributedString alloc] initWithString:[prefix stringByAppendingString:word] attributes:@{NSFontAttributeName:font,NSForegroundColorAttributeName:NSColor.labelColor}];
         if(prefix.length)[label addAttribute:NSForegroundColorAttributeName value:i==page.selected?accent:NSColor.secondaryLabelColor range:NSMakeRange(0,prefix.length)];
@@ -192,20 +268,15 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
             [label addAttribute:NSKernAttributeName value:@(gap) range:NSMakeRange(prefix.length,word.length-1)];
         [items addObject:label];
         CGFloat width=MIN((NSWidth(screen)-12)/page.count,MAX(ceil(label.size.width)+18,ceil(size*(page.unnumbered?8.2:4.55))));
-        [boxes addObject:[NSValue valueWithRect:NSMakeRect(x,0,width,row)]];
+        [_strip setBox:NSMakeRect(x,0,width,row) atIndex:i];
         x+=width;
     }
     CGFloat width=MIN(NSWidth(screen),MAX(MAX(x+5,size*23+12),_panel.visible?NSWidth(_panel.frame):0));
-    CGFloat left=MIN(NSMaxX(screen)-width,MAX(NSMinX(screen),NSMinX(_anchor)-8));
-    CGFloat bottom=NSMinY(_anchor)-row*2-5;
-    if(bottom<NSMinY(screen))bottom=MIN(NSMaxY(screen)-row*2,NSMaxY(_anchor)+5);
-    _strip.items=items; _strip.boxes=boxes; _strip.current=page.selected;
+    _strip.items=items;_strip.current=page.selected;
     _strip.row=row;_strip.font=font;_strip.accent=accent;
     _strip.caption=[reading stringByAppendingString:UTF(page.hint)];
     _strip.paging=page.pages>1?[NSString stringWithFormat:@"‹   %u / %u   ›",page.page+1,page.pages]:page.unnumbered?@"Tab":@"";
-    [_panel setFrame:NSMakeRect(round(left),round(bottom),width,2*row) display:NO];
-    _strip.needsDisplay=YES;
-    if(!_panel.visible)[_panel orderFrontRegardless];
+    [self present:screen width:width height:row*2];
 }
 - (BOOL)process:(unichar)key client:(id<IMKTextInput, NSObject>)client {
     if(_editing || !_session || !client)return NO;
@@ -214,7 +285,7 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
         const char *text=NULL,*replace=NULL;
         BOOL handled=rt_key(_session,key,&text,&replace);
         if(text) {
-            NSString *value=Output(UTF(text));
+            NSString *value=Converted(UTF(text),_traditional);
             NSRange range=here();
             if(replace) {
                 NSString *prefix=UTF(replace);
@@ -242,10 +313,12 @@ static NSString *UTF(const char *s) { return s ? [NSString stringWithUTF8String:
     } @finally { _editing=NO; }
 }
 - (void)switchLanguage:(id)sender {
+    [self expired];
     BOOL toEnglish=!_manualEnglish && !_english;
     if(_marked)[self process:0xe000 client:sender];
     [self clear]; _manualEnglish=toEnglish;
     rt_config(_session,[Prefs() boolForKey:@"AutoEnglish"],[Prefs() boolForKey:@"Completions"],[Prefs() boolForKey:@"Emoji"],_manualEnglish);
+    @try { [self notice:sender]; } @catch(NSException *error) { [self hide]; }
 }
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
     if(IsSecureEventInputEnabled()){_alone=NO; [self clear];return NO; }
@@ -303,9 +376,27 @@ static int verify(void) {
     Page page={0};rt_view(s,&page);
     if(!page.count || strcmp(page.items[0],"你好"))return 3;
     if(!rt_key(s,' ',&text,&replace) || !text || strcmp(text,"你好"))return 4;
-    rt_finish(s,false);rt_free(s);
+    rt_finish(s,false);
+    rt_config(s,true,true,true,true);
+    for(const char *p="numbar";*p;p++){
+        if(!rt_key(s,*p,&text,&replace) || !text)return 6;
+        rt_finish(s,true);
+    }
+    rt_view(s,&page);
+    if(!page.count || strcmp(page.items[0],"number"))return 7;
+    if(!rt_key(s,0xe001,&text,&replace) || !text || !replace || strcmp(text,"number") || strcmp(replace,"numbar"))return 8;
+    rt_finish(s,true);rt_free(s);
     if(![[@"中国" stringByApplyingTransform:@"Hans-Hant" reverse:NO] isEqual:@"中國"])return 5;
-    puts("Input method bundle, data mapping, Chinese conversion and Rust bridge passed.");
+    [NSApplication sharedApplication];
+    Strip *strip=[[Strip alloc]initWithFrame:NSMakeRect(0,0,82,32)];
+    strip.font=[NSFont systemFontOfSize:14];strip.accent=NSColor.controlAccentColor;
+    for(NSString *mode in @[@"中文",@"English"]){
+        strip.notice=mode;
+        NSImage *preview=[[NSImage alloc]initWithSize:strip.bounds.size];
+        [preview lockFocus];[strip drawRect:strip.bounds];[preview unlockFocus];
+        if(!preview.TIFFRepresentation.length)return 9;
+    }
+    puts("Input method bundle, data mapping, Chinese conversion and Rust bridge passed. Both language notices and spelling selection passed.");
     return 0;
 }
 static IMKServer *server;

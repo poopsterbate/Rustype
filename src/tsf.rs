@@ -623,6 +623,7 @@ impl Session {
             let mut engine = self.engine().borrow_mut();
             if !engine.active() && engine.english.is_none() {
                 engine.pinyin_only = !self.manual_english.get() && !prefs.auto_english;
+                engine.manual_english = self.manual_english.get();
                 engine.traditional = prefs.traditional;
                 engine.hide_completions = !prefs.completions;
                 engine.hide_emoji = !prefs.emoji;
