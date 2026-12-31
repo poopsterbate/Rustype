@@ -11,6 +11,7 @@ struct Revision {
     check: Instant,
     version: i64,
     empty: bool,
+    prefixes: [std::cell::Cell<Option<u32>>; 26],
 }
 pub struct History(pub(crate) Connection, Revision);
 
@@ -81,6 +82,7 @@ impl History {
                 check: Instant::now(),
                 version: -1,
                 empty: false,
+                prefixes: Default::default(),
             },
         ))
     }
@@ -114,6 +116,7 @@ impl History {
         let result = self.check_version();
         if result.is_err() {
             self.1.empty = false;
+            self.1.prefixes = Default::default();
         }
         result
     }
@@ -133,16 +136,71 @@ impl History {
                         .query_row("SELECT EXISTS(SELECT 1 FROM choices)", [], |r| {
                             r.get::<_, bool>(0)
                         })?;
+                state.prefixes = Default::default();
                 state.version = version;
             }
             state.check = now + Duration::from_millis(50);
         }
         Ok(state.version)
     }
-    pub fn empty(&self) -> bool {
-        self.1.empty
+    // Cache a negative answer for two-letter prefixes. One-letter
+    // entries and large groups conservatively use the full SQL path.
+    pub fn relevant(&self, code: &str) -> bool {
+        if self.1.empty || code.is_empty() {
+            return false;
+        }
+        let initial = code.as_bytes()[0] - b'a';
+        let slot = &self.1.prefixes[initial as usize];
+        let present = match slot.get() {
+            Some(mask) => mask,
+            None => {
+                let Ok(mask) = self.prefixes(initial) else {
+                    return true;
+                };
+                slot.set(Some(mask));
+                mask
+            }
+        };
+        match code.as_bytes().get(1) {
+            Some(b) => present & (1 << (b - b'a')) != 0,
+            None => present != 0,
+        }
     }
-    pub fn published(&mut self) {
+    fn prefixes(&self, initial: u8) -> Result<u32> {
+        let mut stmt = self
+            .0
+            .prepare_cached("SELECT code FROM choices WHERE code>=?1 AND code<?2 LIMIT 17")?;
+        let first = b'a' + initial;
+        let mut rows = stmt.query(params![
+            char::from(first).to_string(),
+            char::from(first + 1).to_string()
+        ])?;
+        let mut bits = 0;
+        for _ in 0..17 {
+            let Some(row) = rows.next()? else {
+                return Ok(bits);
+            };
+            let bytes = row.get_ref(0)?.as_str()?.as_bytes();
+            let Some(b @ b'a'..=b'z') = bytes.get(1) else {
+                return Ok(u32::MAX);
+            };
+            bits |= 1 << (b - b'a');
+        }
+        Ok(u32::MAX)
+    }
+    fn include(&self, code: &str) {
+        let slot = &self.1.prefixes[(code.as_bytes()[0] - b'a') as usize];
+        if let Some(mask) = slot.get() {
+            slot.set(Some(
+                mask | code.as_bytes().get(1).map_or(u32::MAX, |b| 1 << (b - b'a')),
+            ));
+        }
+    }
+    pub fn imported(&mut self) {
+        self.1.prefixes = Default::default();
+        self.published();
+    }
+    fn published(&mut self) {
         self.1.empty = false;
         if self.1.signal.as_mut().is_none_or(Signal::publish) {
             self.1.check = Instant::now();
@@ -303,6 +361,7 @@ impl History {
             }
         }
         tx.commit()?;
+        self.include(code);
         self.published();
         Ok(())
     }
@@ -322,26 +381,40 @@ impl History {
                     (SELECT COALESCE(MAX(recent),0)+1 FROM choices WHERE code=?1), ?4)
                  ON CONFLICT(code,written) DO UPDATE SET
                     ends=excluded.ends,uses=uses+1,recent=excluded.recent,priority=CASE WHEN priority IN (-1,2) THEN priority ELSE excluded.priority END")?;
-            let (mut pos, mut ends, mut whole) = (0, 0u64, String::new());
+            let (mut pos, mut ends) = (0, 0u64);
+            // Most selections are already a single complete dictionary entry.
+            let mut whole = std::borrow::Cow::Borrowed("");
             for part in parts {
                 let key = &code[pos..pos + part.len()];
                 clear.execute([key])?;
                 upsert.execute(params![key, part.text, part.ends as i64, false])?;
                 ends |= part.ends << pos;
                 pos += part.len();
-                whole.push_str(&part.text);
+                if parts.len() == 1 {
+                    whole = std::borrow::Cow::Borrowed(part.text.as_str());
+                } else {
+                    whole.to_mut().push_str(&part.text);
+                }
             }
             if parts.len() > 1 {
                 clear.execute([code])?;
-                upsert.execute(params![code, whole, ends as i64, true])?;
+                upsert.execute(params![code, whole.as_ref(), ends as i64, true])?;
             }
             if let Some(key) = crate::spelling::initials(code, ends)
                 && let Ok(mut stmt) = tx.prepare_cached(INDEX_WORD)
             {
-                stmt.execute(params![key, code, whole])?;
+                stmt.execute(params![key, code, whole.as_ref()])?;
             }
         }
         tx.commit()?;
+        let mut start = 0;
+        for part in parts {
+            self.include(&code[start..start + part.len()]);
+            start += part.len();
+        }
+        if parts.len() > 1 {
+            self.include(code);
+        }
         self.published();
         Ok(())
     }

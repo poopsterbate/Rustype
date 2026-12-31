@@ -7,7 +7,7 @@ use crate::{
 };
 
 const UNKNOWN: u16 = u16::MAX;
-const WIDTH: usize = 6;
+const WIDTH: usize = 16;
 const STRIDE: usize = 7;
 const CLASSES: usize = 65536 * STRIDE;
 const HEADER: usize = CLASSES + 65536;
@@ -75,7 +75,7 @@ fn residual(row: &[u8], id: u16) -> i32 {
     }
     0
 }
-fn boost(model: &[u8], prev: u16, id: u16) -> i32 {
+fn boost(model: &[u8], prev: u16, id: u16, base: i32, floor: i32) -> i32 {
     if prev == UNKNOWN {
         return 0;
     }
@@ -87,7 +87,13 @@ fn boost(model: &[u8], prev: u16, id: u16) -> i32 {
     let left = model[n * STRIDE + 4] as usize;
     let right = model[id as usize * STRIDE + 5] as usize;
     let class = model[CLASSES + left * 256 + right] as i8;
-    backoff + i32::from(class) + residual(&model[offset(model, n)..offset(model, n + 1)], id)
+    let score = backoff + i32::from(class);
+    // The three stored weight bits can add at most 64 points. A tie
+    // cannot displace an existing path, so skip those model reads.
+    if base + score + 64 <= floor {
+        return score;
+    }
+    score + residual(&model[offset(model, n)..offset(model, n + 1)], id)
 }
 fn score(model: &[u8], id: u16, freq: u32, len: u32) -> i32 {
     let prior = if id != UNKNOWN {
@@ -99,7 +105,13 @@ fn score(model: &[u8], id: u16, freq: u32, len: u32) -> i32 {
     prior - 40 - 16 * len as i32
 }
 
-pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64) -> Vec<Choice> {
+pub(crate) fn rank(
+    resources: &Resources,
+    code: &str,
+    required: u64,
+    valid: u64,
+    spans: &[u64; 64],
+) -> Vec<Choice> {
     let model = resources.context();
     let n = code.len();
     if model.len() < HEADER || n < 4 {
@@ -112,7 +124,19 @@ pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64)
         if beams[i][0].score == i32::MIN {
             continue;
         }
-        let mut ends = valid & !((1u64 << (i + 1)) - 1);
+        // Paths ending in the same word share the next transition.
+        // Keep their distinct text and scores while reading the model once.
+        let mut first = [0; WIDTH];
+        for (k, slot) in first.iter_mut().enumerate() {
+            if beams[i][k].score == i32::MIN {
+                break;
+            }
+            *slot = beams[i][..k]
+                .iter()
+                .position(|node| node.id == beams[i][k].id)
+                .unwrap_or(k);
+        }
+        let mut ends = valid & spans[i];
         while ends != 0 {
             let j = ends.trailing_zeros() as usize;
             ends &= ends - 1;
@@ -128,14 +152,20 @@ pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64)
                     } else {
                         0
                     };
+                let mut deltas = [0; WIDTH];
                 for k in 0..WIDTH {
                     let prev = beams[i][k];
                     if prev.score == i32::MIN {
                         break;
                     }
-                    let delta = boost(model, prev.id, id);
-                    let value = prev.score + base + delta;
                     let row = &mut beams[j];
+                    let value = prev.score + base;
+                    // The paths are in decreasing score order. If the first
+                    // one was pruned, no later duplicate can make the cut.
+                    if first[k] == k {
+                        deltas[k] = boost(model, prev.id, id, value, row[WIDTH - 1].score);
+                    }
+                    let value = value + deltas[first[k]];
                     if value <= row[WIDTH - 1].score {
                         continue;
                     }
@@ -154,7 +184,7 @@ pub(crate) fn rank(resources: &Resources, code: &str, required: u64, valid: u64)
     }
     let mut results: Vec<Choice> = Vec::new();
     for root in beams[n] {
-        if root.score == i32::MIN || results.len() == 4 {
+        if root.score == i32::MIN || results.len() == crate::engine::PAGE {
             break;
         }
         let mut parts = [&[][..]; 64];

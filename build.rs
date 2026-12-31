@@ -20,6 +20,48 @@ fn spelling_key(parts: &[&str]) -> (String, u64) {
     (key, bits)
 }
 
+// Breadth-first order makes each node's children consecutive. The low 26
+// bits select letters. Bit 26 finishes a standalone syllable, bit 27 also
+// accepts rare readings used inside dictionary phrases. The last two
+// numbers bound the standalone completions in syllables.txt.
+fn write_syllable_index<'a>(
+    out: &std::path::Path,
+    standalone: &BTreeSet<String>,
+    readings: impl Iterator<Item = &'a str>,
+) {
+    let mut nodes = BTreeMap::<(usize, &str), u32>::new();
+    for s in readings.collect::<BTreeSet<_>>() {
+        assert!((1..=6).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase()));
+        for (i, b) in s.bytes().enumerate() {
+            *nodes.entry((i, &s[..i])).or_default() |= 1 << (b - b'a');
+        }
+        *nodes.entry((s.len(), s)).or_default() |= 1 << 27;
+    }
+    let words = standalone.iter().map(String::as_str).collect::<Vec<_>>();
+    assert!(words.iter().all(|s| nodes.contains_key(&(s.len(), *s))));
+    let mut base = 1usize;
+    let mut table = Vec::new();
+    for ((_, s), mut flags) in nodes {
+        let first = words.partition_point(|word| *word < s);
+        let last = first
+            + words[first..]
+                .iter()
+                .take_while(|word| word.starts_with(s))
+                .count();
+        if words.get(first) == Some(&s) {
+            flags |= 1 << 26;
+        }
+        table.push((flags, base, first, last));
+        base += (flags & ((1 << 26) - 1)).count_ones() as usize;
+    }
+    assert_eq!(base, table.len());
+    fs::write(
+        out.join("syllable_index.rs"),
+        format!("static NODES:&[(u32,u16,u16,u16)]=&{table:?};"),
+    )
+    .unwrap();
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=src/spelling.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
@@ -474,6 +516,7 @@ fn main() {
     fs::write(out.join("layout.rs"), format!(
         "const DIRECTORY: usize = {directory}; const WORDS: usize = {words}; const SHORTCUTS: usize = {shortcuts}; const CONTEXT: usize = {context}; const ICONS: usize = {icons}; const REFERENCES: usize = {references}; const HINT_INDEX:usize={hint_index}; const HINT_RECORDS:usize={hint_records}; const GLOSSARY_INDEX: usize = {glossary_index}; const DEFINITIONS: usize = {definitions}; const LENGTH: usize = {}; const BUILD: u64 = {id};",pack.len())).unwrap();
     fs::write(out.join("Rustype.dat"), pack).unwrap();
+    write_syllable_index(&out, &syllables, glyphs.keys().map(|(_, s)| s.as_str()));
     // Only a few hundred distinct endings need to be checked for a prefix.
     fs::write(
         out.join("syllables.txt"),

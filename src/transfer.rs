@@ -181,7 +181,7 @@ fn words_in(h: &mut History, text: &str) -> Result<()> {
         }
     }
     tx.commit()?;
-    h.published();
+    h.imported();
     Ok(())
 }
 fn export(path: &Path, text: String) -> Result<()> {

@@ -5,32 +5,50 @@ static SYLLABLES: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(|| {
         .collect()
 });
 
-pub fn starting_with(prefix: &str) -> impl Iterator<Item = &'static str> + '_ {
-    let start = SYLLABLES.partition_point(|s| *s < prefix);
-    SYLLABLES[start..]
-        .iter()
-        .copied()
-        .take_while(move |s| s.starts_with(prefix))
+include!(concat!(env!("OUT_DIR"), "/syllable_index.rs"));
+
+#[inline]
+fn step(node: usize, letter: u8) -> Option<usize> {
+    if !letter.is_ascii_lowercase() {
+        return None;
+    }
+    let bit = 1u32 << (letter - b'a');
+    let (flags, base, _, _) = NODES[node];
+    (flags & bit != 0).then(|| usize::from(base) + (flags & (bit - 1)).count_ones() as usize)
 }
 
-// A word can stay in composition while there is *any* segmentation into
-// complete syllables plus at most one unfinished final syllable.
+pub fn starting_with(prefix: &str) -> impl Iterator<Item = &'static str> {
+    let range = prefix.bytes().try_fold(0, step).map_or(0..0, |node| {
+        let (_, _, first, end) = NODES[node];
+        usize::from(first)..usize::from(end)
+    });
+    SYLLABLES[range].iter().copied()
+}
+
+// Preserve all segmentations, including an unfinished final syllable.
+// A required boundary cannot be crossed or left unfinished.
 pub fn possible(code: &str, required: u64) -> bool {
     let mut reachable = 1u64;
     for i in 0..code.len() {
-        if reachable & (1u64 << i) == 0 {
+        if reachable & (1 << i) == 0 {
             continue;
         }
-        for j in i + 1..=code.len().min(i + 6) {
-            let part = &code[i..j];
-            let Some(first) = starting_with(part).next() else {
+        let mut node = 0;
+        for (offset, &letter) in code.as_bytes()[i..].iter().enumerate() {
+            let Some(next) = step(node, letter) else {
                 break;
             };
+            node = next;
+            let (flags, _, first, end) = NODES[node];
+            if first == end {
+                break;
+            }
+            let j = i + offset + 1;
             let split = required & (1 << j) != 0;
-            if j == code.len() && !split {
+            if !split && j == code.len() {
                 return true;
             }
-            if first == part {
+            if flags & (1 << 26) != 0 {
                 reachable |= 1 << j;
             }
             if split {
@@ -38,7 +56,30 @@ pub fn possible(code: &str, required: u64) -> bool {
             }
         }
     }
-    reachable & (1u64 << code.len()) != 0
+    reachable & (1 << code.len()) != 0
+}
+
+// Bit j in row i means code[i..j] can consist of whole dictionary
+// readings. Rule out impossible spans before touching the word index.
+pub fn spans(code: &str, required: u64) -> [u64; 64] {
+    let mut spans = [0u64; 64];
+    for i in (0..code.len()).rev() {
+        let mut node = 0;
+        for (offset, &letter) in code.as_bytes()[i..].iter().enumerate() {
+            let Some(next) = step(node, letter) else {
+                break;
+            };
+            node = next;
+            let j = i + offset + 1;
+            if NODES[node].0 & (1 << 27) != 0 {
+                spans[i] |= (1 << j) | spans[j];
+            }
+            if required & (1 << j) != 0 {
+                break;
+            }
+        }
+    }
+    spans
 }
 #[cfg(test)]
 pub const ENTRIES: &str = env!("RUSTYPE_ENTRIES");
@@ -130,17 +171,22 @@ fn group<'a>(resources: &'a Resources, code: &str) -> &'a [u8] {
     }
     &[]
 }
+pub fn single(alphabet: &[u8], ids: &[u8]) -> char {
+    char::from_u32(number(symbols(alphabet, ids).next().unwrap(), 0) as u32).unwrap()
+}
+pub fn written(alphabet: &[u8], ids: &[u8]) -> String {
+    let mut text = String::with_capacity(ids.len() / 2 * 3);
+    append(alphabet, ids, &mut text);
+    text
+}
 pub fn matches<'a>(
     resources: &'a Resources,
     code: &str,
     required: u64,
 ) -> impl Iterator<Item = (String, u64, u32)> + use<'a> {
     let alphabet = resources.symbols();
-    records(alphabet, group(resources, code), required, false).map(move |(ids, ends, w, _, _)| {
-        let mut text = String::with_capacity(ids.len() / 2 * 3);
-        append(alphabet, ids, &mut text);
-        (text, ends, w)
-    })
+    records(alphabet, group(resources, code), required, false)
+        .map(move |(ids, ends, w, _, _)| (written(alphabet, ids), ends, w))
 }
 pub fn tokens<'a>(
     resources: &'a Resources,
@@ -218,6 +264,32 @@ pub fn abbreviated(resources: &Resources, key: u32) -> impl Iterator<Item = Choi
                 prediction: Some(code),
             })
         })
+}
+
+#[test]
+fn syllable_index_preserves_every_completion_and_boundary() {
+    for &syl in SYLLABLES.iter() {
+        for i in 0..=syl.len() {
+            let prefix = &syl[..i];
+            assert!(possible(prefix, 0));
+            assert_eq!(
+                starting_with(prefix).collect::<Vec<_>>(),
+                SYLLABLES
+                    .iter()
+                    .copied()
+                    .filter(|s| s.starts_with(prefix))
+                    .collect::<Vec<_>>()
+            );
+            if i == syl.len() {
+                assert!(possible(prefix, 1 << i));
+                assert_ne!(spans(prefix, 1 << i)[0] & (1 << i), 0);
+            }
+        }
+    }
+    assert!(!possible("zh", 4));
+    assert!(!possible("nhao", 2));
+    assert_ne!(spans("nihao", 4)[0] & 32, 0);
+    assert_eq!(spans("nihao", 2)[0] & 32, 0);
 }
 
 #[test]

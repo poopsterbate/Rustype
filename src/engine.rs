@@ -108,6 +108,7 @@ fn paths<'a>(
     resources: &'a Resources,
     code: &str,
     required: u64,
+    spans: &[u64; 64],
 ) -> [Option<PathStep<'a>>; MAX + 1] {
     let n = code.len();
     let mut best = [None; MAX + 1];
@@ -117,8 +118,17 @@ fn paths<'a>(
         word: &[],
         next: n,
     });
+    if spans[0] & (1 << n) == 0 {
+        return best;
+    }
     for i in (0..n).rev() {
-        for j in (i + 1..=n).rev() {
+        if spans[i] & (1 << n) == 0 {
+            continue;
+        }
+        let mut ends_at = spans[i];
+        while ends_at != 0 {
+            let j = 63 - ends_at.leading_zeros() as usize;
+            ends_at ^= 1 << j;
             let Some(tail) = best[j] else { continue };
             let need = ((required & mask(j)) >> i) & !1;
             let Some((word, ends, w, _, false)) =
@@ -148,6 +158,7 @@ fn predictions(
     code: &str,
     required: u64,
     history: Option<&History>,
+    valid: u64,
 ) -> Vec<Choice> {
     let n = code.len();
     if required & (1 << n) != 0 || n == MAX {
@@ -159,14 +170,17 @@ fn predictions(
     // Retain only the visible completion pages, even for a common
     // initial with many possible final syllables.
     let mut ranked = Vec::with_capacity(3 * PAGE);
+    let mut key = String::with_capacity(n + 5);
     for start in n.saturating_sub(5)..n {
-        if required & !mask(start) != 0 {
+        if required & !mask(start) != 0 || valid & (1 << start) == 0 {
             continue;
         }
         let partial = &code[start..];
         let boundary = if start == 0 { 0 } else { 1 << start };
         for syllable in dictionary::starting_with(partial).filter(|s| s.len() > partial.len()) {
-            let key = format!("{}{syllable}", &code[..start]);
+            key.clear();
+            key.push_str(&code[..start]);
+            key.push_str(syllable);
             if key.len() > MAX {
                 continue;
             }
@@ -182,9 +196,11 @@ fn predictions(
                 } else {
                     freq
                 };
-                let item = (std::cmp::Reverse(weight), key.clone(), text, ends);
-                let place = ranked.partition_point(|x| x <= &item);
+                let rank = std::cmp::Reverse(weight);
+                let place = ranked
+                    .partition_point(|(w, k, t, b)| (*w, k, t, *b) <= (rank, &key, &text, ends));
                 if place < 3 * PAGE {
+                    let item = (rank, key.clone(), text, ends);
                     if ranked.len() == 3 * PAGE {
                         ranked.pop();
                     }
@@ -258,11 +274,15 @@ fn lookup(
     required: u64,
     history: Option<&History>,
     list: &mut Vec<Choice>,
-) -> bool {
+    expand: bool,
+) -> (bool, usize) {
     list.clear();
     if code.is_empty() {
-        return false;
+        return (false, 0);
     }
+    let alphabet = resources.symbols();
+    let mut deferred = 0;
+    let mut seen = [0u64; 432];
     let mut prefix_only = true;
     // Use one short read snapshot for the entire candidate list. Reopening
     // the WAL for every prefix is costly and can mix different revisions.
@@ -273,12 +293,25 @@ fn lookup(
         code.len()
     };
     let mut demoted = Vec::new();
-    let best = paths(resources, code, required);
+    let spans = dictionary::spans(code, required);
+    let best = paths(resources, code, required, &spans);
     // Most dictionary hits are distinct. Don't allocate a second copy of
     // each candidate just to check membership. This tiny filter has no
     // false negatives, and collisions go through an exact text comparison.
     let mut filter = [0u64; 16];
     let mut unique = |text: &str, shown: &[Choice], lower: &[Choice]| {
+        // A compact bitmap counts single Han characters exactly, including
+        // pins and demotions, without allocating strings for later pages.
+        if text.len() == 3
+            && let Some(ch @ '㐀'..='鿿') = text.chars().next()
+        {
+            let index = ch as usize - 0x3400;
+            let slot = &mut seen[index / 64];
+            let bit = 1u64 << (index % 64);
+            let new = *slot & bit == 0;
+            *slot |= bit;
+            return new;
+        }
         let tag = text
             .bytes()
             .fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize));
@@ -303,9 +336,14 @@ fn lookup(
         if best[0].is_some() && best[len].is_none() {
             continue;
         }
+        if len != code.len() && len > learned_limit && spans[0] & (1 << len) == 0 {
+            continue;
+        }
         let key = &code[..len];
         let need = required & mask(len);
-        let mut raw = dictionary::matches(resources, key, need).peekable();
+        let mut raw = dictionary::tokens(resources, key, need)
+            .take_while(|v| !v.4)
+            .peekable();
         let exact = len == code.len();
         if !exact && raw.peek().is_none() && history.is_none() {
             continue;
@@ -330,7 +368,9 @@ fn lookup(
                 && unique(&word.text, list, &demoted)
             {
                 // Exact readings and personal selections retain first place.
-                if let Some((text, ends, _)) = raw.peek().cloned()
+                if let Some((text, ends)) = raw
+                    .peek()
+                    .map(|v| (dictionary::written(alphabet, v.0), v.1))
                     && text != word.text
                     && unique(&text, list, &demoted)
                 {
@@ -345,7 +385,7 @@ fn lookup(
         }
         if exact && raw.peek().is_none() && list.is_empty() {
             prefix_only = false;
-            for word in predictions(resources, code, required, history) {
+            for word in predictions(resources, code, required, history, spans[0] | 1) {
                 if unique(&word.text, list, &demoted) {
                     list.push(word)
                 }
@@ -361,7 +401,7 @@ fn lookup(
             let valid = best.iter().enumerate().fold(0u64, |mask, (i, entry)| {
                 mask | (u64::from(entry.is_some()) << i)
             });
-            for choice in crate::sentence::rank(resources, code, required, valid) {
+            for choice in crate::sentence::rank(resources, code, required, valid, &spans) {
                 if unique(&choice.text, list, &demoted) {
                     list.push(choice);
                 }
@@ -382,7 +422,15 @@ fn lookup(
                 }
             }
         }
-        for (text, ends, _) in raw {
+        for (ids, ends, _, _, _) in raw {
+            if !expand && ids.len() == 2 && list.len() >= PAGE {
+                let ch = dictionary::single(alphabet, ids);
+                if matches!(ch, '㐀'..='鿿') {
+                    deferred += usize::from(unique(ch.encode_utf8(&mut [0; 4]), list, &demoted));
+                    continue;
+                }
+            }
+            let text = dictionary::written(alphabet, ids);
             if unique(&text, list, &demoted) {
                 list.push(Choice {
                     text,
@@ -394,7 +442,11 @@ fn lookup(
     }
     let at = list.len().min(PAGE - 1);
     list.splice(at..at, demoted);
-    prefix_only
+    if deferred != 0 {
+        deferred += list.len() - PAGE;
+        list.truncate(PAGE);
+    }
+    (prefix_only, deferred)
 }
 
 impl Engine {
@@ -424,7 +476,7 @@ impl Engine {
             .is_some_and(|h| h.customize(key, c, op).is_ok())
         {
             self.recent.changed(key);
-            self.refresh();
+            self.refresh(false);
         }
     }
     // Only convert displayed candidates and committed text. Ranking,
@@ -498,16 +550,19 @@ impl Engine {
         }
         Commit::plain(self.output(text), true)
     }
-    fn refresh(&mut self) {
+    fn refresh(&mut self, expand: bool) {
         self.recent.clear_current();
         let start = self.consumed();
         self.cursor = 0;
-        self.recent.prefix_only = lookup(
+        (self.recent.prefix_only, self.recent.deferred) = lookup(
             &self.resources,
             &self.code[start..],
             (self.required >> start) & !1,
-            self.history.as_ref().filter(|h| !h.empty()),
+            self.history
+                .as_ref()
+                .filter(|h| h.relevant(&self.code[start..])),
             &mut self.choices,
+            expand,
         );
         if !self.hide_emoji && start == 0 && !self.choices.is_empty() {
             // Only completed words qualify. A partial syllable or an emoji
@@ -775,7 +830,7 @@ impl Engine {
             pages: self
                 .recent
                 .pages()
-                .unwrap_or_else(|| self.choices.len().div_ceil(PAGE)),
+                .unwrap_or_else(|| (self.choices.len() + self.recent.deferred).div_ceil(PAGE)),
             english: false,
         }
     }
@@ -834,14 +889,15 @@ impl Engine {
     }
     /// Expand a cached first page on demand, preserving the current selection.
     pub fn all_choices(&mut self) -> &[Choice] {
-        if self
-            .recent
-            .pages()
-            .is_some_and(|p| p > self.choices.len().div_ceil(PAGE))
+        if self.recent.deferred > 0
+            || self
+                .recent
+                .pages()
+                .is_some_and(|p| p > self.choices.len().div_ceil(PAGE))
         {
             let cursor = self.cursor;
             self.recent.clear_current();
-            self.resolve();
+            self.resolve(true);
             self.cursor = cursor.min(self.choices.len().saturating_sub(1));
         }
         &self.choices
@@ -895,7 +951,8 @@ impl Engine {
             };
         }
         if matches!(action, Singles | Next)
-            || (action == Right && self.cursor + 1 == self.choices.len())
+            || (action == Right && self.cursor + 1 == PAGE)
+            || matches!(action,Choose(slot) if slot>=PAGE)
         {
             self.all_choices();
         }
@@ -1015,12 +1072,12 @@ impl Engine {
             None
         };
         if let Some(key) = key
-            && self.recent.restore(key, &mut self.choices)
+            && self.recent.restore(key, &self.code, &mut self.choices)
         {
             self.cursor = 0;
             return None;
         }
-        let commit = self.resolve();
+        let commit = self.resolve(false);
         if let Some(key) = key
             && commit.is_none()
             && !self.choices.is_empty()
@@ -1031,11 +1088,11 @@ impl Engine {
         }
         commit
     }
-    fn resolve(&mut self) -> Option<Commit> {
+    fn resolve(&mut self, expand: bool) -> Option<Commit> {
         let start = self.consumed();
         let possible = dictionary::possible(&self.code[start..], (self.required >> start) & !1);
         if possible || !self.active() {
-            self.refresh();
+            self.refresh(expand);
             if !self.pinyin_only
                 && start == 0
                 && self.required == 0
@@ -1907,6 +1964,42 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn deferred_homophones_keep_every_page_and_personal_ranking() {
+        let mut e = fresh();
+        for code in dictionary::starting_with("")
+            .chain(["shijie", "nih", "zhongguo", "shi", "shijie", "shi"])
+        {
+            e.reset();
+            type_in(&mut e, code);
+            if code == "shi" {
+                e.handle(Action::Right);
+                e.handle(Action::Customize(Preference::Pin));
+                e.handle(Action::Right);
+                e.handle(Action::Customize(Preference::Demote));
+            }
+            let initial = e.view();
+            e.resolve(true);
+            assert_eq!(initial, e.view(), "{code}");
+            let expected = e.choices.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
+            if expected.is_empty() {
+                continue;
+            }
+            e.reset();
+            type_in(&mut e, code);
+            assert_eq!(e.view(), initial, "repeat {code}");
+            let mut actual = Vec::new();
+            for i in 0..initial.pages {
+                let v = e.view();
+                assert_eq!(v.page, i, "{code}");
+                assert_eq!(v.pages, initial.pages, "{code}");
+                actual.extend(v.items);
+                e.handle(Action::Next);
+            }
+            assert_eq!(actual, expected, "{code}");
         }
     }
 

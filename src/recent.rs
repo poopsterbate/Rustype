@@ -8,14 +8,18 @@ use std::{
     hash::{BuildHasher, RandomState},
 };
 
-const BYTES: usize = 36 * 1024;
+const BYTES: usize = 35 * 1024;
+const BUCKETS: usize = 512;
 const COUNT: usize = 512;
 
 #[derive(Default)]
 pub(crate) struct Recent {
     hash: RandomState,
     pub prefix_only: bool,
+    pub deferred: usize,
     entries: VecDeque<Entry>,
+    heads: Vec<u16>,
+    serial: u16,
     data: Vec<u8>,
     current: Option<Entry>,
     last: Option<Instant>,
@@ -33,6 +37,7 @@ impl Recent {
     pub fn clear_current(&mut self) {
         self.current = None;
         self.prefix_only = false;
+        self.deferred = 0;
     }
     pub fn pages(&self) -> Option<usize> {
         self.current.map(|e| {
@@ -64,50 +69,89 @@ impl Recent {
         {
             self.entries.clear();
             self.data.fill(0);
+            self.heads.fill(0);
+            self.serial = 0;
             self.hash = RandomState::new();
         }
         self.hash.hash_one((code, flags, version)).max(1)
     }
-    pub fn restore(&mut self, key: u64, choices: &mut Vec<Choice>) -> bool {
-        let Some(&e) = self.entries.iter().rev().find(|e| e.key == key) else {
+    // Each bucket points to its newest entry. Relative distances always go
+    // backwards, even after the serial wraps. A stale head can only cost an
+    // extra comparison, and full keys are checked before a page is reused.
+    fn find(&self, key: u64) -> Option<Entry> {
+        let head = *self.heads.get(key as usize % BUCKETS)?;
+        let mut age = self.serial.wrapping_sub(head) as usize;
+        while age < self.entries.len() {
+            let e = self.entries[self.entries.len() - 1 - age];
+            if e.key == key {
+                return Some(e);
+            }
+            let at = e.start as usize + 2;
+            age += usize::from(u16::from_le_bytes([self.data[at], self.data[at + 1]])) + 1;
+        }
+        None
+    }
+    pub fn restore(&mut self, key: u64, code: &str, choices: &mut Vec<Choice>) -> bool {
+        let Some(e) = self.find(key) else {
             return false;
         };
-        let mut data = &self.data[e.start as usize + 2..e.hint as usize];
-        choices.clear();
+        let mut data = &self.data[e.start as usize + 4..e.hint as usize];
+        let mut used = 0;
         while !data.is_empty() {
             let width = data[0] as usize;
             let end = 3 + width + data[1] as usize;
-            let next = end + data[2] as usize;
-            let text = std::str::from_utf8(&data[3 + width..end])
-                .unwrap()
-                .to_owned();
+            let suffix = data[2] & 128 != 0;
+            let next = end + (data[2] & 127) as usize;
+            let text = std::str::from_utf8(&data[3 + width..end]).unwrap();
             let prediction =
-                (next != end).then(|| std::str::from_utf8(&data[end..next]).unwrap().to_owned());
+                (suffix || next != end).then(|| std::str::from_utf8(&data[end..next]).unwrap());
             let mut bits = [0; 8];
             bits[..width].copy_from_slice(&data[3..3 + width]);
             let ends = u64::from_le_bytes(bits);
-            choices.push(Choice {
-                text,
-                prediction,
-                ends,
-            });
+            if used == choices.len() {
+                choices.push(Choice {
+                    text: String::new(),
+                    prediction: None,
+                    ends,
+                });
+            }
+            let c = &mut choices[used];
+            text.clone_into(&mut c.text);
+            c.ends = ends;
+            if let Some(pred) = prediction {
+                let value = c.prediction.get_or_insert_default();
+                value.clear();
+                if suffix {
+                    value.push_str(code);
+                }
+                value.push_str(pred);
+            } else {
+                c.prediction = None;
+            }
+            used += 1;
             data = &data[next..];
         }
+        choices.truncate(used);
         self.current = Some(e);
         true
     }
     pub fn remember(&mut self, key: u64, code: &str, choices: &[Choice], hint: &str) {
-        let mut len = hint.len() + 2;
+        let mut len = hint.len() + 4;
         for c in choices.iter().take(PAGE) {
             if c.ends == 0
                 || c.text.is_ascii()
                 || c.text.len() > 255
-                || c.prediction.as_ref().is_some_and(|s| s.len() > 255)
+                || c.prediction.as_ref().is_some_and(|s| s.len() > 127)
             {
                 return;
             }
-            len +=
-                3 + c.len() / 8 + 1 + c.text.len() + c.prediction.as_ref().map_or(0, String::len);
+            len += 3
+                + c.len() / 8
+                + 1
+                + c.text.len()
+                + c.prediction
+                    .as_deref()
+                    .map_or(0, |s| s.strip_prefix(code).unwrap_or(s).len());
         }
         if len > BYTES || choices.is_empty() {
             return;
@@ -128,20 +172,27 @@ impl Recent {
         if self.data.is_empty() {
             self.data.reserve_exact(BYTES);
             self.entries.reserve_exact(COUNT);
+            self.heads.resize(BUCKETS, 0);
         }
         if self.data.len() < end {
             self.data.resize(end, 0);
         }
-        let pages = choices.len().div_ceil(PAGE) as u16;
+        let pages = (choices.len() + self.deferred).div_ceil(PAGE) as u16;
         self.data[start..start + 2].copy_from_slice(&pages.to_le_bytes());
-        let mut at = start + 2;
+        let head = &mut self.heads[key as usize % BUCKETS];
+        self.data[start + 2..start + 4]
+            .copy_from_slice(&self.serial.wrapping_sub(*head).to_le_bytes());
+        self.serial = self.serial.wrapping_add(1);
+        *head = self.serial;
+        let mut at = start + 4;
         for c in choices.iter().take(PAGE) {
-            let pred = c.prediction.as_deref().unwrap_or("");
+            let full = c.prediction.as_deref().unwrap_or("");
+            let (pred, flag) = full.strip_prefix(code).map_or((full, 0), |s| (s, 128));
             let width = c.len() / 8 + 1;
             self.data[at..at + 3].copy_from_slice(&[
                 width as u8,
                 c.text.len() as u8,
-                pred.len() as u8,
+                pred.len() as u8 | flag,
             ]);
             self.data[at + 3..at + 3 + width].copy_from_slice(&c.ends.to_le_bytes()[..width]);
             at += 3 + width;
@@ -189,7 +240,7 @@ mod tests {
             assert!(cache.entries.len() <= COUNT && cache.data.len() <= BYTES);
             if i % 127 == 0 {
                 for k in cache.entries.front().unwrap().key..=i {
-                    assert!(cache.restore(k, &mut restored));
+                    assert!(cache.restore(k, "zi", &mut restored));
                     let count = 1 + (k % 13) as usize;
                     assert_eq!(cache.pages(), Some(count.div_ceil(PAGE)));
                     assert_eq!(restored.len(), count.min(PAGE));
@@ -202,6 +253,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn colliding_buckets_survive_eviction_and_serial_wrap() {
+        let mut cache = Recent {
+            serial: u16::MAX - 2,
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        let c = Choice {
+            text: "你好".into(),
+            prediction: Some("nihao".into()),
+            ends: 36,
+        };
+        for i in 1..=COUNT as u64 + 1 {
+            cache.remember(i * BUCKETS as u64, "nih", std::slice::from_ref(&c), "ao");
+        }
+        assert!(!cache.restore(BUCKETS as u64, "nih", &mut out));
+        assert!(cache.restore(2 * BUCKETS as u64, "nih", &mut out));
+        assert_eq!(out[0].prediction.as_deref(), Some("nihao"));
+        cache.changed("nihao");
+        assert!(!cache.restore(2 * BUCKETS as u64, "nih", &mut out));
     }
 
     #[test]
@@ -221,6 +294,6 @@ mod tests {
         cache.clear_current();
         cache.last = Instant::now().checked_sub(Duration::from_secs(61));
         cache.key("ni", 0, 0);
-        assert!(!cache.restore(key, &mut out));
+        assert!(!cache.restore(key, "ni", &mut out));
     }
 }
