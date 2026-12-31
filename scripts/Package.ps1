@@ -34,16 +34,8 @@ namespace Rustype { static class Build { internal const string Feed = "$Source";
     if($LASTEXITCODE){throw 'Settings failed to build'}
     & .\scripts\SetupHost.ps1 -Version $Version -Source $Source -Settings
     if($SettingsOnly){return}
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip="$PWD\artifacts\pack\payload.zip"
-    if([IO.File]::Exists($zip)){[IO.File]::Delete($zip)}
-    $archive=[IO.Compression.ZipFile]::Open($zip,'Create')
-    try {
-        foreach ($name in @('Rustype-x64.dll','Rustype-x86.dll','RustypeEngine-x64.dll','RustypeEngine-x86.dll',
-            'Rustype.dat','RustypeSettings.exe','RustypeMaintenance.exe','Rustype.ico','Setup.ps1','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md','CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')) {
-            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,"$PWD\dist\$name",$name,'Optimal') | Out-Null
-        }
-    }finally{$archive.Dispose()}
+    cargo run --quiet --locked --release -p rustype-desktop --bin rustype-pack
+    if($LASTEXITCODE){throw 'Could not compress the installer'}
     & .\scripts\SetupHost.ps1 -Version $Version -Source $Source
     if([IO.File]::Exists("$PWD\dist\Rustype.update")){[IO.File]::Delete("$PWD\dist\Rustype.update")}
     if($Sign){

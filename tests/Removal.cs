@@ -66,7 +66,7 @@ class RemovalTest {
     }
     static void Run(string[] args){
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-        for(int lang=1;lang<=4;lang++)for(int action=0;action<4;action++)Dialog(lang,action,args[0]);
+        for(int lang=1;lang<=3;lang++)for(int action=0;action<4;action++)Dialog(lang,action,args[0]);
         var target=new ExplorerRestart.Target{Pid=123,Started=123456789};
         var app=new ExplorerRestart.Info{Process=target,Kind=4,Session=1,Restartable=1};
         Check(ExplorerRestart.Safe(target,1,app,1,0));

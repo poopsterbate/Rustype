@@ -1,10 +1,12 @@
-#![cfg_attr(windows,windows_subsystem="windows")]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 mod pages;
-#[cfg(windows)]
-mod win;
 #[cfg(windows)]
 mod setup;
 #[cfg(windows)]
-fn main(){std::process::exit(win::run());}
+mod win;
+#[cfg(windows)]
+fn main() {
+    std::process::exit(win::run());
+}
 #[cfg(not(windows))]
-fn main(){}
+fn main() {}

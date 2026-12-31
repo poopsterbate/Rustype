@@ -348,3 +348,27 @@ mod tests {
         assert!(parse(&sample.replace("xx", "..")).is_none());
     }
 }
+/// Run as a separate test process with a throwaway profile.
+#[cfg(test)]
+#[test]
+fn repository_round_trip() {
+    let Ok(repo) = std::env::var("RUSTYPE_TEST_REPOSITORY") else {
+        return;
+    };
+    let root = folder().unwrap();
+    assert!(
+        root.ancestors()
+            .any(|p| p.ends_with("rustype-test-profile"))
+    );
+    assert!(installed().is_empty());
+    let data = download(&repo).expect("download and validate latest stable pack");
+    let id = install(&data).unwrap();
+    assert!(install(&data).is_err());
+    let packs = installed();
+    assert_eq!(packs.len(), 1);
+    assert_eq!(packs[0].data().unwrap(), data);
+    assert_eq!(packs[0].id, id);
+    assert!(remove("../").is_err());
+    remove(&id).unwrap();
+    assert!(installed().is_empty());
+}

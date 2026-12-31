@@ -8,7 +8,7 @@ $oldFeed=$env:RUSTYPE_FEED
 try {
     $env:RUSTYPE_FEED=$Source
     $description=if($Settings){'Rustype Settings'}else{'Rustype Setup'}
-    $payload=if($Settings){''}else{'102 RCDATA "payload.zip"'}
+    $payload=if($Settings){''}else{'102 RCDATA "payload.bin"'}
     $product=if($Settings){'RustypeSettings'}else{'RustypeSetup'}
     $numbers=$Version.Replace('.',',')+',0'
     $rc=@"

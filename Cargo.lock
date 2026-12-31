@@ -222,7 +222,6 @@ name = "rustype-desktop"
 version = "1.4.0"
 dependencies = [
  "crc32fast",
- "flate2",
  "windows-sys",
 ]
 

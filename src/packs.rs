@@ -16,7 +16,7 @@ impl std::ops::Deref for Pack {
         &self.data
     }
 }
-static CACHE: [OnceLock<Pack>; 676] = [const { OnceLock::new() }; 676];
+static CACHE: [OnceLock<Box<Pack>>; 676] = [const { OnceLock::new() }; 676];
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Active([u16; languages::MAX]);
 impl Active {
@@ -30,10 +30,10 @@ impl Active {
             let slot = &CACHE[info.ordinal];
             if slot.get().is_none() {
                 if let Some(data) = info.data().and_then(|s| languages::parse(&s)) {
-                    let _ = slot.set(Pack {
+                    let _ = slot.set(Box::new(Pack {
                         name: info.name,
                         data,
-                    });
+                    }));
                 }
             }
             result.0[n] = (info.ordinal + 1) as u16;
@@ -44,7 +44,7 @@ impl Active {
         self.0
             .iter()
             .take_while(|&&i| i != 0)
-            .filter_map(|&i| CACHE[usize::from(i) - 1].get())
+            .filter_map(|&i| CACHE[usize::from(i) - 1].get().map(Box::as_ref))
     }
 }
 impl Pack {

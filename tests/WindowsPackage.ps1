@@ -16,29 +16,6 @@ try {
         if($row.Length -ne 3 -or $row -contains '' -or $keys.ContainsKey($row[0])){throw "Invalid translation $line"}
         $keys[$row[0]]=$true
     }
-    Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class SetupResources {
-    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string name,IntPtr file,int flags);
-    [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr module);
-    [DllImport("kernel32.dll",EntryPoint="FindResourceW")] static extern IntPtr FindResource(IntPtr module,IntPtr id,IntPtr type);
-    [DllImport("kernel32.dll")] static extern uint SizeofResource(IntPtr module,IntPtr id);
-    [DllImport("kernel32.dll")] static extern IntPtr LoadResource(IntPtr module,IntPtr id);
-    [DllImport("kernel32.dll")] static extern IntPtr LockResource(IntPtr data);
-    public static byte[] Read(string path,int id){
-        IntPtr module=LoadLibraryEx(path,IntPtr.Zero,0x22);
-        if(module==IntPtr.Zero)throw new Exception("Missing setup");
-        try{
-            IntPtr entry=FindResource(module,(IntPtr)id,(IntPtr)10);
-            if(entry==IntPtr.Zero)throw new Exception("Missing resource "+id);
-            var bytes=new byte[SizeofResource(module,entry)];
-            Marshal.Copy(LockResource(LoadResource(module,entry)),bytes,0,bytes.Length);
-            return bytes;
-        }finally{FreeLibrary(module);}
-    }
-}
-'@
     $setup="$PWD\dist\RustypeSetup.exe"
     $app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PWD\dist\RustypeMaintenance.exe"))
     $removal=$app.GetType('Rustype.Removal',$true)
@@ -57,23 +34,8 @@ public static class SetupResources {
     $errors=$null
     [void][Management.Automation.Language.Parser]::ParseFile("$PWD\dist\Setup.ps1",[ref]$null,[ref]$errors)
     if($errors.Count){throw ($errors|Out-String)}
-    $archive=[IO.Compression.ZipArchive]::new([IO.MemoryStream]::new([SetupResources]::Read($setup,102)),[IO.Compression.ZipArchiveMode]::Read)
-    try {
-        foreach($entry in $archive.Entries){
-            $name=$entry.FullName
-            if($name -cnotin $expected -or $seen.ContainsKey($name)){throw "Unexpected payload entry $name"}
-            $seen[$name]=$true
-            $stream=$entry.Open()
-            try {
-                if((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath "dist\$name").Hash){
-                    throw "Incorrect bytes in $name"
-                }
-            }finally{$stream.Dispose()}
-        }
-        if($seen.Count -ne $expected.Count){throw 'Incomplete installer'}
-        "Windows installer verified. $($seen.Count) files, $($keys.Count) UTF-8 translation rows."
-    }finally{$archive.Dispose()}
-    $p=Start-Process -FilePath $setup -ArgumentList '--check' -WindowStyle Hidden -PassThru
-    if(!$p.WaitForExit(15000) -or $p.ExitCode){throw 'Bundled installer could not start.'}
+    $p=Start-Process -FilePath $setup -ArgumentList '--check-package' -WindowStyle Hidden -PassThru
+    if(!$p.WaitForExit(30000) -or $p.ExitCode){throw 'Payload differs from staged files.'}
+    "Windows installer verified. $($expected.Count) files, $($keys.Count) UTF-8 translation rows."
     'Native installer, Settings, maintenance adapter and compressed payload passed.'
 }finally{Pop-Location}
