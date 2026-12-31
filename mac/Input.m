@@ -168,7 +168,8 @@ static NSRect popupFrame(NSRect screen,NSRect anchor,CGFloat width,CGFloat heigh
     NSDictionary *info=@{NSFontAttributeName:_font,NSParagraphStyleAttributeName:line,NSForegroundColorAttributeName:NSColor.secondaryLabelColor};
     CGFloat baseline=(_row-_font.pointSize*1.25)/2;
     if(_meanings.count)[self drawMeaningAt:_row+baseline];
-    else [_caption drawInRect:NSMakeRect(12,_row+baseline,NSWidth(self.bounds)-(_paging.length?104:24),_row) withAttributes:info];
+    // AppKit lays out the first line from the top of this unflipped rect.
+    else [_caption drawInRect:NSMakeRect(12,_row,NSWidth(self.bounds)-(_paging.length?104:24),_row-baseline) withAttributes:info];
     if(!_meanings.count && _paging.length) [_paging drawAtPoint:NSMakePoint(NSWidth(self.bounds)-[_paging sizeWithAttributes:info].width-12,_row+baseline) withAttributes:info];
     [NSColor.separatorColor setFill];
     NSRectFill(NSMakeRect(9,_row,NSWidth(self.bounds)-18,0.5));

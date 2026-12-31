@@ -155,11 +155,13 @@ The Mac input method uses InputMethodKit and AppKit. Compatible engine and
 dictionary updates take effect when you finish the current word. Reopen
 Settings to use its updated interface.
 
-**Upgrading from 1.2.8 or earlier** or installing a change to the input
-method host itself? Finish typing and select another keyboard. Quit and
+**Still seeing clipped Pinyin or spelling hints after updating to 1.2.11?**
+The Mac input method may still be running the previous interface.
+Finish typing and select another keyboard. Quit and
 reopen **Rustype Settings → Updates**. Click **Reload input method** if
 shown, then select Rustype again. If the old input method is still running,
-quit just **Rustype** in Activity Monitor before selecting it again.
+quit just **Rustype** in Activity Monitor before selecting it again. These
+steps also apply to other input method host updates.
 
 To uninstall on Mac, turn off automatic updates and remove Rustype in Keyboard
 settings. After signing out and back in, remove the two apps from
@@ -364,7 +366,7 @@ Mac 版设置与 Windows 版采用相同的侧栏布局。点击「外观」可�
 
 Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库在后台加载，当前词输入完毕后自动切换。重新打开设置即可使用新版界面。
 
-**从 1.2.8 或更早版本升级**，或更新输入法主程序时，请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。
+**升级到 1.2.11 后，拼音或英文拼写提示仍然显示不全？** Mac 可能还在运行旧版输入法界面。请先完成当前输入并切换到其他键盘。退出并重新打开「Rustype 设置 → 更新」，如果有「重新加载输入法」按钮，请点击它，然后重新选择 Rustype。如果旧版仍在运行，请在「活动监视器」中只退出 Rustype，再切换回来。以后更新输入法主程序时也可按此方法操作。
 
 如需卸载，先关闭自动更新，在键盘设置中移除 Rustype。注销并重新登录后，移除 `/Library/Input Methods/Rustype.app`、`/Applications/Rustype Settings.app`、`/Library/Application Support/Rustype` 和 `/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist`。下次开机时系统将不再加载此任务。移除任一应用后，更新程序会直接退出。
 
