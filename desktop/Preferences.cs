@@ -2,7 +2,6 @@ using Microsoft.Win32;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Globalization;
 
 namespace Rustype {
@@ -102,10 +101,6 @@ namespace Rustype {
             SuggestionDelayMs = DefaultDelay; HoverMs=700; TranslateOnPause=true;
             English = Completions = Emoji = SwitchPopup = true; Traditional = ModeButton = false;
         }
-        delegate bool EnumProc(IntPtr hwnd, IntPtr unused);
-        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc handler, IntPtr unused);
-        [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int length);
-        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wparam, IntPtr lparam);
         internal void Save() {
             using (var k = Registry.CurrentUser.CreateSubKey(Key)) {
                 for(int i=0;i<Packs.Length;i++)k.SetValue(Lang.PackKeys[i],Packs[i]);
@@ -121,12 +116,6 @@ namespace Rustype {
                 k.SetValue("TranslateOnPause",TranslateOnPause ? 1 : 0);
                 k.SetValue("Completions", Completions ? 1 : 0); k.SetValue("Emoji", Emoji ? 1 : 0);
             }
-            var name = new StringBuilder(128);
-            EnumWindows((hwnd,unused) => {
-                if (GetClassName(hwnd,name,128) > 0 && name.ToString().StartsWith("Rustype.Candidates.", StringComparison.Ordinal))
-                    PostMessage(hwnd,0x1A,IntPtr.Zero,IntPtr.Zero); // WM_SETTINGCHANGE
-                return true;
-            }, IntPtr.Zero);
         }
         internal void SetSource(string address) {
             Release.Normalize(address);

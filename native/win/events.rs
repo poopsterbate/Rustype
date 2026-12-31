@@ -101,7 +101,19 @@ impl App {
             1,
         );
     }
+    pub(super) fn quick_steps(&self) -> i32 {
+        if self.keyboards.is_empty() { 3 } else { 4 }
+    }
+    fn begin_quick(&mut self) {
+        self.quick = true;
+        self.keyboard_page = 0;
+        self.keyboards = keyboards::others();
+    }
     unsafe fn navigate(&mut self, page: i32) {
+        self.confirming = None;
+        self.keyboard_error = false;
+        self.pressed = None;
+        self.buttons.clear();
         self.page = page;
         self.scroll = 0;
         self.end = 0;
@@ -143,7 +155,9 @@ impl App {
         match (task, result) {
             (Task::Install, Ok(state)) => {
                 self.setup = false;
-                self.quick = self.fresh || get("Theme", -1) < 0;
+                if self.fresh || get("Theme", -1) < 0 {
+                    self.begin_quick();
+                }
                 self.active = state == "selected";
                 self.navigate(0);
                 self.fit();
@@ -196,7 +210,10 @@ impl App {
                 self.status.clear();
                 self.message("Could not add this pack. Check the link and the latest release.")
             }
-            (Task::Settings, Ok(_)) => self.reload(),
+            (Task::Settings, Ok(_)) => {
+                self.reload();
+                self.notify_engines();
+            }
             (Task::Settings, Err(_)) => self.message("Settings couldn’t be saved"),
             (_, Err(_)) => {
                 self.status = self.t("Update failed").into();
@@ -207,6 +224,21 @@ impl App {
     }
     unsafe fn click(&mut self, action: Event) {
         if self.work.is_some() || self.testing {
+            return;
+        }
+        if let Some(index) = self.confirming {
+            match action {
+                ConfirmRemoval(i) if i == index => {
+                    self.navigate(3);
+                    if let Some(item) = self.keyboards.get_mut(i)
+                        && !item.removed
+                    {
+                        self.keyboard_error = !item.change();
+                    }
+                }
+                CancelRemoval | Back | Next => self.navigate(3),
+                _ => {}
+            }
             return;
         }
         let picking = self.pick;
@@ -313,7 +345,7 @@ impl App {
                 let first = self.fresh;
                 self.spawn(Task::Install, move || {
                     setup::elevate().map_err(|_| ())?;
-                    Ok(if first && helper(&["--select"]).is_ok() {
+                    Ok(if first && keyboards::select() {
                         "selected"
                     } else {
                         ""
@@ -321,7 +353,7 @@ impl App {
                     .to_owned())
                 })
             }
-            Next if self.page == 2 => {
+            Next if self.page + 1 == self.quick_steps() => {
                 self.save("Theme", self.value("Theme"));
                 self.quick = false;
                 self.navigate(0);
@@ -347,7 +379,7 @@ impl App {
                 }
             }
             Welcome => {
-                self.quick = true;
+                self.begin_quick();
                 self.navigate(0);
                 self.fit();
             }
@@ -355,7 +387,22 @@ impl App {
             Backup(op) => self.spawn(Task::Settings, move || {
                 helper(&["--backup", &op.to_string()])
             }),
-            Helper(op) => self.spawn(Task::Settings, move || helper(&[op])),
+            Keyboard(index) if self.quick && self.page == 3 && index < self.keyboards.len() => {
+                self.navigate(3);
+                if self.keyboards[index].removed {
+                    self.keyboard_error = !self.keyboards[index].change();
+                } else {
+                    self.confirming = Some(index);
+                    self.focus = Some(0); // Cancel is the default action.
+                }
+            }
+            KeyboardPage(page)
+                if self.quick && self.page == 3 && page * 4 < self.keyboards.len() =>
+            {
+                self.keyboard_page = page;
+                self.navigate(3);
+            }
+            Keyboard(_) | KeyboardPage(_) | ConfirmRemoval(_) | CancelRemoval => {}
             SaveSource => {
                 let mut buf = [0; 1024];
                 let n = GetWindowTextW(self.edit, buf.as_mut_ptr(), 1024);
@@ -479,6 +526,7 @@ impl App {
             return;
         }
         match v {
+            VK_ESCAPE if self.confirming.is_some() => self.click(CancelRemoval),
             VK_ESCAPE => {
                 PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
             }
@@ -560,6 +608,7 @@ impl App {
                     }
                 }
             }
+            WM_KEYDOWN if l & (1 << 30) != 0 && matches!(w as u16, VK_RETURN | VK_SPACE) => {}
             WM_KEYDOWN => self.key(w as u16),
             WM_SYSKEYDOWN if self.pick => self.key(w as u16),
             WM_CTLCOLOREDIT => {
@@ -768,7 +817,9 @@ pub fn run() -> i32 {
         app.hwnd = hwnd;
         app.icon = icon;
         app.page = if arg == "--updates" { 2 } else { 0 };
-        app.quick = !setup && arg.is_empty() && get("Theme", -1) < 0;
+        if !setup && arg.is_empty() && get("Theme", -1) < 0 {
+            app.begin_quick();
+        }
         app.fit();
         if testing {
             let dc = GetDC(hwnd);
@@ -779,9 +830,20 @@ pub fn run() -> i32 {
                 app.prefs.insert("Language", lang);
                 for mode in 1..=2 {
                     app.prefs.insert("Theme", mode);
-                    for page in 0..if setup { 1 } else { 9 } {
-                        app.quick = (5..8).contains(&page);
-                        app.page = if page == 8 { 5 } else { page % 5 };
+                    for page in 0..if setup { 1 } else { 12 } {
+                        app.quick = matches!(page, 5..=7 | 9..=11);
+                        app.page = match page {
+                            8 => 5,
+                            9..=11 => 3,
+                            _ => page % 5,
+                        };
+                        app.keyboards.clear();
+                        app.confirming = (page == 10).then_some(0);
+                        if page >= 9 {
+                            let mut profile = keyboards::Choice::microsoft();
+                            profile.removed = page == 11;
+                            app.keyboards.push(profile);
+                        }
                         app.fit();
                         let path = args.get(1).map(|dir| {
                             std::path::PathBuf::from(dir).join(format!(
@@ -790,6 +852,26 @@ pub fn run() -> i32 {
                             ))
                         });
                         app.paint(dc, path.as_deref());
+                        if page == 10
+                            && !matches!(
+                                app.buttons.as_slice(),
+                                [
+                                    Button {
+                                        event: CancelRemoval,
+                                        ..
+                                    },
+                                    Button {
+                                        event: ConfirmRemoval(0),
+                                        ..
+                                    },
+                                ]
+                            )
+                        {
+                            return 5;
+                        }
+                        if page == 9 && !app.buttons.iter().any(|b| b.event == Keyboard(0)) {
+                            return 5;
+                        }
                         if app.buttons.is_empty()
                             || app
                                 .buttons

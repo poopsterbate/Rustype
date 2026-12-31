@@ -29,7 +29,7 @@ using System.Reflection;
 namespace Rustype { static class Build { internal const string Feed = "$Source"; } }
 "@
     [IO.File]::WriteAllText("$PWD\artifacts\pack\Build.cs",$config)
-    $editor=@('artifacts\pack\Build.cs','desktop\Language.cs','desktop\Ui.cs','desktop\Maintenance.cs','desktop\Preferences.cs','desktop\Transfer.cs','desktop\Keyboards.cs','desktop\Updates.cs','/resource:desktop\publisher.xml,publisher.xml')
+    $editor=@('artifacts\pack\Build.cs','desktop\Language.cs','desktop\Ui.cs','desktop\Maintenance.cs','desktop\Preferences.cs','desktop\Transfer.cs','desktop\Updates.cs','/resource:desktop\publisher.xml,publisher.xml')
     & $csc @common @wpf /win32manifest:desktop\desktop.manifest /out:dist\RustypeMaintenance.exe @editor desktop\Removal.cs desktop\ExplorerRestart.cs
     if($LASTEXITCODE){throw 'Settings failed to build'}
     & .\scripts\SetupHost.ps1 -Version $Version -Source $Source -Settings

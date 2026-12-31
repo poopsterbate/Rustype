@@ -1,5 +1,7 @@
 //! A non-activating, per-thread candidate window. The host retains focus.
 #![allow(unsafe_op_in_unsafe_fn)]
+#[path = "refresh.rs"]
+mod refresh;
 use crate::engine::{Action, View};
 use crate::settings::Preferences;
 use std::{
@@ -986,7 +988,7 @@ impl Popup {
                 translate: Box::new(translate),
                 dispatch: Box::new(dispatch),
             });
-            let class: Vec<_> = format!("Rustype.Candidates.{:p}\0", Rc::as_ptr(&data))
+            let class: Vec<_> = format!("{}{:p}\0", refresh::CLASS, Rc::as_ptr(&data))
                 .encode_utf16()
                 .collect();
             let wc = WNDCLASSW {
@@ -1423,11 +1425,12 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         }
         WM_THEMECHANGED
         | WM_SETTINGCHANGE
+        | refresh::CHANGED
         | WM_SYSCOLORCHANGE
         | WM_DWMCOLORIZATIONCOLORCHANGED
         | WM_FONTCHANGE
         | WM_DPICHANGED => {
-            if msg == WM_SETTINGCHANGE {
+            if matches!(msg, WM_SETTINGCHANGE | refresh::CHANGED) {
                 let prefs = Preferences::load();
                 let old = data.prefs.replace(prefs);
                 let changed = old.hover_ms != prefs.hover_ms
@@ -1469,7 +1472,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             }
             if matches!(
                 msg,
-                WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED | WM_SYSCOLORCHANGE
+                WM_SETTINGCHANGE | refresh::CHANGED | WM_DWMCOLORIZATIONCOLORCHANGED | WM_SYSCOLORCHANGE
             ) {
                 data.button.refresh();
             }

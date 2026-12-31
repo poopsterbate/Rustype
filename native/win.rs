@@ -1,6 +1,8 @@
 //! The settings process has no resident component. All persistent preferences
 //! are shared with the TSF engine. A single hidden check path never writes them.
 #![allow(unsafe_op_in_unsafe_fn)]
+#[path = "../src/refresh.rs"]
+mod refresh;
 use crate::{
     pages::{self, Kind, Row, TABS},
     setup,
@@ -109,8 +111,20 @@ fn feed() -> String {
 unsafe extern "system" fn notify(hwnd: HWND, _: LPARAM) -> i32 {
     let mut name = [0; 128];
     let n = GetClassNameW(hwnd, name.as_mut_ptr(), 128);
-    if String::from_utf16_lossy(&name[..n as usize]).starts_with("Rustype.Candidates.") {
-        PostMessageW(hwnd, WM_SETTINGCHANGE, 0, 0);
+    let class = String::from_utf16_lossy(&name[..n as usize]);
+    if class.starts_with(refresh::CLASS) {
+        PostMessageW(hwnd, refresh::CHANGED, 0, 0);
+    } else if class.starts_with("Rustype.Candidates.") {
+        // Apps still running the old engine need the synchronous Windows message.
+        SendMessageTimeoutW(
+            hwnd,
+            WM_SETTINGCHANGE,
+            0,
+            0,
+            SMTO_ABORTIFHUNG,
+            80,
+            null_mut(),
+        );
     }
     1
 }
@@ -205,7 +219,10 @@ enum Event {
     Next,
     Welcome,
     Web(&'static str),
-    Helper(&'static str),
+    Keyboard(usize),
+    KeyboardPage(usize),
+    CancelRemoval,
+    ConfirmRemoval(usize),
     Backup(i32),
     SaveSource,
     Check,
@@ -299,6 +316,10 @@ struct App {
     testing: bool,
     fresh: bool,
     active: bool,
+    keyboards: Vec<keyboards::Choice>,
+    keyboard_page: usize,
+    confirming: Option<usize>,
+    keyboard_error: bool,
 }
 impl App {
     fn new(setup: bool, testing: bool) -> Self {
@@ -332,6 +353,10 @@ impl App {
             testing,
             fresh: !setup::root().is_ok_and(|r| r.join("channel-v1/current.txt").is_file()),
             active: false,
+            keyboards: vec![],
+            keyboard_page: 0,
+            confirming: None,
+            keyboard_error: false,
         };
         app.reload();
         app
@@ -476,8 +501,13 @@ impl App {
             return;
         }
         self.prefs.insert(key, value);
-        unsafe {
-            EnumWindows(Some(notify), 0);
+        self.notify_engines();
+    }
+    fn notify_engines(&self) {
+        if !self.testing {
+            unsafe {
+                EnumWindows(Some(notify), 0);
+            }
         }
     }
     fn message(&self, text: &str) {
@@ -548,4 +578,7 @@ impl App {
 }
 mod draw;
 mod events;
+mod keyboards;
+#[cfg(test)]
+mod tests;
 pub use events::run;

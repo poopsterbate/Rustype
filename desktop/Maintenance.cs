@@ -58,19 +58,6 @@ namespace Rustype {
                     if(op<0||op>3)return 1;
                     Backup(op);return 0;
                 case "--shortcut":return FiveShift.SetDisabled(args[1]=="1")?0:1;
-                case "--select":return Keyboards.Select()?0:1;
-                case "--keyboards":
-                    if(!Keyboards.Active() && !Keyboards.Select())return 1;
-                    var list=Keyboards.Others();
-                    foreach(var other in list) {
-                        if(MessageBox.Show(other.Name+"\n\n"+T("Remove this keyboard from your input menu? The language and app stay installed. You can add it back in Windows language settings."),
-                            T("Remove keyboard"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)continue;
-                        if(!Keyboards.Change(other))return 1;
-                        if(MessageBox.Show(other.Name+"\n"+T("Removed from input menu")+"\n\n"+T("Add back")+"?",T("Other Pinyin keyboards"),MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.No)==MessageBoxResult.Yes &&
-                            !Keyboards.Change(other))return 1;
-                    }
-                    if(list.Count==0)System.Diagnostics.Process.Start("ms-settings:regionlanguage");
-                    return 0;
                 case "--test":return T("Backup").Length>0 && Release.Current.Length>0?0:1;
                 }
             }catch(Exception e){Console.Error.WriteLine(Lang.Error(e));}
