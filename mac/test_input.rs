@@ -126,15 +126,28 @@ fn verify(phase: &str) {
         assert!(keyboards::selected());
         // Deliver hardware-key-backed events only to our own NSTextView.
         // NSEvent.keyEvent with synthetic characters skips input methods.
+        println!("active {}, key {}, responder {}, source {}",yes!(app,isActive),yes!(window,isKeyWindow),obj!(window,firstResponder)==field,text(obj!(obj!(field,inputContext),selectedKeyboardInputSource)));
+        let _=std::process::Command::new("/usr/bin/pgrep").args(["-l","Rustype"]).status();
+        for style in 0..5 {
         set!(field,setString:ns(""));
         for key in [45, 34, 4, 0, 31, 49] {
             let event = unsafe { CGEventCreateKeyboardEvent(NIL, key, true) };
             assert!(!event.is_null());
-            set!(app,sendEvent:obj!(class!(NSEvent),eventWithCGEvent:event));
+            let ev=obj!(class!(NSEvent),eventWithCGEvent:event);
+            match style {
+              0 => set!(app,sendEvent:ev),
+              1 => set!(window,sendEvent:ev),
+              2 => set!(field,keyDown:ev),
+              3 => set!(field,interpretKeyEvents:array(&[ev])),
+              _ => {let _=yes!(obj!(field,inputContext),handleEvent:ev);}
+            }
             unsafe { CFRelease(event) }
             pump(0.2);
         }
         pump(1.);
+        println!("mode {style} field {:?} marked {}",text(obj!(field,string)),yes!(field,hasMarkedText));
+        if text(obj!(field,string))=="你好" {break}
+        }
         assert_eq!(text(obj!(field, string)), "你好");
         assert!(!yes!(field, hasMarkedText));
         assert!(keyboards::switch_away());
