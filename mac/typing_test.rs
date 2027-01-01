@@ -73,6 +73,16 @@ pub extern "C-unwind" fn verify(_: *const AnyClass, _: Sel, s: Id) -> i32 {
     set!(panel,setAlphaValue:0f64);
     set!(panel,setContentView:v);
     set!(panel, orderFrontRegardless);
+    // The hover timer intentionally ignores hidden windows. Let AppKit finish
+    // ordering the panel before arming it on a busy CI host.
+    let deadline = now() + 2.;
+    while !yes!(panel, isVisible) && now() < deadline {
+        spin(0.02);
+    }
+    if !yes!(panel, isVisible) {
+        eprintln!("Hover test panel did not become visible");
+        return 30;
+    }
     set!(s, reset);
     set!(s,setTranslateWords:YES);
     set!(s,configure:YES,completions:YES,emoji:YES,manual:NO);
@@ -87,9 +97,17 @@ pub extern "C-unwind" fn verify(_: *const AnyClass, _: Sel, s: Id) -> i32 {
         return 32;
     }
     strip.follow(0.);
-    spin(0.2);
-    if strip.definitions.borrow().is_empty() || !translation(0).contains("hello") {
+    let deadline = now() + 2.;
+    while strip.definitions.borrow().is_empty() && now() < deadline {
+        spin(0.02);
+    }
+    if strip.definitions.borrow().is_empty() {
+        eprintln!("Timed out waiting for the hover definition");
         return 33;
+    }
+    if !translation(0).contains("hello") {
+        eprintln!("Unexpected translation for nihao");
+        return 34;
     }
     strip.clear();
     set!(s, reset);

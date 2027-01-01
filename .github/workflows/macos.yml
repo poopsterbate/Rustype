@@ -47,7 +47,7 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "13.0"
           RUSTYPE_TEST_INSTALL: "1"
       - name: Verify both architectures in the packaged apps and installer hook
-        run: cargo run --locked -p rustype-tools --bin inspect-mac -- dist/Rustype.pkg
+        run: cargo run --locked -p rustype-tools --bin inspect-mac -- dist/Rustype.pkg --build-reference
       - name: Inspect Settings previews
         if: always()
         uses: actions/upload-artifact@v4

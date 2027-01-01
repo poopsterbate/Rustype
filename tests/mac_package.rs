@@ -128,6 +128,30 @@ fn slices((mode, raw): (u32, &[u8]), symbols: &[&str]) {
     cpus.sort();
     assert_eq!(cpus, [0x01000007, 0x0100000c]);
 }
+fn reference_dictionary() -> Vec<u8> {
+    if std::env::args().nth(2).as_deref() == Some("--build-reference") {
+        // A clean CI host has no Windows dist directory. A default engine
+        // build (without shared-data) includes the same emoji artwork.
+        let build = std::process::Command::new("cargo")
+            .args([
+                "check",
+                "--locked",
+                "--release",
+                "-p",
+                "rustype",
+                "--lib",
+                "--message-format=json-render-diagnostics",
+            ])
+            .stderr(std::process::Stdio::inherit())
+            .output()
+            .unwrap();
+        assert!(build.status.success(), "Reference dictionary build failed");
+        fs::read(rustype_tools::dictionary(&build.stdout)).unwrap()
+    } else {
+        fs::read("dist/Rustype.dat")
+            .expect("Build Windows first or pass --build-reference after the package path")
+    }
+}
 fn main() {
     let version = rustype_tools::version();
     let files = archive(
@@ -219,7 +243,7 @@ fn main() {
                 value(&meta, "InputMethodServerControllerClass"),
                 "RustypeController"
             );
-            let full = fs::read("dist/Rustype.dat").unwrap();
+            let full = reference_dictionary();
             let full = &full[8..];
             let art = fs::read("data/emoji.pngs").unwrap();
             let mut matches = full
