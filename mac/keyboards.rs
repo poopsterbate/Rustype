@@ -130,7 +130,7 @@ fn add_input_method() -> bool {
     ]));
     unsafe {
         CFPreferencesSetAppValue(key, array(&entries), domain);
-        if !CFPreferencesAppSynchronize(domain) {
+        eprintln!("probe write"); if !CFPreferencesAppSynchronize(domain) {
             return false;
         }
     }
@@ -149,7 +149,7 @@ fn register() -> bool {
     // A same-version reinstall can leave a disabled record for the old
     // bundle in TIS. Register the installed URL even when that ID is known.
     let status = unsafe { TISRegisterInputSource(url) };
-    if status != 0 {
+    eprintln!("probe TIS status {status}"); if status != 0 {
         eprintln!("Rustype: TISRegisterInputSource returned {status}");
     }
     true
@@ -169,7 +169,7 @@ pub fn enable() -> bool {
         operatingSystemVersion
     );
     if version.majorVersion >= 15 {
-        return add_input_method();
+        eprintln!("probe simulating rejected preference write"); return false;
     }
     request_approval();
     enabled()
@@ -189,7 +189,7 @@ pub fn request_approval() -> bool {
     let Some(source) = items(list.0).into_iter().find(|&item| ours(item)) else {
         return false;
     };
-    unsafe { TISEnableInputSource(source) == 0 }
+    let status=unsafe { TISEnableInputSource(source) }; eprintln!("probe native TIS request {status} enabled={}",enabled()); status==0
 }
 pub fn select() -> bool {
     let list = sources(None);

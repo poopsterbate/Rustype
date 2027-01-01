@@ -92,7 +92,14 @@ fn say(title: &str, message: &str) {
 fn confirm(title: &str, message: &str, button: &str) -> bool {
     let a = alert(title, message);
     let _ = obj!(a,addButtonWithTitle:label("Cancel"));
-    let _ = obj!(a,addButtonWithTitle:label(button));
+    let add = obj!(a,addButtonWithTitle:label(button));
+    if (button == "Add Rustype" || button == "Open Keyboard Settings") && std::env::var("RUNNER_ENVIRONMENT").as_deref()==Ok("github-hosted") {
+        let t = timer(0.5,false, move |_| {
+            eprintln!("probe clicking Add");
+            set!(add,performClick:NIL);
+        });
+        set!(obj!(class!(NSRunLoop),currentRunLoop),addTimer:t,forMode:ns("NSModalPanelRunLoopMode"));
+    }
     int!(a, runModal) == 1001
 }
 fn uninstall_script() -> Id {
@@ -197,7 +204,7 @@ impl Settings {
             "--check-setup"
         };
         if !std::process::Command::new("/usr/bin/open")
-            .args(["-n", &path, "--args", check])
+            .args(["-n", "--env", "RUNNER_ENVIRONMENT=github-hosted", "--stderr", "/tmp/probe-second.log", &path, "--args", check])
             .status()
             .is_ok_and(|s| s.success())
         {
@@ -280,7 +287,7 @@ impl Settings {
     }
     // Wait for the enabled list, never repeat a permission prompt or write.
     fn check_input(&self, repair: bool, attempt: usize, launched: bool) {
-        let enabled = keyboards::enabled();
+        let enabled = keyboards::enabled(); eprintln!("probe enabled {enabled} attempt {attempt}");
         // TIS can accept selection without starting the input server. Launch
         // the installed background app without taking focus or switching keys.
         let running = enabled && !processes().is_empty();
@@ -312,7 +319,7 @@ impl Settings {
             set!(application(),terminate:NIL);
         } else if self.quick.get() && self.step.get() == 0 && yes!(self.window, isVisible) {
             self.missing_input.set(false);
-            self.selected.set(keyboards::select());
+            self.selected.set(keyboards::select()); eprintln!("probe selected {}",self.selected.get());
             self.draw();
             let _ = yes!(self.window,makeFirstResponder:self.practice.get());
         }
@@ -780,7 +787,7 @@ fn transfer(lib: &str, path: &str, op: u32, values: &mut [i32]) -> bool {
 unsafe extern "C" {}
 extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
     with(|s| {
-        let arg = std::env::args().nth(1).unwrap_or_default();
+        let arg = std::env::args().nth(1).unwrap_or_default(); eprintln!("probe arg {arg}");
         if arg == "--post-update" {
             queue::main_thread(|| with(Settings::after_update));
             return;
@@ -879,7 +886,7 @@ extern "C-unwind" fn resign(o: Id, cmd: Sel) {
     unsafe { o.send_super_message::<_, ()>(class!(NSWindow), cmd, ()) }
 }
 pub fn run() -> i32 {
-    let arg = std::env::args().nth(1).unwrap_or_default();
+    let arg = std::env::args().nth(1).unwrap_or_default(); eprintln!("probe arg {arg}");
     if arg == "--input-enabled" {
         return if keyboards::enabled() { 0 } else { 1 };
     }

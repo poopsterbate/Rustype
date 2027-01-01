@@ -73,7 +73,7 @@ fn main() -> io::Result<()> {
             .into_iter()
             .flatten()
             .any(|p| install_mode::scheduled(std::path::Path::new(&p)));
-    eprintln!("Rustype probe cli={cli} update={update} package={:?} path={:?}",env::args_os().nth(1),env::var_os("PACKAGE_PATH")); if (!cli || update)
+    if (!cli || update)
         && let Err(e) = open_settings(update)
     {
         eprintln!("Rustype: {e}. Open Quick setup in Rustype Settings to retry.");
