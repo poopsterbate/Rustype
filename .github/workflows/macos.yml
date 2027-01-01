@@ -34,7 +34,7 @@ jobs:
           import Carbon
           import ApplicationServices
           let app = NSApplication.shared
-          let path = URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_APP"]!, isDirectory:true)
+          let path = URL(fileURLWithPath:"/Library/Input Methods/Rustype.app", isDirectory:true)
           let phase = CommandLine.arguments[1]
           let id = "io.github.poopsterbate.inputmethod.Rustype"
           func get(_ ref:TISInputSource,_ key:CFString) -> String {
@@ -53,6 +53,10 @@ jobs:
               print("LaunchServices", LSRegisterURL(path as CFURL, true))
               print("TIS registration",TISRegisterInputSource(path as CFURL))
           }
+          if phase == "pair" {
+              let other=path.deletingLastPathComponent().appendingPathComponent("RustypeTraditional.app")
+              print("Register second:",TISRegisterInputSource(other as CFURL))
+          }
           check(phase)
           if phase == "register" {
               print("TIS registration",TISRegisterInputSource(path as CFURL))
@@ -61,45 +65,40 @@ jobs:
           END
           xcrun swiftc "$RUNNER_TEMP/lookup.swift" -o "$RUNNER_TEMP/lookup"
           probe="$RUNNER_TEMP/lookup"
-          ls -ld "$HOME/Library/Input Methods" || true
-          export TEST_APP="$app"
           "$probe" before
           sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
-          if test "${{ inputs.runner }}" = macos-26; then
-            mkdir -p "$HOME/Library/Input Methods"
-            sudo mv "$app" "$HOME/Library/Input Methods/"
-            app="$HOME/Library/Input Methods/Rustype.app"
-            sudo chown -R "$(id -u):$(id -g)" "$app"
-            export TEST_APP="$app"
-          fi
           codesign --verify --deep --strict "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Signature|TeamIdentifier)'
+          ls -ld "$HOME/Library/Input Methods" || true
+          sudo python3 - "$app" <<'END'
+          import sys, pathlib, plistlib, shutil
+          app=pathlib.Path(sys.argv[1])
+          other=app.parent/'RustypeTraditional.app'
+          shutil.copytree(app,other)
+          f=other/'Contents/Info.plist'
+          d=plistlib.loads(f.read_bytes())
+          bid=d['CFBundleIdentifier']+'Traditional'
+          d.update(CFBundleIdentifier=bid,CFBundleName='RustypeTraditional',CFBundleDisplayName='RustypeTraditional',TISInputSourceID=bid,InputMethodConnectionName=bid+'_Connection',TISIntendedLanguage='zh-Hant')
+          f.write_bytes(plistlib.dumps(d))
+          for file in (other/'Contents/Resources').glob('*.lproj/InfoPlist.strings'):
+              file.write_text('"CFBundleDisplayName" = "Rustype Traditional";\n"CFBundleName" = "Rustype Traditional";\n')
+          END
+          sudo codesign --force --sign - '/Library/Input Methods/RustypeTraditional.app'
+          "$probe" pair
           "$probe" cold
           "$probe" refresh
           spctl -a -t exec -vv "$app" || true
-          if test "${{ inputs.runner }}" = macos-26; then open -g "$app"; fi
+          open -g "$app"
           sleep 2
           "$probe" register
           "$probe" fresh
-          if test "${{ inputs.runner }}" = macos-26; then open -g "$app"; fi
+          open -g "$app"
           sleep 2
           "$probe" afterLaunch
           open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
           sleep 10
           "$probe" settingsOpen
-          xcrun swiftc tests/support/keyboard-picker.swift -o "$RUNNER_TEMP/picker"
-          if ! "$RUNNER_TEMP/picker"; then
-            echo 'Second pass with fresh Settings client after registration'
-            osascript -e 'tell application "System Settings" to quit' || true
-            sleep 3
-            mkdir -p "$HOME/Library/Input Methods"
-            "$probe" refresh
-            open -g "$app"
-            sleep 10
-            open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
-            sleep 6
-            "$RUNNER_TEMP/picker"
-          fi
+          xcrun swift tests/support/keyboard-picker.swift
           sleep 2
           "$probe" afterAdd
           defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources || true
