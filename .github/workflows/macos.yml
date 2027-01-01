@@ -28,20 +28,6 @@ jobs:
           echo "23ff89388d40d0c346f80ac17f0681f2453837748e1b185c351fdd6b838128a2  $RUNNER_TEMP/Rustype.pkg" | shasum -a 256 -c -
           sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
           codesign --verify --deep --strict "/Library/Input Methods/Rustype.app"
-          mkdir -p "$RUNNER_TEMP/Client.app/Contents/MacOS"
-          probe="$RUNNER_TEMP/Client.app/Contents/MacOS/Client"
-          echo '<plist version="1.0"><dict><key>CFBundleName</key><string>Client</string><key>CFBundleExecutable</key><string>Client</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleIdentifier</key><string>io.github.poopsterbate.Client</string></dict></plist>' > "$RUNNER_TEMP/Client.app/Contents/Info.plist"
-          xcrun swiftc tests/support/input-status.swift -o "$probe"
-          codesign --force -s - "$RUNNER_TEMP/Client.app"
-          "$probe" before
-          "$probe" add &
-          client=$!
-          sleep 3
-          "$probe" activate
-          wait "$client"
-          "$probe" fixture
-          "$probe" final
-          test -f "$RUNNER_TEMP/previous.json.typing"
-          "$probe" disable
-          defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources || true
-          "$probe" after
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          cargo test --locked -p rustype-mac --release --test mac-input -- --installed

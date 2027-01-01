@@ -30,6 +30,7 @@ pub enum Action {
     Previous,
     Next,
     Quick,
+    AddInput,
     Uninstall,
     Done,
     KeyboardSettings,
@@ -155,27 +156,48 @@ impl Settings {
         self.registration.cancel();
         self.prepare();
         self.show();
-        queue::main_thread(|| with(|s| s.register(false, 0)));
+        queue::main_thread(|| with(|s| s.register(false)));
     }
-    // A newly copied input method may take a moment to appear in TIS.
-    // Keep AppKit responsive, and never select a keyboard on a silent repair.
-    fn register(&self, repair: bool, attempt: usize) {
-        let enabled = keyboards::enable();
+    fn register(&self, repair: bool) {
+        self.registration.cancel();
+        if !keyboards::enabled() {
+            if repair {
+                set!(application(),activateIgnoringOtherApps:YES);
+            }
+            if !confirm(
+                "Add Rustype to the input menu?",
+                "Allow Rustype to add its Pinyin keyboard to this Mac account. Your other keyboards will stay available.",
+                "Add Rustype",
+            ) {
+                if repair {
+                    set!(application(),terminate:NIL);
+                }
+                return;
+            }
+            keyboards::enable();
+        }
+        self.check_input(repair, 0);
+    }
+    // Wait for the enabled list, never repeat a permission prompt or write.
+    fn check_input(&self, repair: bool, attempt: usize) {
+        let enabled = keyboards::enabled();
         if !enabled && let Some(&delay) = [0.25, 0.75, 1.5, 3.0].get(attempt) {
             self.registration.set(timer(delay, false, move |_| {
-                with(|s| s.register(repair, attempt + 1))
+                with(|s| s.check_input(repair, attempt + 1))
             }));
             return;
         }
-        if repair {
-            if enabled {
-                set!(application(),terminate:NIL);
-            } else {
+        self.registration.cancel();
+        if !enabled {
+            if repair {
                 self.prepare();
                 self.show();
             }
+            say("Rustype is not enabled", "Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.");
+        } else if repair {
+            set!(application(),terminate:NIL);
         } else if self.quick.get() && self.step.get() == 0 && yes!(self.window, isVisible) {
-            self.selected.set(enabled && keyboards::select());
+            self.selected.set(keyboards::select());
             self.draw();
             let _ = yes!(self.window,makeFirstResponder:self.practice.get());
         }
@@ -399,8 +421,15 @@ impl Settings {
             Previous => self.step.set((self.step.get() - 1).max(0)),
             Next => self.step.set((self.step.get() + 1).min(3)),
             Quick => return self.start_setup(),
+            AddInput => return self.register(false),
             Uninstall => return self.uninstall(),
             Done => {
+                if !keyboards::enabled() {
+                    self.step.set(0);
+                    self.selected.set(false);
+                    self.draw();
+                    return self.register(false);
+                }
                 self.practice.set(NIL);
                 self.keyboards.borrow_mut().clear();
                 self.removed.borrow_mut().clear();
@@ -639,7 +668,7 @@ extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
         let post_install = std::env::args().nth(1).as_deref() == Some("--post-install");
         match maintenance::launch(on("Started"), post_install) {
             Launch::Setup => s.start_setup(),
-            Launch::Repair => queue::main_thread(|| with(|s| s.register(true, 0))),
+            Launch::Repair => queue::main_thread(|| with(|s| s.register(true))),
             Launch::Settings => s.show(),
         }
     })

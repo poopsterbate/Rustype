@@ -24,6 +24,11 @@ unsafe extern "C" {
     fn TISDisableInputSource(item: Id) -> i32;
     fn TISSelectInputSource(item: Id) -> i32;
     fn CFRelease(obj: Id);
+    fn CFPreferencesAppSynchronize(domain: Id) -> bool;
+    fn CFPreferencesAppValueIsForced(key: Id, domain: Id) -> bool;
+    fn CFPreferencesCopyAppValue(key: Id, domain: Id) -> Id;
+    fn CFPreferencesSetAppValue(key: Id, value: Id, domain: Id);
+    static kTISNotifyEnabledKeyboardInputSourcesChanged: Id;
 }
 struct SourceList(Id);
 impl Drop for SourceList {
@@ -45,7 +50,14 @@ fn sources(id: Option<&str>) -> SourceList {
         SourceList(TISCreateInputSourceList(filter, id.is_some()))
     }
 }
-fn current() -> (String, String) {
+#[cfg(test)]
+pub fn ids() -> Vec<String> {
+    let list = sources(None);
+    items(list.0).into_iter().map(|s| unsafe {
+        text(TISGetInputSourceProperty(s, kTISPropertyInputSourceID))
+    }).collect()
+}
+pub fn current() -> (String, String) {
     unsafe {
         let value = SourceList(TISCopyCurrentKeyboardInputSource());
         if value.0.is_null() {
@@ -84,21 +96,63 @@ pub fn enabled() -> bool {
     let list = sources(None);
     items(list.0).into_iter().any(ours)
 }
+
+// Recent macOS releases return noErr from TISEnableInputSource while only
+// opening System Settings. After the user confirms, update the per-account
+// third-party list. Never touch AppleEnabledInputSources or the selected layout.
+fn add_input_method() -> bool {
+    let domain = ns("com.apple.inputsources");
+    let key = ns("AppleEnabledThirdPartyInputSources");
+    if unsafe { CFPreferencesAppValueIsForced(key, domain) || !CFPreferencesAppSynchronize(domain) } {
+        return false;
+    }
+    let existing = SourceList(unsafe { CFPreferencesCopyAppValue(key, domain) });
+    if !existing.0.is_null() && !yes!(existing.0,isKindOfClass:class!(NSArray)) {
+        return false;
+    }
+    let mut entries = items(existing.0);
+    let bundle = ns("Bundle ID");
+    for &entry in &entries {
+        if !yes!(entry,isKindOfClass:class!(NSDictionary)) {
+            return false;
+        }
+        let id = obj!(entry,objectForKey:bundle);
+        if !id.is_null() && yes!(id,isEqual:ns(INPUT)) {
+            return true;
+        }
+    }
+    entries.push(dict(&[(bundle, ns(INPUT)), (ns("InputSourceKind"), ns("Keyboard Input Method"))]));
+    unsafe {
+        CFPreferencesSetAppValue(key, array(&entries), domain);
+        if !CFPreferencesAppSynchronize(domain) {
+            return false;
+        }
+    }
+    let changed = unsafe { kTISNotifyEnabledKeyboardInputSourcesChanged };
+    let center = obj!(class!(NSDistributedNotificationCenter), defaultCenter);
+    set!(center,postNotificationName:changed,object:NIL,userInfo:NIL,deliverImmediately:YES);
+    true
+}
+
 pub fn enable() -> bool {
     if enabled() {
         return true;
     }
+    let url = file_url(APP);
+    let bundle = obj!(class!(NSBundle),bundleWithURL:url);
+    if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
+        return false;
+    }
     let registered = sources(Some(INPUT));
     if !items(registered.0).into_iter().any(ours) {
-        let url = file_url(APP);
-        let bundle = obj!(class!(NSBundle),bundleWithURL:url);
-        if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
-            return false;
-        }
         let status = unsafe { TISRegisterInputSource(url) };
         if status != 0 {
             eprintln!("Rustype: TISRegisterInputSource returned {status}");
         }
+    }
+    let info = obj!(class!(NSProcessInfo), processInfo);
+    if send!(objc2_foundation::NSOperatingSystemVersion, info, operatingSystemVersion).majorVersion >= 15 {
+        return add_input_method() && enabled();
     }
     let list = sources(Some(INPUT));
     for item in items(list.0).into_iter().filter(|&item| ours(item)) {
