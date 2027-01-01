@@ -1,4 +1,11 @@
 * text=auto eol=lf
+*.rs text eol=lf linguist-language=Rust
+
+# Count the extensionless Debian and macOS installer hooks as shell scripts.
+linux/postinst text eol=lf linguist-language=Shell
+linux/prerm text eol=lf linguist-language=Shell
+mac/scripts/postinstall text eol=lf linguist-language=Shell
+
 *.cmd text eol=crlf
 *.png binary
 *.pngs binary
