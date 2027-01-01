@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 69cc7a45a66b0c71cfe27c2fb6c74147a25f48bb
+          ref: b60e65a300bba48c25ba52fe4836b4988ac4ef73
           path: candidate
           persist-credentials: false
       - name: Prepare the real picker and the typing test
@@ -40,7 +40,7 @@ jobs:
         run: |
           set -eu
           for i in {1..58}; do
-            run="$(gh run list --workflow macos.yml --branch diagnostics/mac-registration-154 --commit 69cc7a45a66b0c71cfe27c2fb6c74147a25f48bb --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
+            run="$(gh run list --workflow macos.yml --branch diagnostics/mac-registration-154 --commit b60e65a300bba48c25ba52fe4836b4988ac4ef73 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
             if test -n "$run"; then
               echo "Verifying package from $run"
               gh run download "$run" --name Rustype-mac --dir "$RUNNER_TEMP/pkg"
