@@ -61,6 +61,18 @@ if phase == "fixture" && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT
         RunLoop.current.run(until:Date(timeIntervalSinceNow:3))
         print("active host count",NSRunningApplication.runningApplications(withBundleIdentifier:identifier).count)
         print("active context",field.inputContext?.selectedKeyboardInputSource ?? "-")
+        field.inputContext?.activate()
+        for (char,key) in zip("nihao ",[45,34,4,0,31,49]) {
+            let event = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[], timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:w.windowNumber, context:nil, characters:String(char),charactersIgnoringModifiers:String(char),isARepeat:false,keyCode:UInt16(key))!
+            field.keyDown(with:event)
+            RunLoop.current.run(until:Date(timeIntervalSinceNow:0.20))
+        }
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:1))
+        print("test field",field.string,"marked",field.hasMarkedText(),"key window",w.isKeyWindow)
+        print("host after input", NSRunningApplication.runningApplications(withBundleIdentifier:identifier).count)
+        if field.string == "你好" && !field.hasMarkedText() {
+            try "ok".write(to:file.appendingPathExtension("typing"),atomically:true,encoding:.utf8)
+        }
     }
 }
 if phase == "final" {

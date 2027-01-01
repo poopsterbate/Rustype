@@ -63,4 +63,11 @@ jobs:
           sleep 3
           "$probe" fixture
           sleep 3
+          if ! test -f "$RUNNER_TEMP/previous.json.typing"; then
+            echo "Retry with the installed input host already running"
+            open -g "/Library/Input Methods/Rustype.app"
+            sleep 3
+            "$probe" fixture
+          fi
           "$probe" final
+          test -f "$RUNNER_TEMP/previous.json.typing"
