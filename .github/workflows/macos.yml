@@ -74,6 +74,9 @@ jobs:
           sq="$(find "$RUNNER_TEMP/sq" -name Squirrel.app -type d -print -quit)"
           codesign --verify --deep --strict "$sq"
           codesign -dv "$sq" 2>&1 | grep -E '^(Signature|TeamIdentifier|Authority)'
+          # Keep this disposable control local to the VM. Do not run or redistribute it.
+          codesign --force --sign - --options runtime --preserve-metadata=identifier,entitlements "$sq"
+          codesign --verify --deep --strict "$sq"
           sudo ditto "$sq" "/Library/Input Methods/Squirrel.app"
           spctl -a -t exec -vv "/Library/Input Methods/Squirrel.app" || true
           sudo python3 - "$app" "$HOME" <<'END'
