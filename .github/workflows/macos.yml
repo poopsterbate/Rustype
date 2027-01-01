@@ -71,7 +71,4 @@ jobs:
           open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
           sleep 4
           "$probe" settingsOpen
-          osascript -e 'tell application "System Events" to get UI elements enabled' || true
-          if test "$(osascript -e 'tell application "System Events" to get UI elements enabled')" = true; then
-            osascript -e 'tell application "System Events" to tell process "System Settings" to get name of every button of entire contents of window 1' || true
-          fi
+          xcrun swift tests/support/keyboard-picker.swift
