@@ -9,81 +9,56 @@ on:
         options: [macos-26, macos-15-intel, xcode-27]
 permissions:
   contents: read
-  actions: read
 jobs:
-  verify:
+  discover:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
           ref: b60e65a300bba48c25ba52fe4836b4988ac4ef73
-          path: candidate
           persist-credentials: false
-      - name: Prepare the real picker and the typing test
+      - name: Examine user link discovery in live and new clients
         run: |
           set -eu
           test "$RUNNER_ENVIRONMENT" = github-hosted
           sw_vers
           uname -m
-          xcrun swiftc tests/support/keyboard-picker.swift -o "$RUNNER_TEMP/picker"
-          cd candidate
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/previous.pkg" https://github.com/poopsterbate/Rustype/releases/download/v1.5.4-mac-test.1/Rustype.pkg
+          echo "a7e54398b7f698dca137dca37ab2b0b01d94adf656530c0e966cdbef786ba5c2  $RUNNER_TEMP/previous.pkg" | shasum -a 256 -c -
+          sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/previous.pkg" -target /
+          app="/Library/Application Support/Rustype/Rustype.app"
+          sudo mv "/Library/Input Methods/Rustype.app" "$app"
+          link="$HOME/Library/Input Methods/Rustype.app"
+          s="/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings"
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
           cargo test --locked -p rustype-mac --test mac-input --no-run
-      - name: Get the tested universal package for this exact source revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          for i in {1..58}; do
-            run="$(gh run list --workflow macos.yml --branch diagnostics/mac-registration-154 --commit b60e65a300bba48c25ba52fe4836b4988ac4ef73 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
-            if test -n "$run"; then
-              echo "Verifying package from $run"
-              gh run download "$run" --name Rustype-mac --dir "$RUNNER_TEMP/pkg"
-              shasum -a 256 "$RUNNER_TEMP/pkg/Rustype.pkg"
-              exit 0
-            fi
-            sleep 12
+          cat > "$RUNNER_TEMP/lookup.swift" <<'END'
+          import AppKit
+          import Carbon
+          let app = NSApplication.shared
+          let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Input Methods/Rustype.app",isDirectory:true)
+          func get(_ ref:TISInputSource,_ key:CFString) -> String {
+              guard let p = TISGetInputSourceProperty(ref,key) else { return "-" }
+              return String(describing:Unmanaged<AnyObject>.fromOpaque(p).takeUnretainedValue())
+          }
+          if CommandLine.arguments.contains("register"){print("register", TISRegisterInputSource(path as CFURL))}
+          let list=TISCreateInputSourceList(nil,true).takeRetainedValue() as! [TISInputSource]
+          print("All",list.count)
+          for s in list where get(s,kTISPropertyBundleID).contains("Rustype"){
+              print("Source",get(s,kTISPropertyInputSourceID),get(s,kTISPropertyLocalizedName),"canEnable",get(s,kTISPropertyInputSourceIsEnableCapable),"enabled",get(s,kTISPropertyInputSourceIsEnabled),"canSelect",get(s,kTISPropertyInputSourceIsSelectCapable))
+          }
+          END
+          xcrun swiftc "$RUNNER_TEMP/lookup.swift" -o "$RUNNER_TEMP/lookup"
+          if test "${{ inputs.runner }}" = macos-15-intel; then ln -s "$app" "$link"; fi
+          cargo test --locked -p rustype-mac --test mac-input -- --installed discover || true
+          ls -ld "$link"
+          for mode in now after1 after3 register final; do
+            echo "Checking $mode"
+            if test "$mode" = after1; then sleep 1; fi
+            if test "$mode" = after3; then sleep 3; fi
+            "$RUNNER_TEMP/lookup" "$mode"
+            "$s" --input-discovered && echo FOUND || echo MISSING
           done
-          exit 1
-      - name: Install and register without enabling
-        run: |
-          set -eu
-          test ! -e '/Library/Input Methods/Rustype.app'
-          test ! -e '/Library/Application Support/Rustype/Rustype.app'
-          if test "${{ inputs.runner }}" = macos-15-intel; then
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/previous.pkg" https://github.com/poopsterbate/Rustype/releases/download/v1.5.4-mac-test.1/Rustype.pkg
-            echo "a7e54398b7f698dca137dca37ab2b0b01d94adf656530c0e966cdbef786ba5c2  $RUNNER_TEMP/previous.pkg" | shasum -a 256 -c -
-            sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/previous.pkg" -target /
-            test -d '/Library/Input Methods/Rustype.app'
-          fi
-          sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/pkg/Rustype.pkg" -target /
-          test ! -e '/Library/Input Methods/Rustype.app' || { echo "Old system IME remained"; exit 1; }
-          cd candidate
           cargo test --locked -p rustype-mac --test mac-input -- --installed discover
-          app="/Library/Application Support/Rustype/Rustype.app"
-          test "$(readlink "$HOME/Library/Input Methods/Rustype.app")" = "$app"
-          codesign --verify --deep --strict "$app"
-          open -g "$app"
-          sleep 4
-          pgrep -x Rustype
-      - name: Search and press Add in System Settings
-        run: |
-          set -eu
-          open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
-          sleep 10
-          "$RUNNER_TEMP/picker"
-          sleep 3
-          '/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings' --input-enabled
-          osascript -e 'tell application "System Settings" to quit'
-          sleep 4
-      - name: Verify selection, editor commit and clean removal
-        working-directory: candidate
-        run: |
-          cargo test --locked -p rustype-mac --test mac-input -- --installed check
-          cargo test --locked -p rustype-mac --test mac-input -- --installed removed
-          echo 'Native picker, enabled source, nihao → 你好 and cleanup passed.'
