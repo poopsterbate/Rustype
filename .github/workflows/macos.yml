@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   diagnose:
-    runs-on: ${{ inputs.runner == 'macos-latest' && 'xcode-27' || inputs.runner }}
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
