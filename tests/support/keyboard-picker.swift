@@ -54,8 +54,10 @@ if let sheet=list.last(where:{role($0)=="AXSheet"}),let field=scan(sheet).first(
         print("Chinese options",scan(sheet).filter{role($0)=="AXStaticText" && !label($0).hasPrefix("_NS:9|")}.map{label($0)}.prefix(16))
     }
     _=AXUIElementSetAttributeValue(field,"AXFocused" as CFString,kCFBooleanTrue)
-    print("Search", AXUIElementSetAttributeValue(field,"AXValue" as CFString, "Rustype" as CFString).rawValue)
+    for query in ["Squirrel","Pinyin","Rustype"] {
+    print("Search", AXUIElementSetAttributeValue(field,"AXValue" as CFString, query as CFString).rawValue)
     Thread.sleep(forTimeInterval:1.5)
     list=report("search")
     print("Search results",scan(sheet).filter{role($0)=="AXStaticText"}.map{label($0)}.prefix(15))
 }
+    }
