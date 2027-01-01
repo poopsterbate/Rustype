@@ -130,7 +130,7 @@ fn add_input_method() -> bool {
     ]));
     unsafe {
         CFPreferencesSetAppValue(key, array(&entries), domain);
-        eprintln!("probe write"); if !CFPreferencesAppSynchronize(domain) {
+        if !CFPreferencesAppSynchronize(domain) {
             return false;
         }
     }
@@ -140,10 +140,7 @@ fn add_input_method() -> bool {
     true
 }
 
-pub fn enable() -> bool {
-    if enabled() {
-        return true;
-    }
+fn register() -> bool {
     let url = file_url(APP);
     let bundle = obj!(class!(NSBundle),bundleWithURL:url);
     if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
@@ -152,8 +149,18 @@ pub fn enable() -> bool {
     // A same-version reinstall can leave a disabled record for the old
     // bundle in TIS. Register the installed URL even when that ID is known.
     let status = unsafe { TISRegisterInputSource(url) };
-    eprintln!("probe TIS status {status}"); if status != 0 {
+    if status != 0 {
         eprintln!("Rustype: TISRegisterInputSource returned {status}");
+    }
+    true
+}
+
+pub fn enable() -> bool {
+    if enabled() {
+        return true;
+    }
+    if !register() {
+        return false;
     }
     let info = obj!(class!(NSProcessInfo), processInfo);
     let version = send!(
@@ -164,16 +171,25 @@ pub fn enable() -> bool {
     if version.majorVersion >= 15 {
         return add_input_method();
     }
-    let list = sources(Some(INPUT));
-    for item in items(list.0).into_iter().filter(|&item| ours(item)) {
-        if !flag(item, unsafe { kTISPropertyInputSourceIsEnabled }) {
-            let status = unsafe { TISEnableInputSource(item) };
-            eprintln!("probe TIS status {status}"); if status != 0 {
-                eprintln!("Rustype: TISEnableInputSource returned {status}");
-            }
-        }
-    }
+    request_approval();
     enabled()
+}
+
+// Make the native request once, even if the item's IsEnabled property
+// disagrees with the enabled list. macOS may present a consent dialog or
+// open Keyboard Settings. Neither outcome is proof of enablement.
+pub fn request_approval() -> bool {
+    if enabled() {
+        return true;
+    }
+    if !register() {
+        return false;
+    }
+    let list = sources(Some(INPUT));
+    let Some(source) = items(list.0).into_iter().find(|&item| ours(item)) else {
+        return false;
+    };
+    unsafe { TISEnableInputSource(source) == 0 }
 }
 pub fn select() -> bool {
     let list = sources(None);

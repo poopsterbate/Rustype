@@ -5,6 +5,9 @@ pub enum Launch {
     Repair,
     Settings,
 }
+pub fn prompt_after_update(enabled: bool, last_prompt: &str, version: &str) -> bool {
+    !enabled && last_prompt != version
+}
 pub fn launch(started: bool, post_install: bool) -> Launch {
     match (started, post_install) {
         (false, _) => Launch::Setup,
@@ -68,6 +71,13 @@ fi
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn updates_only_prompt_for_a_missing_keyboard_once_per_version() {
+        assert!(!prompt_after_update(true, "", "1.5.4"));
+        assert!(prompt_after_update(false, "", "1.5.4"));
+        assert!(!prompt_after_update(false, "1.5.4", "1.5.4"));
+        assert!(prompt_after_update(false, "1.5.4", "1.5.5"));
+    }
 
     #[test]
     fn reinstall_repairs_even_after_quick_setup() {

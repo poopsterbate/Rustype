@@ -381,11 +381,19 @@ impl Settings {
         button(
             p,
             self.owner,
-            "Keyboard Settings",
+            if self.missing_input.get() {
+                "Add Rustype"
+            } else {
+                "Keyboard Settings"
+            },
             rect(12., 551., 150., 33.),
             Plain,
             false,
-            KeyboardSettings,
+            if self.missing_input.get() {
+                Quick
+            } else {
+                KeyboardSettings
+            },
         );
         line(
             p,
@@ -884,7 +892,11 @@ impl Settings {
             if !self.selected.get() {
                 line(
                     p,
-                    "Choose Add Rustype to enable and select Rustype 全拼 for this account.",
+                    if self.awaiting_approval.get() {
+                        "Keyboard → Text Input → Edit → + → Chinese, Simplified → Rustype 全拼. Then click Check again."
+                    } else {
+                        "Choose Add Rustype to enable and select Rustype 全拼 for this account."
+                    },
                     2.,
                     450.,
                     481.,
@@ -1002,7 +1014,12 @@ impl Settings {
             }
         }
         if i == 0 && !self.selected.get() {
-            self.command("Add Rustype", rect(190., 494., 174., 37.), Plain, AddInput);
+            let (label, action) = if self.awaiting_approval.get() {
+                ("Check again", CheckInput)
+            } else {
+                ("Add Rustype", AddInput)
+            };
+            self.command(label, rect(190., 494., 174., 37.), Plain, action);
         }
         self.command(
             "Open Keyboard Settings",

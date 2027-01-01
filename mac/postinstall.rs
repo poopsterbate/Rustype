@@ -1,4 +1,5 @@
 //! Installer passes the target volume as its third argument.
+mod install_mode;
 use std::{
     env, fs, io,
     os::unix::fs::MetadataExt,
@@ -31,7 +32,7 @@ fn ensure_updater() -> io::Result<()> {
     Ok(())
 }
 
-fn open_settings() -> io::Result<()> {
+fn open_settings(update: bool) -> io::Result<()> {
     let uid = fs::metadata("/dev/console")?.uid();
     if uid < 501 {
         return Ok(());
@@ -44,10 +45,14 @@ fn open_settings() -> io::Result<()> {
         .arg(format!("#{uid}"))
         .args([
             "/usr/bin/open",
-            "-n",
+            if update { "-gn" } else { "-n" },
             "/Applications/Rustype Settings.app",
             "--args",
-            "--post-install",
+            if update {
+                "--post-update"
+            } else {
+                "--post-install"
+            },
         ])
         .status()?
         .success()
@@ -62,10 +67,14 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
     ensure_updater()?;
-    // Interactive installs repair the console user's input menu independently
-    // of launchd state. The scheduled updater uses /usr/sbin/installer.
-    if env::var_os("COMMAND_LINE_INSTALL").is_none_or(|v| v.is_empty() || v == "0")
-        && let Err(e) = open_settings()
+    let cli = env::var_os("COMMAND_LINE_INSTALL").is_some_and(|v| !v.is_empty() && v != "0");
+    let update = cli
+        && [env::args_os().nth(1), env::var_os("PACKAGE_PATH")]
+            .into_iter()
+            .flatten()
+            .any(|p| install_mode::scheduled(std::path::Path::new(&p)));
+    eprintln!("Rustype probe cli={cli} update={update} package={:?} path={:?}",env::args_os().nth(1),env::var_os("PACKAGE_PATH")); if (!cli || update)
+        && let Err(e) = open_settings(update)
     {
         eprintln!("Rustype: {e}. Open Quick setup in Rustype Settings to retry.");
     }

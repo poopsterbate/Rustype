@@ -4,44 +4,91 @@ on:
     inputs:
       runner:
         type: choice
-        description: Disposable host for input source diagnostics
+        description: Native smoke test host (both architectures are packaged)
         default: macos-latest
         options: [macos-latest, macos-15-intel, macos-26-intel, xcode-27]
+  push:
+    branches: [diagnostic-disabled]
+    paths:
+      - '.cargo/config.toml'
+      - 'mac/**'
+      - 'tests/mac_package.rs'
+      - 'scripts/mark.txt'
+      - 'examples/artwork.rs'
+      - 'src/**'
+      - 'locales/**'
+      - 'data/**'
+      - 'native/**'
+      - 'Cargo.*'
+      - 'build.rs'
+      - 'desktop/publisher.xml'
+      - 'scripts/tools.rs'
+      - 'scripts/unix_package.rs'
+      - 'scripts/Cargo.toml'
+      - '.github/workflows/macos.yml'
 permissions:
   contents: read
 jobs:
-  diagnose:
+  build:
     runs-on: ${{ inputs.runner || 'macos-latest' }}
-    timeout-minutes: 8
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Inspect the published package in a fresh login session
+      - name: Prepare Rust
+        run: |
+          sw_vers
+          uname -m
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Build, inspect and smoke-test both universal apps
+        run: cargo package-mac
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "13.0"
+          RUSTYPE_TEST_INSTALL: "1"
+      - name: Verify both architectures in the packaged apps and installer hook
+        run: cargo run --locked -p rustype-tools --bin inspect-mac -- dist/Rustype.pkg --build-reference
+      - name: Verify input menu, Pinyin conversion and removal in AppKit
+        run: cargo test --locked --release -p rustype-mac --test mac-input -- --installed
+      - name: Verify the scheduled installer prompts for the missing keyboard
         run: |
           set -eu
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          sw_vers
-          uname -m
-          test ! -e "/Library/Input Methods/Rustype.app"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Rustype.pkg" https://github.com/poopsterbate/Rustype/releases/download/v1.5.3/Rustype.pkg
-          echo "0cb95904b532a4ae499dbb51c8e40b01ca310b397ea89fa801a85179c6066937  $RUNNER_TEMP/Rustype.pkg" | shasum -a 256 -c -
-          sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
-          codesign --verify --deep --strict "/Library/Input Methods/Rustype.app"
-          mkdir -p dist
-          cp "$RUNNER_TEMP/Rustype.pkg" dist/Rustype.pkg
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
-          csrutil status
-          cargo build --release --locked -p rustype-mac --bin rustype-settings
-          app='/Applications/Rustype Settings.app'
-          sudo install -o root -g wheel -m 755 target/release/rustype-settings "$app/Contents/MacOS/Rustype Settings"
-          sudo codesign -f -s - "$app"
-          codesign --verify --strict "$app"
-          open -n --env RUNNER_ENVIRONMENT=github-hosted --stderr /tmp/probe-first.log "$app" --args --post-install
-          sleep 14
-          cat /tmp/probe-*.log || true
-          pgrep -l Rustype || true
-          defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources || true
-          /usr/bin/log show --style compact --last 25s --predicate 'eventMessage CONTAINS[c] "com.apple.inputsources" OR (process == "Rustype Settings" AND eventMessage CONTAINS[c] "pref")' | tail -20
-          test -e /tmp/probe-second.log && grep -q 'probe selected true' /tmp/probe-second.log
+          # Use the existing updater's staging path and command, after removal.
+          stage=$(sudo mktemp -d /private/var/tmp/rustype.XXXXXX)
+          sudo cp dist/Rustype.pkg "$stage/Rustype.pkg"
+          domain=io.github.poopsterbate.Rustype
+          defaults write "$domain" Started -int 1
+          ! defaults read "$domain" LastKeyboardPrompt 2>/dev/null
+          sudo /usr/sbin/installer -pkg "$stage/Rustype.pkg" -target /
+          sudo grep -i "Rustype probe" /var/log/install.log | tail -5 || true
+          pgrep -lf "Rustype Settings" || true
+          version=$(plutil -extract CFBundleShortVersionString raw "/Applications/Rustype Settings.app/Contents/Info.plist")
+          for _ in {1..20}; do
+            if test "$(defaults read "$domain" LastKeyboardPrompt 2>/dev/null || true)" = "$version"; then
+              pgrep -f '/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings --post-update'
+              echo "Missing keyboard prompt after scheduled update $version passed"
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Inspect Settings previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rustype-previews
+          path: artifacts/mac-previews/*.png
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Test the shared engine
+        run: cargo test --release --locked -p rustype --lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rustype-mac
+          path: dist/Rustype.pkg
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

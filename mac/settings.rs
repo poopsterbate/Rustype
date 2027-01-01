@@ -6,6 +6,8 @@ mod cocoa;
 #[cfg(target_os = "macos")]
 #[path = "../src/preference_fields.rs"]
 mod fields;
+#[cfg(test)]
+mod install_mode;
 #[cfg(target_os = "macos")]
 mod keyboards;
 #[cfg(any(test, target_os = "macos"))]
