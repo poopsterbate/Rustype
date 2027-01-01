@@ -22,6 +22,14 @@ func inspect(_ all: Bool) -> [TISInputSource] {
     }
     return matches
 }
+let file = URL(fileURLWithPath:ProcessInfo.processInfo.environment["RUNNER_TEMP"]!).appendingPathComponent("previous.json")
+func available() -> Set<String> {
+    let list = TISCreateInputSourceList(nil, false).takeRetainedValue() as! [TISInputSource]
+    return Set(list.map {property($0,kTISPropertyInputSourceID)})
+}
+if phase == "before" {
+    try JSONEncoder().encode(available()).write(to:file)
+}
 let before = inspect(true)
 let enabled = inspect(false)
 for id in ["com.apple.systempreferences","io.github.poopsterbate.Rustype.Settings",identifier] {
@@ -40,6 +48,23 @@ if ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" 
 }
 if phase == "fixture" && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" {
     if let s = enabled.first(where: {property($0,kTISPropertyBundleID) == identifier}) {
+        app.setActivationPolicy(.regular)
+        let w = NSWindow(contentRect:NSRect(x:0,y:0,width:480,height:200),styleMask:[.titled],backing:.buffered,defer:false)
+        let field = NSTextView(frame:w.contentView!.bounds)
+        w.contentView = field
+        app.finishLaunching()
+        w.makeKeyAndOrderFront(nil)
+        w.makeFirstResponder(field)
+        app.activate(ignoringOtherApps:true)
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:1))
         print("TISSelectInputSource", TISSelectInputSource(s))
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:3))
+        print("active host count",NSRunningApplication.runningApplications(withBundleIdentifier:identifier).count)
+        print("active context",field.inputContext?.selectedKeyboardInputSource ?? "-")
     }
+}
+if phase == "final" {
+    let old = try JSONDecoder().decode(Set<String>.self,from:Data(contentsOf:file))
+    print("preserved",old.isSubset(of:available()),"added",available().subtracting(old))
+    guard old.isSubset(of:available()),enabled.count == 1 else { exit(1) }
 }

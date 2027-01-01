@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   diagnose:
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner == 'macos-latest' && 'xcode-27' || inputs.runner }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -30,16 +30,37 @@ jobs:
           codesign --verify --deep --strict "/Library/Input Methods/Rustype.app"
           probe="$RUNNER_TEMP/probe"
           xcrun swiftc tests/support/input-status.swift -o "$probe"
-          "$probe" register
-          sleep 2
+          open -n "/Applications/Rustype Settings.app" --args --post-install
+          sleep 9
           "$probe" before
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          # Input source preference fixture in the ephemeral runner profile only.
-          # Do not restart any agents or change other keyboards.
-          if ! defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources 2>/dev/null | grep -qi Rustype; then
-            defaults write com.apple.inputsources AppleEnabledThirdPartyInputSources -array-add '<dict><key>Bundle ID</key><string>io.github.poopsterbate.inputmethod.Rustype</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>'
+          cat > "$RUNNER_TEMP/add" <<'END'
+          set -eu
+          app='/Library/Input Methods/Rustype.app'
+          id='io.github.poopsterbate.inputmethod.Rustype'
+          domain=com.apple.inputsources
+          key=AppleEnabledThirdPartyInputSources
+          test "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "$id"
+          /usr/bin/codesign --verify --deep --strict "$app"
+          if /usr/bin/defaults read "$domain" "$key" 2>/dev/null | /usr/bin/grep -Fqi "$id"; then
+            echo "Rustype is already listed."
+          else
+            backup=$(/usr/bin/mktemp -d "$HOME/Rustype-backup.XXXXXXXX")
+            if /usr/bin/defaults read "$domain" >/dev/null 2>&1; then
+              /usr/bin/defaults export "$domain" "$backup/inputsources.plist" >/dev/null
+              /usr/bin/plutil -lint "$backup/inputsources.plist"
+            else
+              test ! -e "$HOME/Library/Preferences/$domain.plist"
+              /usr/bin/touch "$backup/no-previous-domain"
+            fi
+            /usr/bin/defaults write "$domain" "$key" -array-add '<dict><key>Bundle ID</key><string>io.github.poopsterbate.inputmethod.Rustype</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>'
+            /usr/bin/defaults read "$domain" "$key" | /usr/bin/grep -Fqi "$id"
+            echo "Added Rustype. Backup: $backup"
           fi
+          END
+          /bin/zsh "$RUNNER_TEMP/add"
+          /bin/zsh "$RUNNER_TEMP/add"
           sleep 3
           "$probe" fixture
-          sleep 5
+          sleep 3
           "$probe" final
