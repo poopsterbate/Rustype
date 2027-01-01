@@ -73,9 +73,18 @@ if phase == "fixture" && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT
         print("active host count",NSRunningApplication.runningApplications(withBundleIdentifier:identifier).count)
         print("active context",field.inputContext?.selectedKeyboardInputSource ?? "-")
         print("active", app.isActive, "key", w.isKeyWindow, "field", w.firstResponder === field)
+        print("secure input", IsSecureEventInputEnabled())
+        for style in [0,1,2] {
+        field.string = ""
         for (char,key) in zip("nihao ",[45,34,4,0,31,49]) {
             let event = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[], timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:w.windowNumber, context:nil, characters:String(char),charactersIgnoringModifiers:String(char),isARepeat:false,keyCode:UInt16(key))!
-            app.sendEvent(event)
+            if style == 0 { app.sendEvent(event) }
+            if style == 1 { print("context handled",field.inputContext!.handleEvent(event)) }
+            if style == 2 {
+                let cge = CGEvent(keyboardEventSource:nil,virtualKey:UInt16(key),keyDown:true)!
+                let ev = NSEvent(cgEvent:cge)!
+                app.sendEvent(ev)
+            }
             pump(0.2)
         }
         pump(1)
@@ -83,6 +92,8 @@ if phase == "fixture" && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT
         print("host after input", NSRunningApplication.runningApplications(withBundleIdentifier:identifier).count)
         if field.string == "你好" && !field.hasMarkedText() {
             try "ok".write(to:file.appendingPathExtension("typing"),atomically:true,encoding:.utf8)
+            break
+        }
         }
     }
 }

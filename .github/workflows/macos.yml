@@ -28,9 +28,12 @@ jobs:
           echo "23ff89388d40d0c346f80ac17f0681f2453837748e1b185c351fdd6b838128a2  $RUNNER_TEMP/Rustype.pkg" | shasum -a 256 -c -
           sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
           codesign --verify --deep --strict "/Library/Input Methods/Rustype.app"
-          probe="$RUNNER_TEMP/probe"
+          mkdir -p "$RUNNER_TEMP/Client.app/Contents/MacOS"
+          probe="$RUNNER_TEMP/Client.app/Contents/MacOS/Client"
+          echo '<plist version="1.0"><dict><key>CFBundleName</key><string>Client</string><key>CFBundleExecutable</key><string>Client</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleIdentifier</key><string>io.github.poopsterbate.Client</string></dict></plist>' > "$RUNNER_TEMP/Client.app/Contents/Info.plist"
           xcrun swiftc tests/support/input-status.swift -o "$probe"
-          open -n "/Applications/Rustype Settings.app" --args --post-install
+          codesign --force -s - "$RUNNER_TEMP/Client.app"
+          open -g --stderr "$RUNNER_TEMP/host-errors" "/Library/Input Methods/Rustype.app"
           sleep 9
           "$probe" before
           test "$RUNNER_ENVIRONMENT" = github-hosted
@@ -70,4 +73,6 @@ jobs:
             "$probe" fixture
           fi
           "$probe" final
+          cat "$RUNNER_TEMP/host-errors" | tail -40
+          /usr/bin/log show --style compact --last 50s --info --predicate '(process == "Client" OR process == "Rustype" OR process == "imklaunchagent") AND (subsystem CONTAINS[c] "input" OR eventMessage CONTAINS[c] "Rustype" OR eventMessage CONTAINS[c] "IMK" OR eventMessage CONTAINS[c] "connection")' | tail -55
           test -f "$RUNNER_TEMP/previous.json.typing"
