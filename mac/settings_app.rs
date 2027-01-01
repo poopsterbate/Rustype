@@ -240,7 +240,7 @@ impl Settings {
         self.check_input(repair, 0, false);
     }
     fn approve_in_settings(&self) {
-        if !Self::fresh_input_check("--input-discovered") {
+        if !keyboards::fresh_input_check("--input-discovered") {
             self.awaiting_approval.set(false);
             self.draw();
             say(
@@ -264,11 +264,6 @@ impl Settings {
             self.check_approval(false);
         }
     }
-    fn fresh_input_check(arg: &str) -> bool {
-        std::env::current_exe()
-            .and_then(|exe| std::process::Command::new(exe).arg(arg).status())
-            .is_ok_and(|s| s.success())
-    }
     fn check_approval(&self, explicit: bool) {
         if !self.awaiting_approval.get() || !self.quick.get() {
             return;
@@ -280,7 +275,7 @@ impl Settings {
         }
         // A fresh read-only process sees changes made in System Settings
         // even if the current process still has its original keyboard list.
-        if Self::fresh_input_check("--input-enabled") && self.reopen_for_check(false) {
+        if keyboards::fresh_input_check("--input-enabled") && self.reopen_for_check(false) {
             return;
         }
         if explicit {

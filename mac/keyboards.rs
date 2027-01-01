@@ -222,10 +222,10 @@ pub fn register() -> bool {
     let Some(path) = entry.to_str() else {
         return false;
     };
-    let url = file_url(path);
-    // Refresh the exact installed URL, including same-version replacements.
-    // Launch Services and Text Input Sources maintain separate records.
-    let ls = unsafe { LSRegisterURL(url, true) };
+    // Launch Services expects the actual bundle, while Text Input Sources
+    // needs the entry in this user's Input Methods directory.
+    let url = obj!(class!(NSURL),fileURLWithPath:ns(path),isDirectory:YES);
+    let ls = unsafe { LSRegisterURL(file_url(APP), true) };
     if ls != 0 {
         eprintln!("Rustype: LSRegisterURL returned {ls}");
     }
@@ -235,7 +235,14 @@ pub fn register() -> bool {
     }
     // A zero status can still leave this client with a stale list. Do not
     // create a preference entry for a keyboard we cannot actually resolve.
-    discovered()
+    discovered() || fresh_input_check("--input-discovered")
+}
+
+pub fn fresh_input_check(arg: &str) -> bool {
+    std::process::Command::new("/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings")
+        .arg(arg)
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 pub fn enable() -> bool {
