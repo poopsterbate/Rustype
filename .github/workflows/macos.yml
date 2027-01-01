@@ -65,10 +65,6 @@ jobs:
           xcrun swiftc "$RUNNER_TEMP/lookup.swift" -o "$RUNNER_TEMP/lookup"
           probe="$RUNNER_TEMP/lookup"
           "$probe" before
-          if test "${{ inputs.runner }}" = macos-26-intel; then
-            open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
-            sleep 3
-          fi
           sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
           codesign --verify --deep --strict "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Signature|TeamIdentifier)'
@@ -116,3 +112,4 @@ jobs:
           sleep 10
           "$probe" settingsOpen
           xcrun swift tests/support/keyboard-picker.swift
+          /usr/bin/log show --last 3m --info --style compact --predicate '(eventMessage CONTAINS[c] "Rustype" OR eventMessage CONTAINS[c] "Squirrel") AND (process == "amfid" OR process == "syspolicyd" OR process CONTAINS[c] "Keyboard" OR process CONTAINS[c] "inputmethod" OR process == "System Settings" OR process == "TextInputMenuAgent")' | tail -50 || true
