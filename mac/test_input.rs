@@ -136,6 +136,11 @@ fn verify(phase: &str) {
         assert!(keyboards::enable());
         assert_eq!(original, keyboards::current().0);
         assert_eq!(ids.iter().filter(|id| *id == policy::INPUT).count(), 1);
+        let hosts = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns(policy::INPUT));
+        assert!(
+            !items(hosts).is_empty(),
+            "Settings did not launch the input server"
+        );
         assert!(keyboards::select());
         pump(3.);
         assert!(keyboards::selected());

@@ -198,27 +198,43 @@ impl Settings {
                 return;
             }
         }
-        self.check_input(repair, 0);
+        self.check_input(repair, 0, false);
     }
     // Wait for the enabled list, never repeat a permission prompt or write.
-    fn check_input(&self, repair: bool, attempt: usize) {
+    fn check_input(&self, repair: bool, attempt: usize, launched: bool) {
         let enabled = keyboards::enabled();
-        if !enabled && let Some(&delay) = [0.25, 0.75, 1.5, 3.0].get(attempt) {
+        // TIS can accept selection without starting the input server. Launch
+        // the installed background app without taking focus or switching keys.
+        let running = enabled && !processes().is_empty();
+        if enabled && !running && !launched {
+            let _ = std::process::Command::new("/usr/bin/open")
+                .args(["-g", policy::APP])
+                .status();
+            return self.check_input(repair, 0, true);
+        }
+        if !running && let Some(&delay) = [0.25, 0.75, 1.5, 3.0].get(attempt) {
             self.registration.set(timer(delay, false, move |_| {
-                with(|s| s.check_input(repair, attempt + 1))
+                with(|s| s.check_input(repair, attempt + 1, launched))
             }));
             return;
         }
         self.registration.cancel();
-        if !enabled {
+        if !running {
             if repair {
                 self.prepare();
                 self.show();
             }
-            say(
-                "Rustype is not enabled",
-                "Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.",
-            );
+            if enabled {
+                say(
+                    "Rustype could not start",
+                    "Choose Add Rustype to retry. If the problem continues, reinstall Rustype.pkg.",
+                );
+            } else {
+                say(
+                    "Rustype is not enabled",
+                    "Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.",
+                );
+            }
         } else if repair {
             set!(application(),terminate:NIL);
         } else if self.quick.get() && self.step.get() == 0 && yes!(self.window, isVisible) {
@@ -453,7 +469,7 @@ impl Settings {
             AddInput => return self.register(false),
             Uninstall => return self.uninstall(),
             Done => {
-                if !keyboards::enabled() {
+                if !keyboards::enabled() || processes().is_empty() {
                     self.step.set(0);
                     self.selected.set(false);
                     self.draw();
@@ -701,7 +717,7 @@ extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
                 s.prepare();
                 s.show();
             }
-            queue::main_thread(move || with(|s| s.check_input(repair, 0)));
+            queue::main_thread(move || with(|s| s.check_input(repair, 0, false)));
             return;
         }
         let post_install = arg == "--post-install";
