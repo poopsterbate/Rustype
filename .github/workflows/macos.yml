@@ -37,12 +37,16 @@ jobs:
           app='/Applications/Rustype Settings.app'
           sudo install -o root -g wheel -m 755 target/release/rustype-settings "$app/Contents/MacOS/Rustype Settings"
           sudo codesign -f -s - "$app"
-          codesign --verify --strict "$app"
-          open -n --env RUNNER_ENVIRONMENT=github-hosted --stderr /tmp/probe-first.log "$app" --args --post-install
-          sleep 14
+          mkdir -p "$RUNNER_TEMP/hooks"
+          rustc --edition=2024 mac/postinstall.rs -o "$RUNNER_TEMP/hooks/postinstall"
+          pkgbuild --nopayload --scripts "$RUNNER_TEMP/hooks" --identifier io.github.poopsterbate.Rustype.Test --version 1.5.4 "$RUNNER_TEMP/fixture.pkg"
+          productbuild --package "$RUNNER_TEMP/fixture.pkg" "$RUNNER_TEMP/update.pkg"
+          stage=$(sudo mktemp -d /private/var/tmp/rustype.XXXXXX)
+          sudo cp "$RUNNER_TEMP/update.pkg" "$stage/Rustype.pkg"
+          defaults write io.github.poopsterbate.Rustype Started -int 1
+          sudo /usr/sbin/installer -pkg "$stage/Rustype.pkg" -target /
+          sleep 12
+          sudo grep -i 'Rustype probe' /var/log/install.log | tail -5 || true
+          pgrep -lf "Rustype Settings" || true
           cat /tmp/probe-*.log || true
-          pgrep -l Rustype || true
-          defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources || true
-          /usr/bin/log show --style compact --last 25s --predicate 'eventMessage CONTAINS[c] "com.apple.inputsources" OR (process == "Rustype Settings" AND eventMessage CONTAINS[c] "pref")' | tail -20
-          pgrep -l "System Settings" || true
-          test -e /tmp/probe-second.log && grep -q 'probe native' /tmp/probe-second.log
+          defaults read io.github.poopsterbate.Rustype LastKeyboardPrompt
