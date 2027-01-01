@@ -7,7 +7,7 @@ Remove Rustype and its updater for everyone on this Mac? Finish typing first. Ru
 Switch to ABC or another keyboard, then try again. No files were removed.	请切换到 ABC 或其他输入法后重试。未移除任何文件。	請切換到 ABC 或其他輸入法後再試一次。未移除任何檔案。
 Couldn’t finish uninstalling Rustype	未能完成卸载	未能完成解除安裝
 Try again with administrator access. If Rustype is missing, reinstall the package and try again.	请使用管理员权限重试。若找不到 Rustype，请重新安装后再试。	請使用管理員權限再試一次。若找不到 Rustype，請重新安裝後再試。
-Your preferences and learned words are still on this Mac. If Rustype remains in the input menu, sign out and back in.	偏好设置和选词记录仍保存在此 Mac 上。若输入法菜单中仍有 Rustype，请注销后重新登录。	偏好設定和選字記錄仍保留在此 Mac 上。若輸入法選單中仍有 Rustype，請登出後重新登入。
+Your preferences and learned words are still on this Mac.	偏好设置和选词记录仍保存在此 Mac 上。	偏好設定和選字記錄仍保留在此 Mac 上。
 Remove Rustype from Windows?	要从 Windows 卸载 Rustype 吗？	要從 Windows 解除安裝 Rustype 嗎？
 Finish typing before you continue. Your preferences and learned words will be kept.	请先完成当前输入。卸载后会保留偏好设置和选词记录。	請先完成目前的輸入。解除安裝後會保留偏好設定和選字記錄。
 Uninstall	卸载	解除安裝
@@ -161,7 +161,12 @@ Setup did not finish. Check Windows permissions and try again.	安装未完成�
 Unable to check for updates. Check your connection and try again.	无法检查更新。请检查网络连接后重试。	無法檢查更新。請檢查網路連線後重試。
 Keyboard Settings	键盘设置	鍵盤設定
 Open Keyboard Settings	打开键盘设置	開啟鍵盤設定
-Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in.	在「键盘 → 文本输入 → 编辑 → +」中找到简体中文，添加 Rustype。若未显示，请注销后重新登录。	在「鍵盤 → 文字輸入 → 編輯 → +」中找到簡體中文，加入 Rustype。若未顯示，請登出後重新登入。
+Choose Add Rustype to enable and select Rustype 全拼 for this account.	点击「添加 Rustype」为当前账户启用并切换到「Rustype 全拼」。	按一下「加入 Rustype」為目前帳號啟用並切換到「Rustype 全拼」。
+Add Rustype	添加 Rustype	加入 Rustype
+Add Rustype to the input menu?	将 Rustype 添加到输入法菜单？	將 Rustype 加入輸入法選單？
+Allow Rustype to add its Pinyin keyboard to this Mac account. Your other keyboards will stay available.	允许 Rustype 将全拼输入法添加到当前 Mac 账户。其他输入法会保留。	允許 Rustype 將全拼輸入法加入目前的 Mac 帳號。其他輸入法會保留。
+Rustype is not enabled	尚未启用 Rustype	尚未啟用 Rustype
+Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.	点击「添加 Rustype」重试，或打开键盘设置手动添加 Rustype。	按一下「加入 Rustype」重試，或打開鍵盤設定手動加入 Rustype。
 Choose your theme and Chinese output. You can change these later in Rustype Settings.	选择主题和中文输出方式，之后可在 Rustype 设置中更改。	選擇佈景主題和中文輸出方式，之後可在 Rustype 設定中更改。
 Open installer	打开安装包	開啟安裝程式
 Download verified. Follow the installer. Finish your word to switch engines.	下载已验证。请按提示安装。当前词输入完毕后会切换到新引擎。	下載已驗證。請依提示安裝。目前的詞輸入完畢後會切換到新引擎。

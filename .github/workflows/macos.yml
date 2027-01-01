@@ -6,7 +6,7 @@ on:
         type: choice
         description: Native smoke test host (both architectures are packaged)
         default: macos-latest
-        options: [macos-latest, macos-15-intel, macos-26-intel]
+        options: [macos-latest, macos-15-intel, macos-26-intel, xcode-27]
   push:
     branches: [main]
     paths:
@@ -38,6 +38,8 @@ jobs:
           persist-credentials: false
       - name: Prepare Rust
         run: |
+          sw_vers
+          uname -m
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
@@ -48,6 +50,8 @@ jobs:
           RUSTYPE_TEST_INSTALL: "1"
       - name: Verify both architectures in the packaged apps and installer hook
         run: cargo run --locked -p rustype-tools --bin inspect-mac -- dist/Rustype.pkg --build-reference
+      - name: Verify input menu, Pinyin conversion and removal in AppKit
+        run: cargo test --locked --release -p rustype-mac --test mac-input -- --installed
       - name: Inspect Settings previews
         if: always()
         uses: actions/upload-artifact@v4

@@ -30,6 +30,7 @@ pub enum Action {
     Previous,
     Next,
     Quick,
+    AddInput,
     Uninstall,
     Done,
     KeyboardSettings,
@@ -155,27 +156,73 @@ impl Settings {
         self.registration.cancel();
         self.prepare();
         self.show();
-        queue::main_thread(|| with(|s| s.register(false, 0)));
+        queue::main_thread(|| with(|s| s.register(false)));
     }
-    // A newly copied input method may take a moment to appear in TIS.
-    // Keep AppKit responsive, and never select a keyboard on a silent repair.
-    fn register(&self, repair: bool, attempt: usize) {
-        let enabled = keyboards::enable();
+    // TIS caches its enabled list for the life of a process. Only reopen
+    // Settings, and only once. Verification never requests or writes access.
+    fn reopen_for_check(&self, repair: bool) -> bool {
+        sync();
+        let path = text(obj!(bundle(), bundlePath));
+        let check = if repair {
+            "--check-repair"
+        } else {
+            "--check-setup"
+        };
+        if !std::process::Command::new("/usr/bin/open")
+            .args(["-n", &path, "--args", check])
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            return false;
+        }
+        queue::main_thread(|| set!(application(),terminate:NIL));
+        true
+    }
+    fn register(&self, repair: bool) {
+        self.registration.cancel();
+        if !keyboards::enabled() {
+            if repair {
+                set!(application(),activateIgnoringOtherApps:YES);
+            }
+            if !confirm(
+                "Add Rustype to the input menu?",
+                "Allow Rustype to add its Pinyin keyboard to this Mac account. Your other keyboards will stay available.",
+                "Add Rustype",
+            ) {
+                if repair {
+                    set!(application(),terminate:NIL);
+                }
+                return;
+            }
+            if keyboards::enable() && !keyboards::enabled() && self.reopen_for_check(repair) {
+                return;
+            }
+        }
+        self.check_input(repair, 0);
+    }
+    // Wait for the enabled list, never repeat a permission prompt or write.
+    fn check_input(&self, repair: bool, attempt: usize) {
+        let enabled = keyboards::enabled();
         if !enabled && let Some(&delay) = [0.25, 0.75, 1.5, 3.0].get(attempt) {
             self.registration.set(timer(delay, false, move |_| {
-                with(|s| s.register(repair, attempt + 1))
+                with(|s| s.check_input(repair, attempt + 1))
             }));
             return;
         }
-        if repair {
-            if enabled {
-                set!(application(),terminate:NIL);
-            } else {
+        self.registration.cancel();
+        if !enabled {
+            if repair {
                 self.prepare();
                 self.show();
             }
+            say(
+                "Rustype is not enabled",
+                "Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.",
+            );
+        } else if repair {
+            set!(application(),terminate:NIL);
         } else if self.quick.get() && self.step.get() == 0 && yes!(self.window, isVisible) {
-            self.selected.set(enabled && keyboards::select());
+            self.selected.set(keyboards::select());
             self.draw();
             let _ = yes!(self.window,makeFirstResponder:self.practice.get());
         }
@@ -297,7 +344,11 @@ impl Settings {
                 !enabled
                     || (Path::new(policy::APP).exists()
                         && keyboards::enable()
-                        && (!selected || keyboards::select()))
+                        && if keyboards::enabled() {
+                            !selected || keyboards::select()
+                        } else {
+                            self.reopen_for_check(!selected)
+                        })
             },
         );
         match result {
@@ -318,7 +369,7 @@ impl Settings {
                 sync();
                 say(
                     "Rustype has been removed",
-                    "Your preferences and learned words are still on this Mac. If Rustype remains in the input menu, sign out and back in.",
+                    "Your preferences and learned words are still on this Mac.",
                 );
                 set!(application(),terminate:NIL);
             }
@@ -399,8 +450,15 @@ impl Settings {
             Previous => self.step.set((self.step.get() - 1).max(0)),
             Next => self.step.set((self.step.get() + 1).min(3)),
             Quick => return self.start_setup(),
+            AddInput => return self.register(false),
             Uninstall => return self.uninstall(),
             Done => {
+                if !keyboards::enabled() {
+                    self.step.set(0);
+                    self.selected.set(false);
+                    self.draw();
+                    return self.register(false);
+                }
                 self.practice.set(NIL);
                 self.keyboards.borrow_mut().clear();
                 self.removed.borrow_mut().clear();
@@ -636,10 +694,20 @@ fn transfer(lib: &str, path: &str, op: u32, values: &mut [i32]) -> bool {
 unsafe extern "C" {}
 extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
     with(|s| {
-        let post_install = std::env::args().nth(1).as_deref() == Some("--post-install");
+        let arg = std::env::args().nth(1).unwrap_or_default();
+        if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
+            let repair = arg == "--check-repair";
+            if !repair {
+                s.prepare();
+                s.show();
+            }
+            queue::main_thread(move || with(|s| s.check_input(repair, 0)));
+            return;
+        }
+        let post_install = arg == "--post-install";
         match maintenance::launch(on("Started"), post_install) {
             Launch::Setup => s.start_setup(),
-            Launch::Repair => queue::main_thread(|| with(|s| s.register(true, 0))),
+            Launch::Repair => queue::main_thread(|| with(|s| s.register(true))),
             Launch::Settings => s.show(),
         }
     })

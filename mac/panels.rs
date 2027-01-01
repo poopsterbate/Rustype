@@ -884,7 +884,7 @@ impl Settings {
             if !self.selected.get() {
                 line(
                     p,
-                    "Add Rustype in Keyboard → Text Input → Edit → +. Look under Chinese, Simplified. If it is missing, log out and back in.",
+                    "Choose Add Rustype to enable and select Rustype 全拼 for this account.",
                     2.,
                     450.,
                     481.,
@@ -1000,6 +1000,9 @@ impl Settings {
                     detail(),
                 );
             }
+        }
+        if i == 0 && !self.selected.get() {
+            self.command("Add Rustype", rect(190., 494., 174., 37.), Plain, AddInput);
         }
         self.command(
             "Open Keyboard Settings",

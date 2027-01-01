@@ -74,6 +74,7 @@ fn setup(s: &Settings) {
     s.quick.set(true);
     s.step.set(0);
     s.draw();
+    assert!(buttons(s).iter().any(|(_, a)| *a == AddInput));
     for (i, key) in ["Traditional", "SuggestionDelayMs", "Translations"]
         .into_iter()
         .enumerate()

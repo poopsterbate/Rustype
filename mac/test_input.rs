@@ -1,0 +1,170 @@
+//! Exercise the installed input method on the AppKit main thread. This test
+//! changes the disposable runner's keyboard list, never a developer's.
+#[cfg(target_os = "macos")]
+#[macro_use]
+mod cocoa;
+#[cfg(target_os = "macos")]
+#[allow(dead_code)]
+mod keyboards;
+#[cfg(target_os = "macos")]
+#[allow(unused_imports)]
+mod policy;
+
+fn main() {
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some("--installed") {
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+        assert_eq!(
+            std::env::var("RUNNER_ENVIRONMENT").as_deref(),
+            Ok("github-hosted")
+        );
+        if let Some(phase) = std::env::args().nth(2) {
+            cocoa::autoreleasepool(|_| verify(&phase));
+        } else {
+            for cycle in 1..=2 {
+                if cycle == 2 {
+                    // A same-version reinstall may still have a running host.
+                    assert!(
+                        std::process::Command::new("/usr/bin/sudo")
+                            .args(["/usr/sbin/installer", "-pkg"])
+                            .arg(
+                                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                                    .join("../dist/Rustype.pkg")
+                            )
+                            .args(["-target", "/"])
+                            .status()
+                            .unwrap()
+                            .success()
+                    );
+                }
+                for phase in ["add", "check", "removed"] {
+                    let status = std::process::Command::new(std::env::current_exe().unwrap())
+                        .args(["--installed", phase])
+                        .status()
+                        .unwrap();
+                    assert!(status.success(), "cycle {cycle}, {phase}");
+                    if phase == "add" {
+                        // Exercise the packaged Settings verification path too.
+                        // A missing entry would leave a retry dialog open.
+                        let mut settings = std::process::Command::new("/usr/bin/open")
+                            .args([
+                                "-n",
+                                "-W",
+                                "/Applications/Rustype Settings.app",
+                                "--args",
+                                "--check-repair",
+                            ])
+                            .spawn()
+                            .unwrap();
+                        for _ in 0..100 {
+                            if settings.try_wait().unwrap().is_some() {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(150));
+                        }
+                        assert!(
+                            settings.try_wait().unwrap().is_some_and(|s| s.success()),
+                            "Settings failed to verify the input menu"
+                        );
+                    }
+                }
+                println!(
+                    "Input menu cycle {cycle} passed: enabled once, selected, nihao + Space → 你好, removed."
+                );
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn verify(phase: &str) {
+    use cocoa::*;
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventCreateKeyboardEvent(source: Id, key: u16, down: bool) -> Id;
+        fn CFRelease(value: Id);
+    }
+    let app = application();
+    let _ = yes!(app,setActivationPolicy:0isize);
+    let window = new!(NSWindow,initWithContentRect:rect(0.,0.,480.,200.),styleMask:1usize,backing:2usize,defer:NO);
+    let field = new!(NSTextView,initWithFrame:rect(0.,0.,480.,200.));
+    set!(window,setContentView:field);
+    let pump = |seconds| {
+        let stop = until(seconds);
+        while num!(stop, timeIntervalSinceNow) > 0. {
+            let event = obj!(app,nextEventMatchingMask:usize::MAX,untilDate:stop,inMode:ns("kCFRunLoopDefaultMode"),dequeue:YES);
+            if !event.is_null() {
+                set!(app,sendEvent:event);
+            }
+            set!(app, updateWindows);
+        }
+    };
+    set!(app, finishLaunching);
+    set!(app,activateIgnoringOtherApps:YES);
+    pump(0.8);
+    set!(window,makeKeyAndOrderFront:NIL);
+    assert!(yes!(window,makeFirstResponder:field));
+    set!(app,activateIgnoringOtherApps:YES);
+    pump(1.);
+    let file = std::path::PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("input-ids");
+    if phase == "add" {
+        assert!(!keyboards::enabled());
+        let before = std::iter::once(keyboards::current().0)
+            .chain(keyboards::ids())
+            .collect::<Vec<_>>();
+        std::fs::write(file, before.join("\n")).unwrap();
+        assert!(keyboards::enable());
+        return;
+    }
+    let before = std::fs::read_to_string(file).unwrap();
+    let mut previous = before.lines();
+    let original = previous.next().unwrap();
+    let ids = keyboards::ids();
+    assert!(
+        previous
+            .into_iter()
+            .all(|id| ids.iter().any(|current| current == id))
+    );
+    if phase == "check" {
+        for _ in 0..25 {
+            pump(0.2);
+            if keyboards::enabled() {
+                break;
+            }
+        }
+        assert!(keyboards::enabled(), "missing after registration");
+        assert!(keyboards::enable());
+        assert_eq!(original, keyboards::current().0);
+        assert_eq!(ids.iter().filter(|id| *id == policy::INPUT).count(), 1);
+        assert!(keyboards::select());
+        pump(3.);
+        assert!(keyboards::selected());
+        // Deliver hardware-key-backed events only to our own NSTextView.
+        // NSEvent.keyEvent with synthetic characters skips input methods.
+        set!(field,setString:ns(""));
+        for key in [45, 34, 4, 0, 31, 49] {
+            let event = unsafe { CGEventCreateKeyboardEvent(NIL, key, true) };
+            assert!(!event.is_null());
+            set!(app,sendEvent:obj!(class!(NSEvent),eventWithCGEvent:event));
+            unsafe { CFRelease(event) }
+            pump(0.2);
+        }
+        pump(1.);
+        assert_eq!(text(obj!(field, string)), "你好");
+        assert!(!yes!(field, hasMarkedText));
+        assert!(keyboards::switch_away());
+        assert!(keyboards::disable());
+        pump(0.5);
+        assert!(!keyboards::enabled());
+    } else {
+        assert!(
+            !keyboards::enabled(),
+            "still enabled in fresh process after removal"
+        );
+    }
+    let settings = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns("com.apple.systempreferences"));
+    assert!(
+        items(settings).is_empty(),
+        "System Settings opened unexpectedly"
+    );
+}
