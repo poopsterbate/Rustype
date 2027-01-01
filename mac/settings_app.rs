@@ -440,6 +440,8 @@ impl Settings {
         self.registration.cancel();
         let selected = keyboards::selected();
         let enabled = selected || keyboards::enabled();
+        // Resolve the executable while its bundle and user link still exist.
+        let hosts = processes();
         let result = maintenance::uninstall(
             keyboards::switch_away,
             keyboards::disable,
@@ -467,7 +469,7 @@ impl Settings {
             ),
             Removal::Removed => {
                 keyboards::remove_user_entry();
-                for process in processes() {
+                for process in hosts {
                     let _ = yes!(process, terminate);
                 }
                 remove("Started");

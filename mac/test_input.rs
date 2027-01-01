@@ -112,7 +112,7 @@ fn verify(phase: &str) {
     set!(app,activateIgnoringOtherApps:YES);
     pump(1.);
     let file = std::path::PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("input-ids");
-    if phase == "add" {
+    if phase == "add" || phase == "discover" {
         assert!(!keyboards::enabled());
         let before = std::iter::once(keyboards::current().0)
             .chain(keyboards::ids())
@@ -142,6 +142,10 @@ fn verify(phase: &str) {
         );
         assert!(!keyboards::enabled(), "registration enabled the keyboard");
         assert_eq!(before[0], keyboards::current().0);
+        if phase == "discover" {
+            // Leave Add to the real System Settings window on a disposable Mac.
+            return;
+        }
         assert!(keyboards::enable());
         return;
     }
@@ -210,6 +214,13 @@ fn verify(phase: &str) {
             .join("Library/Input Methods/Rustype.app");
         assert!(!link.is_symlink());
         assert!(std::path::Path::new(policy::APP).is_dir());
+        // A pre-existing link, even a dangling one, belongs to the user.
+        let other = link.with_file_name("Unrelated.app");
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        assert!(keyboards::ensure_user_entry().is_none());
+        keyboards::remove_user_entry();
+        assert_eq!(std::fs::read_link(&link).unwrap(), other);
+        std::fs::remove_file(link).unwrap();
     }
     let settings = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns("com.apple.systempreferences"));
     assert!(
