@@ -38,3 +38,8 @@ if ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" 
         }
     }
 }
+if phase == "fixture" && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" {
+    if let s = enabled.first(where: {property($0,kTISPropertyBundleID) == identifier}) {
+        print("TISSelectInputSource", TISSelectInputSource(s))
+    }
+}

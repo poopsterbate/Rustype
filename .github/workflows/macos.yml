@@ -30,9 +30,22 @@ jobs:
           codesign --verify --deep --strict "/Library/Input Methods/Rustype.app"
           probe="$RUNNER_TEMP/probe"
           xcrun swiftc tests/support/input-status.swift -o "$probe"
+          "$probe" before
+          open -g "/Library/Input Methods/Rustype.app"
+          sleep 3
           "$probe" register
-          sleep 4
+          sleep 2
           "$probe" enable
-          sleep 6
+          sleep 5
+          "$probe" after-launch
+          # Compare an isolated user preference fixture with the public TIS result.
+          # On disposable hosts only. No service restarts, no removal of other keyboards.
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          defaults read com.apple.HIToolbox AppleEnabledInputSources > "$RUNNER_TEMP/sources-before"
+          if ! grep -qi Rustype "$RUNNER_TEMP/sources-before"; then
+            defaults write com.apple.HIToolbox AppleEnabledInputSources -array-add '<dict><key>Bundle ID</key><string>io.github.poopsterbate.inputmethod.Rustype</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>'
+          fi
+          sleep 3
+          "$probe" fixture
+          sleep 3
           "$probe" final
-          /usr/bin/log show --style compact --last 25s --info --predicate '(process == "probe" OR process == "System Settings" OR process == "TextInputMenuAgent") AND (eventMessage CONTAINS[c] "Rustype" OR eventMessage CONTAINS[c] "TISEnable" OR eventMessage CONTAINS[c] "input source")' | tail -n 30
