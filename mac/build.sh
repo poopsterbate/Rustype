@@ -17,7 +17,7 @@ for size in 16 32 128 256 512; do
     sips -z "$((size*2))" "$((size*2))" "$work/Rustype.png" --out "$work/Rustype.iconset/icon_""$size""x$size@2x.png" >/dev/null
 done
 iconutil -c icns "$work/Rustype.iconset" -o "$work/Rustype.icns"
-python3 mac/bundles.py "$work" "$version"
+cargo run --locked -p rustype-tools --bin bundles -- "$work"
 mkdir -p "$ime/Contents/Frameworks"
 engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"
 ui=$(shasum -a 256 mac/{abi,behavior,cocoa,policy,prefs,strip,typing,typing_test}.rs mac/{Cargo.toml,build.rs} Cargo.lock src/signed.rs locales/ui.tsv native/{languages,pages}.rs | shasum -a 256 | cut -c 1-24)
@@ -43,19 +43,7 @@ for arch in arm64 x86_64; do
     lib="target/$target/release/librustype.a"
     CARGO_PROFILE_RELEASE_OPT_LEVEL=s cargo rustc --release --locked --config 'profile.release.package.rustype.opt-level=3' \
         -p rustype --lib --features shared-data --target "$target" --crate-type staticlib --message-format json-render-diagnostics > "$work/build.json"
-    pack=$(python3 - "$work/build.json" <<'PY'
-import sys,json,pathlib
-for line in open(sys.argv[1]):
-    d=json.loads(line)
-    if d["reason"]=="build-script-executed":
-        f=pathlib.Path(d["out_dir"])/"Rustype.dat"
-        if f.is_file():
-            print(f)
-            break
-else:
-    raise SystemExit("Rustype.dat not built")
-PY
-)
+    pack=$(target/debug/bundles "$work/build.json" --pack-path)
     if [[ "$arch" == arm64 ]]; then cp "$pack" "$ime/Contents/Resources/Rustype.dat"; else cmp "$pack" "$ime/Contents/Resources/Rustype.dat"; fi
     link_engine "$version" "$work/engine-$arch"
     link_typing "$ui" "$work/typing-$arch"
@@ -95,21 +83,10 @@ for bundle in "$ime" "$settings"; do
     strip -x "$binary"
     codesign --force --sign "${MAC_APP_IDENTITY:--}" "$bundle"
     codesign --verify --strict "$bundle"
-    HOME="$work/test-home" RUSTYPE_PREVIEWS="$PWD/artifacts/mac-previews" python3 - "$binary" <<'PY'
-import subprocess,sys
-subprocess.run([sys.argv[1], "--test"],check=True,timeout=45)
-PY
+    HOME="$work/test-home" RUSTYPE_PREVIEWS="$PWD/artifacts/mac-previews" target/debug/bundles "$binary" --smoke
 done
 pkgbuild --analyze --root "$work/payload" "$work/components.plist"
-python3 - "$work/components.plist" <<'PY'
-import plistlib,sys
-p=sys.argv[1]
-with open(p,"rb") as f: items=plistlib.load(f)
-for item in items:
-    item['BundleIsRelocatable']=False
-    item['BundleOverwriteAction']='upgrade'
-with open(p,'wb') as f: plistlib.dump(items,f)
-PY
+target/debug/bundles "$work/components.plist" --components
 pkgbuild --root "$work/payload" --scripts mac/scripts --ownership recommended --component-plist "$work/components.plist" --install-location / --identifier io.github.poopsterbate.Rustype.pkg --version "$version" "$work/RustypeCore.pkg"
 if [[ -z "${MAC_INSTALLER_IDENTITY:-}" ]]; then
     productbuild --distribution mac/Distribution.xml --resources "$work/localized" --package-path "$work" "$work/Rustype.pkg"

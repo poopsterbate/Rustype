@@ -20,6 +20,8 @@ on:
       - 'Cargo.*'
       - 'build.rs'
       - 'desktop/publisher.xml'
+      - 'scripts/tools.rs'
+      - 'scripts/Cargo.toml'
       - '.github/workflows/macos.yml'
 permissions:
   contents: read

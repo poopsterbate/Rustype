@@ -1,0 +1,47 @@
+[package]
+name = "rustype-tools"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+flate2 = "1"
+roxmltree = "0.20"
+serde_json = { version = "1", features = ["preserve_order"] }
+indexmap = "2"
+unicode-normalization = "0.1"
+regex = "1"
+sha2 = "0.10"
+
+[lib]
+path = "tools.rs"
+
+[[bin]]
+name = "bundles"
+path = "../mac/bundles.rs"
+
+[[bin]]
+name = "inspect-mac"
+path = "../tests/mac_package.rs"
+
+[[bin]]
+name = "replay-fixture"
+path = "replay.rs"
+
+[[bin]]
+name = "glossary"
+path = "glossary.rs"
+
+[[bin]]
+name = "emoji"
+path = "emoji.rs"
+
+[[bin]]
+name = "notices"
+path = "notices.rs"
+
+[[bin]]
+name = "windows-build"
+path = "windows_build.rs"

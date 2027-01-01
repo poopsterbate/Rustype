@@ -21,4 +21,4 @@ To regenerate the tables, put the Twemoji release folder and
 emoji-test17.txt in artifacts. From cldr-json use the English full and
 derived annotation files as annotations.json and derived.json, and the
 equivalent Simplified Chinese files as zh-annotations.json and
-zh-derived.json. Run `node scripts/emoji.mjs` from the project root.
+zh-derived.json. Run `cargo run --locked -p rustype-tools --bin emoji` from the project root.

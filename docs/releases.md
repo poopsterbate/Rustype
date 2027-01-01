@@ -27,7 +27,7 @@ tests use a disposable key for the signing round trip.
    same PID. Check the log for the old and new version numbers. Download
    **Rustype-mac** from that run and place **Rustype.pkg** in **dist**.
    Check both embedded executables, permissions, translations and dictionary
-   with `python tests/MacPackage.py dist/Rustype.pkg`.
+   with `cargo run --locked -p rustype-tools --bin inspect-mac -- dist/Rustype.pkg`.
    On the signing machine, use the SHA-256 printed by the build in the run log
    for `.\scripts\Sign-Mac.ps1 -ExpectedSHA256 <digest>`. This produces
    **RustypeMac.update**. The manifest signature authenticates an update
@@ -89,7 +89,7 @@ gh release create "v$version" @assets --draft --target (git rev-parse HEAD) --ti
 The native Windows checks render setup and Settings under `artifacts/native-previews` in both themes and the three built-in languages. A hidden probe draws 42 pages and verifies that subsequent processes reuse the initial window. The removal tests simulate an Explorer restart. The disposable macOS runner exercises the installed engine, a sample external language pack, the backup round trip and a live update.
 
 When updating locked dependencies, refresh the dependency notices with
-`python scripts/notices.py` after `cargo fetch --locked`. Review the notices
+`cargo run --locked -p rustype-tools --bin notices` after `cargo fetch --locked`. Review the notices
 and each language pack's data terms before publishing. Keep the repository
 and packaged license texts in sync.
 

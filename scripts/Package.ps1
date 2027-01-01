@@ -1,26 +1,24 @@
 #Requires -Version 5.1
-param([switch]$InitializePublisher,[switch]$Sign,[switch]$SettingsOnly,
-    [string]$Source='poopsterbate/Rustype', [ValidatePattern('^\d{1,4}\.\d{1,4}\.\d{1,4}$')][string]$Version)
-$ErrorActionPreference = 'Stop'
+param([switch]$InitializePublisher,[switch]$Sign,[switch]$SettingsOnly,[switch]$Build,[switch]$Loader,
+    [string]$Source='poopsterbate/Rustype',[string]$Version)
+$ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    if(!$Version){$Version=(Select-String -Path Cargo.toml -Pattern '^version = "(\d+\.\d+\.\d+)"$').Matches[0].Groups[1].Value}
-    if($Source -and $Source -notmatch '^(https://[A-Za-z0-9./_-]+|[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)$'){throw 'Invalid release source.'}
-    New-Item -ItemType Directory -Path 'artifacts\pack' -Force | Out-Null
-    if($InitializePublisher) {
-        cargo run --quiet --locked --release -p rustype-desktop --bin rustype-publisher -- init
-        if($LASTEXITCODE){throw 'Publisher initialization failed'}
+    if(Test-Path -LiteralPath '.tools\cargo\bin\cargo.exe'){
+        $env:RUSTUP_HOME="$PWD\.tools\rustup"
+        $env:CARGO_HOME="$PWD\.tools\cargo"
+        $env:Path="$env:CARGO_HOME\bin;$env:Path"
     }
-    & .\scripts\SetupHost.ps1 -Version $Version -Source $Source -Maintenance
-    & .\scripts\SetupHost.ps1 -Version $Version -Source $Source -Settings
-    if($SettingsOnly){return}
-    cargo run --quiet --locked --release -p rustype-desktop --bin rustype-pack
-    if($LASTEXITCODE){throw 'Could not compress the installer'}
-    & .\scripts\SetupHost.ps1 -Version $Version -Source $Source
-    if([IO.File]::Exists("$PWD\dist\Rustype.update")){[IO.File]::Delete("$PWD\dist\Rustype.update")}
-    if($Sign){
-        cargo run --quiet --locked --release -p rustype-desktop --bin rustype-publisher -- sign $Version
-        if($LASTEXITCODE){throw 'Signing failed'}
-    }
-    Get-Item dist\RustypeSetup.exe | Select-Object Name,Length
-} finally { Pop-Location }
+    $kits=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
+    $compiler=Get-ChildItem -Path "$kits\bin\*\x64\rc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+    if(!$compiler){throw 'Install Windows SDK resource tools.'}
+    $flags=@('--rc',$compiler.FullName,'--source',$Source)
+    if($Build){$flags+='--build'}
+    if($Loader){$flags+='--loader'}
+    if($Sign){$flags+='--sign'}
+    if($SettingsOnly){$flags+='--settings-only'}
+    if($InitializePublisher){$flags+='--initialize-publisher'}
+    if($Version){$flags+=@('--version',$Version)}
+    cargo run --locked --quiet -p rustype-tools --bin windows-build -- @flags
+    if($LASTEXITCODE){throw 'Windows packaging failed.'}
+} finally {Pop-Location}

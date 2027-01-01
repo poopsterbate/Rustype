@@ -531,7 +531,7 @@ bash mac/build.sh
 On x86-64 Ubuntu with stable Rust, build the IBus host, engine and Debian package as follows. / 在 x86-64 Ubuntu 上安装 Rust 稳定版，执行以下命令构建 IBus 输入法和安装包。
 
 ```sh
-sudo apt install build-essential libibus-1.0-dev libopencc-dev libsqlite3-dev openssl python3 xz-utils
+sudo apt install build-essential libibus-1.0-dev libopencc-dev libsqlite3-dev openssl xz-utils
 cargo test --locked --release -p rustype --lib --features ibus
 bash linux/build.sh
 ```

@@ -32,19 +32,8 @@ rustc --edition 2024 -C opt-level=s -C strip=symbols linux/update.rs -o "$lib/up
 install -m755 linux/postinst linux/prerm "$root/DEBIAN/"
 install -m644 NOTICE.txt PRIVACY.md data/{LICENSE,ENGLISH.md,CC-BY-SA-4.0.txt,EMOJI.md,UNICODE-LICENSE.txt,CONTEXT.md} "$doc/"
 cat LICENSE NOTICE.txt > "$doc/copyright"
-python3 - <<'PY' | openssl rsa -RSAPublicKey_in -pubout -inform DER -out "$lib/publisher.pem"
-from base64 import b64decode
-from xml.etree import ElementTree as ET
-import sys
-key=ET.parse("desktop/publisher.xml")
-def tlv(tag,data):
-    n=len(data)
-    return bytes([tag])+(bytes([n]) if n<128 else b'\x82'+n.to_bytes(2,'big'))+data
-def integer(name):
-    part=b64decode(key.findtext(name))
-    return tlv(2,(b'\0' if part[0]>=128 else b'')+part)
-sys.stdout.buffer.write(tlv(48,integer("Modulus")+integer("Exponent")))
-PY
+cargo run --locked -p rustype-tools --bin bundles -- "$work" --key-only
+openssl rsa -RSAPublicKey_in -pubout -inform DER -in "$work/publisher.der" -out "$lib/publisher.pem"
 cat > "$root/DEBIAN/control" <<EOF
 Package: rustype-ibus
 Version: $version

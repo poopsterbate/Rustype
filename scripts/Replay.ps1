@@ -15,7 +15,7 @@ if($DevFile -or $TrainFile){
 $previous=$env:LOCALAPPDATA
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    python scripts/replay.py @inputs
+    cargo run --quiet --locked -p rustype-tools --bin replay-fixture -- @inputs
     if($LASTEXITCODE){throw 'Fixture generation failed'}
     $out="$PWD\artifacts\replay"
     $dir=Join-Path $out ([guid]::NewGuid().ToString('N'))

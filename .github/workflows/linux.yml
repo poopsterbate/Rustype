@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, linux/ibus]
-    paths: ['linux/**', 'src/**', 'native/languages.rs', 'build.rs', 'Cargo.*', 'data/**', 'desktop/publisher.xml', 'examples/artwork.rs', 'scripts/mark.txt', '.github/workflows/linux.yml']
+    paths: ['linux/**', 'src/**', 'native/languages.rs', 'build.rs', 'Cargo.*', 'data/**', 'desktop/publisher.xml', 'scripts/tools.rs', 'scripts/Cargo.toml', 'mac/bundles.rs', 'examples/artwork.rs', 'scripts/mark.txt', '.github/workflows/linux.yml']
 permissions:
   contents: read
 jobs:
@@ -19,7 +19,7 @@ jobs:
       - name: Install IBus, OpenCC and build tools
         run: |
           apt-get update -qq
-          apt-get install --no-install-recommends -y build-essential git curl ca-certificates openssl python3 python3-gi gir1.2-ibus-1.0 libibus-1.0-dev ibus libopencc-dev libsqlite3-dev opencc dbus-x11 xvfb xauth xz-utils
+          apt-get install --no-install-recommends -y build-essential git curl ca-certificates openssl libibus-1.0-dev ibus libopencc-dev libsqlite3-dev opencc dbus-x11 xvfb xauth xz-utils
           curl -fsSL --proto '=https' https://sh.rustup.rs -o /tmp/rustup.sh
           sh /tmp/rustup.sh -y --profile minimal --default-toolchain stable
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -29,11 +29,13 @@ jobs:
       - name: Build the installable package
         run: bash linux/build.sh
       - name: Build isolated updater test for runtime-only containers
-        run: rustc --edition 2024 --test linux/update.rs -o dist/verify-linux
+        run: |
+          rustc --edition 2024 --test linux/update.rs -o dist/verify-linux
+          rustc --edition 2024 linux/test.rs -o dist/verify-ibus
       - uses: actions/upload-artifact@v4
         with:
           name: Linux-test-only
-          path: dist/verify-linux
+          path: dist/verify-*
           retention-days: 1
       - name: Exercise the installed keyboard over IBus
         run: bash linux/test.sh
@@ -62,7 +64,7 @@ jobs:
       - name: Install runtime test tools
         run: |
           apt-get update -qq
-          apt-get install --no-install-recommends -y git ca-certificates python3-gi gir1.2-ibus-1.0 dbus-x11 xvfb xauth xz-utils
+          apt-get install --no-install-recommends -y git ca-certificates dbus-x11 xvfb xauth xz-utils
       - uses: actions/checkout@v5
         with:
           persist-credentials: false

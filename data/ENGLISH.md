@@ -8,7 +8,7 @@ The source and Rustype's adapted glossary are available under
 (UTC). The original gzip SHA-256 is
 `904FE352D10764EE583EA28D1B08BF142C95FBA5C6C227E4CC70CF761EA547C2`.
 
-`python scripts/glossary.py path/to/cedict.gz` filters to supported words,
+`cargo run --locked --release -p rustype-tools --bin glossary -- path/to/cedict.gz` filters to supported words,
 converts tone numbers to diacritics, shortens definitions, adds selected
 common meanings and builds an English reverse index ranked for everyday use.
 Repeated lines for a headword in `data/glossary.tsv` are alternative senses

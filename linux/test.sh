@@ -7,7 +7,7 @@ rustype-ibus --version
 ldd /usr/lib/rustype/engine-*.so
 useradd --create-home rustypetest
 work=/home/rustypetest
-cp linux/test.py "$work/"
+install -m755 dist/verify-ibus "$work/verify-ibus"
 install -d -m700 -o rustypetest -g rustypetest "$work/run"
 # Use a second filename so dlopen maps a distinct image on upgrade.
 cd /usr/lib/rustype
@@ -27,7 +27,7 @@ echo 0.0.1 >current
 worker=$!
 cd "$work"
 runuser -u rustypetest -- env XDG_RUNTIME_DIR="$work/run" G_DEBUG=fatal-criticals \
-    dbus-run-session -- xvfb-run -a /usr/bin/python3 -u test.py
+    dbus-run-session -- xvfb-run -a ./verify-ibus
 wait "$worker"
 rm /usr/lib/rustype/engine-0.0.1.so
 dpkg -r rustype-ibus

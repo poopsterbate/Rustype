@@ -9,6 +9,7 @@ on:
       - 'native/**'
       - 'build.rs'
       - 'Cargo.*'
+      - 'scripts/**'
       - '.github/workflows/engine.yml'
 permissions:
   contents: read
@@ -22,3 +23,5 @@ jobs:
           persist-credentials: false
       - name: Test the shared dictionary, ranking, English, emoji and Mac bridge
         run: cargo test --locked --release -p rustype --lib
+      - name: Test data and packaging tools
+        run: cargo test --locked -p rustype-tools
