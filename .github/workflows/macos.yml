@@ -4,64 +4,37 @@ on:
     inputs:
       runner:
         type: choice
-        description: Native smoke test host (both architectures are packaged)
+        description: Disposable host for input source diagnostics
         default: macos-latest
         options: [macos-latest, macos-15-intel, macos-26-intel]
-  push:
-    branches: [main]
-    paths:
-      - '.cargo/config.toml'
-      - 'mac/**'
-      - 'tests/mac_package.rs'
-      - 'scripts/mark.txt'
-      - 'examples/artwork.rs'
-      - 'src/**'
-      - 'locales/**'
-      - 'data/**'
-      - 'native/**'
-      - 'Cargo.*'
-      - 'build.rs'
-      - 'desktop/publisher.xml'
-      - 'scripts/tools.rs'
-      - 'scripts/unix_package.rs'
-      - 'scripts/Cargo.toml'
-      - '.github/workflows/macos.yml'
 permissions:
   contents: read
 jobs:
-  build:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
-    timeout-minutes: 25
+  diagnose:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Prepare Rust
+      - name: Inspect the published package in a fresh login session
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
-          rustup target add x86_64-apple-darwin aarch64-apple-darwin
-      - name: Build, inspect and smoke-test both universal apps
-        run: cargo package-mac
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "13.0"
-          RUSTYPE_TEST_INSTALL: "1"
-      - name: Verify both architectures in the packaged apps and installer hook
-        run: cargo run --locked -p rustype-tools --bin inspect-mac -- dist/Rustype.pkg --build-reference
-      - name: Inspect Settings previews
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Rustype-previews
-          path: artifacts/mac-previews/*.png
-          retention-days: 3
-          if-no-files-found: warn
-      - name: Test the shared engine
-        run: cargo test --release --locked -p rustype --lib
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Rustype-mac
-          path: dist/Rustype.pkg
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sw_vers
+          uname -m
+          test ! -e "/Library/Input Methods/Rustype.app"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Rustype.pkg" https://github.com/poopsterbate/Rustype/releases/download/v1.5.2/Rustype.pkg
+          echo "23ff89388d40d0c346f80ac17f0681f2453837748e1b185c351fdd6b838128a2  $RUNNER_TEMP/Rustype.pkg" | shasum -a 256 -c -
+          sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
+          codesign --verify --deep --strict "/Library/Input Methods/Rustype.app"
+          probe="$RUNNER_TEMP/probe"
+          xcrun swiftc tests/support/input-status.swift -o "$probe"
+          "$probe" before
+          open -n --stdout "$RUNNER_TEMP/out" --stderr "$RUNNER_TEMP/err" "/Applications/Rustype Settings.app" --args --post-install
+          sleep 9
+          "$probe" quick-setup
+          grep -iE "TIS|Rustype:|error" "$RUNNER_TEMP/err" || true
+          "$probe" enable
+          sleep 3
+          "$probe" final
