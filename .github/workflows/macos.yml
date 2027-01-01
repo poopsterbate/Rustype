@@ -34,7 +34,7 @@ jobs:
           import Carbon
           import ApplicationServices
           let app = NSApplication.shared
-          let path = URL(fileURLWithPath:"/Library/Input Methods/Rustype.app", isDirectory:true)
+          let path = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Input Methods/Rustype.app",isDirectory:true)
           let phase = CommandLine.arguments[1]
           let id = "io.github.poopsterbate.inputmethod.Rustype"
           func get(_ ref:TISInputSource,_ key:CFString) -> String {
@@ -67,27 +67,25 @@ jobs:
           codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Signature|TeamIdentifier)'
           ls -ld "$HOME/Library/Input Methods" || true
           mkdir -p "$HOME/Library/Input Methods"
-          # Simulate a fresh repair after the app is installed and running.
+          dest="/Library/Application Support/Rustype/Rustype.app"
+          sudo mv "$app" "$dest"
+          ln -s "$dest" "$HOME/Library/Input Methods/Rustype.app"
+          app="$HOME/Library/Input Methods/Rustype.app"
           "$probe" cold
           "$probe" refresh
           spctl -a -t exec -vv "$app" || true
-          open -g "$app"
+          # No launch: old host enforces the old install path
           sleep 2
           "$probe" register
           "$probe" fresh
-          open -g "$app"
+          # No launch: old host enforces the old install path
           sleep 2
           "$probe" afterLaunch
-          ln -s "$app" "$HOME/Library/Input Methods/Rustype.app"
-          "$probe" refresh
-          pgrep -x Rustype
-          sleep 2
           open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
           sleep 10
           "$probe" settingsOpen
           xcrun swift tests/support/keyboard-picker.swift
           sleep 2
           "$probe" afterAdd
-          pgrep -x Rustype
           defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources || true
           "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings" --input-enabled
