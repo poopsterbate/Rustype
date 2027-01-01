@@ -41,6 +41,8 @@ jobs:
           src=src.replace('let ls = unsafe { LSRegisterURL(file_url(APP), true) };','eprintln!("Trace URL {}",text(obj!(url,absoluteString)));let ls = if std::env::var_os("SKIP_LS").is_some(){0} else {unsafe { LSRegisterURL(file_url(APP), true) }};')
           src=src.replace('if status != 0 {','eprintln!("Trace status {status}"); if status != 0 {')
           src=src.replace('discovered() || fresh_input_check("--input-discovered")','{let a=discovered();let b=fresh_input_check("--input-discovered");eprintln!("Trace found {a} fresh {b}");a||b}')
+          src=src[:src.index('    let bundle = obj!(class!(NSBundle)')] + '''    if plist(&format!("{APP}/Contents/Info.plist"), "CFBundleIdentifier").as_deref() != Some(INPUT) {return None;}
+          '''+src[src.index('    let entry = user_entry()?;'):]
           p.write_text(src)
           p=Path('mac/test_input.rs')
           src=p.read_text().replace('let _ = yes!(app,setActivationPolicy:0isize);','if phase=="first" { eprintln!("Trace early registration {}", keyboards::register()); return; } let _ = yes!(app,setActivationPolicy:0isize);')
