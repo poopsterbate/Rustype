@@ -66,8 +66,8 @@ fn check_task(tasks: &ITaskFolder, name: &BSTR, settings: Option<&Path>) -> io::
             .Interval(&mut interval)?;
         require(
             Path::new(&path.to_string()) == settings
-                && args.to_string() == "--automatic"
-                && interval.to_string() == "PT15M",
+                && args == "--automatic"
+                && interval == "PT15M",
             "Update task mismatch",
         )
     }

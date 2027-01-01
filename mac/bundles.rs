@@ -29,7 +29,7 @@ pub fn smoke(mut cmd: Command) -> io::Result<()> {
 pub fn components(work: &Path) -> io::Result<()> {
     let json = Command::new("/usr/bin/plutil")
         .args(["-convert", "json", "-o", "-"])
-        .arg(&work)
+        .arg(work)
         .output()?;
     assert!(json.status.success());
     let mut entries: serde_json::Value = serde_json::from_slice(&json.stdout)?;
@@ -39,7 +39,7 @@ pub fn components(work: &Path) -> io::Result<()> {
         item["BundleIsRelocatable"] = false.into();
         item["BundleOverwriteAction"] = "upgrade".into();
     }
-    fs::write(&work, serde_json::to_vec(&entries)?)?;
+    fs::write(work, serde_json::to_vec(&entries)?)?;
     assert!(
         Command::new("/usr/bin/plutil")
             .args(["-convert", "xml1"])
@@ -47,7 +47,7 @@ pub fn components(work: &Path) -> io::Result<()> {
             .status()?
             .success()
     );
-    return Ok(());
+    Ok(())
 }
 pub fn assemble(work: &Path) -> io::Result<()> {
     let key = public_key();

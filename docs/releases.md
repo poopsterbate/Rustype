@@ -28,7 +28,7 @@ cargo verify --preview
    disposable runner logged a successful live engine migration in the
    same PID. Check the log for the old and new version numbers. Download
    **Rustype-mac** from that run and place **Rustype.pkg** in **dist**.
-   Check both embedded executables, permissions, translations and dictionary
+   Check the universal apps and installer hook, permissions, translations and dictionary
    with `cargo run --locked -p rustype-tools --bin inspect-mac -- dist/Rustype.pkg`.
    On the signing machine, use the SHA-256 printed by the build in the run log
    for `cargo publisher sign-mac <digest>`. This produces

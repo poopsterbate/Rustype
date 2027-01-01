@@ -163,6 +163,15 @@ fn main() {
             )
         }
     }
+    let scripts = inflate(
+        MultiGzDecoder::new(&files["RustypeCore.pkg/Scripts"][..]),
+        8_000_000,
+    );
+    slices(
+        cpio(&scripts)["./postinstall"],
+        &["/bin/launchctl", "--first-install"],
+    );
+    println!("Universal executable postinstall hook passed");
     let data = inflate(
         MultiGzDecoder::new(&files["RustypeCore.pkg/Payload"][..]),
         150_000_000,
