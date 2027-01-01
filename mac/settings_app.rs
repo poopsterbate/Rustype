@@ -158,6 +158,26 @@ impl Settings {
         self.show();
         queue::main_thread(|| with(|s| s.register(false)));
     }
+    // TIS caches its enabled list for the life of a process. Only reopen
+    // Settings, and only once. Verification never requests or writes access.
+    fn reopen_for_check(&self, repair: bool) -> bool {
+        sync();
+        let path = text(obj!(bundle(), bundlePath));
+        let check = if repair {
+            "--check-repair"
+        } else {
+            "--check-setup"
+        };
+        if !std::process::Command::new("/usr/bin/open")
+            .args(["-n", &path, "--args", check])
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            return false;
+        }
+        queue::main_thread(|| set!(application(),terminate:NIL));
+        true
+    }
     fn register(&self, repair: bool) {
         self.registration.cancel();
         if !keyboards::enabled() {
@@ -174,7 +194,9 @@ impl Settings {
                 }
                 return;
             }
-            keyboards::enable();
+            if keyboards::enable() && !keyboards::enabled() && self.reopen_for_check(repair) {
+                return;
+            }
         }
         self.check_input(repair, 0);
     }
@@ -193,7 +215,10 @@ impl Settings {
                 self.prepare();
                 self.show();
             }
-            say("Rustype is not enabled", "Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.");
+            say(
+                "Rustype is not enabled",
+                "Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.",
+            );
         } else if repair {
             set!(application(),terminate:NIL);
         } else if self.quick.get() && self.step.get() == 0 && yes!(self.window, isVisible) {
@@ -319,7 +344,11 @@ impl Settings {
                 !enabled
                     || (Path::new(policy::APP).exists()
                         && keyboards::enable()
-                        && (!selected || keyboards::select()))
+                        && if keyboards::enabled() {
+                            !selected || keyboards::select()
+                        } else {
+                            self.reopen_for_check(!selected)
+                        })
             },
         );
         match result {
@@ -665,7 +694,17 @@ fn transfer(lib: &str, path: &str, op: u32, values: &mut [i32]) -> bool {
 unsafe extern "C" {}
 extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
     with(|s| {
-        let post_install = std::env::args().nth(1).as_deref() == Some("--post-install");
+        let arg = std::env::args().nth(1).unwrap_or_default();
+        if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
+            let repair = arg == "--check-repair";
+            if !repair {
+                s.prepare();
+                s.show();
+            }
+            queue::main_thread(move || with(|s| s.check_input(repair, 0)));
+            return;
+        }
+        let post_install = arg == "--post-install";
         match maintenance::launch(on("Started"), post_install) {
             Launch::Setup => s.start_setup(),
             Launch::Repair => queue::main_thread(|| with(|s| s.register(true))),

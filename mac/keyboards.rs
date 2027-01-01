@@ -54,9 +54,10 @@ fn sources(id: Option<&str>) -> SourceList {
 #[allow(dead_code)]
 pub fn ids() -> Vec<String> {
     let list = sources(None);
-    items(list.0).into_iter().map(|s| unsafe {
-        text(TISGetInputSourceProperty(s, kTISPropertyInputSourceID))
-    }).collect()
+    items(list.0)
+        .into_iter()
+        .map(|s| unsafe { text(TISGetInputSourceProperty(s, kTISPropertyInputSourceID)) })
+        .collect()
 }
 pub fn current() -> (String, String) {
     unsafe {
@@ -104,7 +105,8 @@ pub fn enabled() -> bool {
 fn add_input_method() -> bool {
     let domain = ns("com.apple.inputsources");
     let key = ns("AppleEnabledThirdPartyInputSources");
-    if unsafe { CFPreferencesAppValueIsForced(key, domain) || !CFPreferencesAppSynchronize(domain) } {
+    if unsafe { CFPreferencesAppValueIsForced(key, domain) || !CFPreferencesAppSynchronize(domain) }
+    {
         return false;
     }
     let existing = SourceList(unsafe { CFPreferencesCopyAppValue(key, domain) });
@@ -122,7 +124,10 @@ fn add_input_method() -> bool {
             return true;
         }
     }
-    entries.push(dict(&[(bundle, ns(INPUT)), (ns("InputSourceKind"), ns("Keyboard Input Method"))]));
+    entries.push(dict(&[
+        (bundle, ns(INPUT)),
+        (ns("InputSourceKind"), ns("Keyboard Input Method")),
+    ]));
     unsafe {
         CFPreferencesSetAppValue(key, array(&entries), domain);
         if !CFPreferencesAppSynchronize(domain) {
@@ -152,7 +157,14 @@ pub fn enable() -> bool {
         }
     }
     let info = obj!(class!(NSProcessInfo), processInfo);
-    if send!(objc2_foundation::NSOperatingSystemVersion, info, operatingSystemVersion).majorVersion >= 15 {
+    if send!(
+        objc2_foundation::NSOperatingSystemVersion,
+        info,
+        operatingSystemVersion
+    )
+    .majorVersion
+        >= 15
+    {
         return add_input_method();
     }
     let list = sources(Some(INPUT));

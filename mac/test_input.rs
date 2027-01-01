@@ -14,17 +14,24 @@ fn main() {
     #[cfg(target_os = "macos")]
     if std::env::args().nth(1).as_deref() == Some("--installed") {
         assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
-        assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
+        assert_eq!(
+            std::env::var("RUNNER_ENVIRONMENT").as_deref(),
+            Ok("github-hosted")
+        );
         if let Some(phase) = std::env::args().nth(2) {
             cocoa::autoreleasepool(|_| verify(&phase));
         } else {
             for cycle in 1..=2 {
                 for phase in ["add", "check", "removed"] {
                     let status = std::process::Command::new(std::env::current_exe().unwrap())
-                        .args(["--installed", phase]).status().unwrap();
+                        .args(["--installed", phase])
+                        .status()
+                        .unwrap();
                     assert!(status.success(), "cycle {cycle}, {phase}");
                 }
-                println!("Input menu cycle {cycle} passed: enabled once, selected, nihao + Space → 你好, removed.");
+                println!(
+                    "Input menu cycle {cycle} passed: enabled once, selected, nihao + Space → 你好, removed."
+                );
             }
         }
     }
@@ -50,7 +57,7 @@ fn verify(phase: &str) {
             if !event.is_null() {
                 set!(app,sendEvent:event);
             }
-            set!(app,updateWindows);
+            set!(app, updateWindows);
         }
     };
     set!(app, finishLaunching);
@@ -63,7 +70,9 @@ fn verify(phase: &str) {
     let file = std::path::PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("input-ids");
     if phase == "add" {
         assert!(!keyboards::enabled());
-        let before = std::iter::once(keyboards::current().0).chain(keyboards::ids()).collect::<Vec<_>>();
+        let before = std::iter::once(keyboards::current().0)
+            .chain(keyboards::ids())
+            .collect::<Vec<_>>();
         std::fs::write(file, before.join("\n")).unwrap();
         assert!(keyboards::enable());
         return;
@@ -72,39 +81,51 @@ fn verify(phase: &str) {
     let mut previous = before.lines();
     let original = previous.next().unwrap();
     let ids = keyboards::ids();
-    assert!(previous.into_iter().all(|id| ids.iter().any(|current| current == id)));
+    assert!(
+        previous
+            .into_iter()
+            .all(|id| ids.iter().any(|current| current == id))
+    );
     if phase == "check" {
         for _ in 0..25 {
             pump(0.2);
-            if keyboards::enabled() { break }
+            if keyboards::enabled() {
+                break;
+            }
         }
         assert!(keyboards::enabled(), "missing after registration");
         assert!(keyboards::enable());
         assert_eq!(original, keyboards::current().0);
-        assert_eq!(ids.iter().filter(|id| *id == policy::INPUT).count(),1);
+        assert_eq!(ids.iter().filter(|id| *id == policy::INPUT).count(), 1);
         assert!(keyboards::select());
         pump(3.);
         assert!(keyboards::selected());
         // Deliver hardware-key-backed events only to our own NSTextView.
         // NSEvent.keyEvent with synthetic characters skips input methods.
         set!(field,setString:ns(""));
-        for key in [45,34,4,0,31,49] {
-            let event = unsafe { CGEventCreateKeyboardEvent(NIL,key,true) };
+        for key in [45, 34, 4, 0, 31, 49] {
+            let event = unsafe { CGEventCreateKeyboardEvent(NIL, key, true) };
             assert!(!event.is_null());
             set!(app,sendEvent:obj!(class!(NSEvent),eventWithCGEvent:event));
             unsafe { CFRelease(event) }
             pump(0.2);
         }
         pump(1.);
-        assert_eq!(text(obj!(field,string)), "你好");
-        assert!(!yes!(field,hasMarkedText));
+        assert_eq!(text(obj!(field, string)), "你好");
+        assert!(!yes!(field, hasMarkedText));
         assert!(keyboards::switch_away());
         assert!(keyboards::disable());
         pump(0.5);
         assert!(!keyboards::enabled());
     } else {
-        assert!(!keyboards::enabled(), "still enabled in fresh process after removal");
+        assert!(
+            !keyboards::enabled(),
+            "still enabled in fresh process after removal"
+        );
     }
     let settings = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns("com.apple.systempreferences"));
-    assert!(items(settings).is_empty(), "System Settings opened unexpectedly");
+    assert!(
+        items(settings).is_empty(),
+        "System Settings opened unexpectedly"
+    );
 }
