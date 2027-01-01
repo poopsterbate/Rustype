@@ -63,26 +63,11 @@ jobs:
           probe="$RUNNER_TEMP/lookup"
           "$probe" before
           sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
-          sudo python3 - "$app" <<'END'
-          import sys, pathlib, plistlib
-          app=pathlib.Path(sys.argv[1])
-          f=app/'Contents/Info.plist'
-          d=plistlib.loads(f.read_bytes())
-          mid=d['CFBundleIdentifier']+'.Hans'
-          m=dict(TISInputSourceID=mid,TISIntendedLanguage='zh-Hans',tsInputModeCharacterRepertoireKey=['Hans','Hant'],tsInputModeDefaultStateKey=True,tsInputModeIsVisibleKey=True,tsInputModePrimaryInScriptKey=True,tsInputModeScriptKey='smUnicodeScript',tsInputModeMenuIconFileKey='Menu.tiff',tsInputModePaletteIconFileKey='Menu.tiff',tsInputModeAlternateMenuIconFileKey='Menu.tiff')
-          d['ComponentInputModeDict']=dict(tsInputModeListKey={mid:m},tsVisibleInputModeOrderedArrayKey=[mid])
-          trad=d['CFBundleIdentifier']+'.Hant'
-          d['ComponentInputModeDict']['tsInputModeListKey'][trad]=dict(m,TISInputSourceID=trad,TISIntendedLanguage='zh-Hant',tsInputModeDefaultStateKey=False)
-          d['ComponentInputModeDict']['tsVisibleInputModeOrderedArrayKey'].append(trad)
-          d.update(LSUIElement=True,LSBackgroundOnly=False,tsInputMethodCharacterRepertoireKey=['Hans','Hant'])
-          f.write_bytes(plistlib.dumps(d))
-          for file in (app/'Contents/Resources').glob('*.lproj/InfoPlist.strings'):
-              with file.open('a') as t: t.write('"'+mid+'" = "Rustype 全拼";\n')
-          END
-              with file.open('a') as t: t.write('"'+trad+'" = "Rustype 繁體";\n')
-          sudo codesign --force --sign - "$app"
           codesign --verify --deep --strict "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Signature|TeamIdentifier)'
+          ls -ld "$HOME/Library/Input Methods" || true
+          mkdir -p "$HOME/Library/Input Methods"
+          ln -s "$app" "$HOME/Library/Input Methods/Rustype.app"
           "$probe" cold
           "$probe" refresh
           spctl -a -t exec -vv "$app" || true
@@ -100,4 +85,4 @@ jobs:
           sleep 2
           "$probe" afterAdd
           defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources || true
-          "$probe" afterAdd | grep -F 'Rustype.Hans ' | grep 'enabled 1'
+          "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings" --input-enabled
