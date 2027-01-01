@@ -21,11 +21,8 @@ func scan(_ o:AXUIElement,_ depth:Int=0) -> [AXUIElement] {
 func window()->AXUIElement {
     for _ in 0..<24 {
         if let w=(value(app,"AXWindows") as? [AXUIElement])?.first {return w}
-        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.5))
+        Thread.sleep(forTimeInterval:0.5)
     }
-    print("Settings status",settings.processIdentifier,settings.isActive,settings.isHidden,settings.isFinishedLaunching,settings.isTerminated,NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none")
-    print("AX status",kids(app).map{role($0)},value(app,"AXWindows") ?? "no windows" as AnyObject)
-    fflush(stdout)
     fatalError("No Settings window")
 }
 func report(_ phase:String) -> [AXUIElement] {
@@ -57,10 +54,22 @@ if let sheet=list.last(where:{role($0)=="AXSheet"}),let field=scan(sheet).first(
         print("Chinese options",scan(sheet).filter{role($0)=="AXStaticText" && !label($0).hasPrefix("_NS:9|")}.map{label($0)}.prefix(16))
     }
     _=AXUIElementSetAttributeValue(field,"AXFocused" as CFString,kCFBooleanTrue)
-    for query in ["Squirrel","Pinyin","Rustype"] {
+    for query in ["Rustype"] {
     print("Search", AXUIElementSetAttributeValue(field,"AXValue" as CFString, query as CFString).rawValue)
     Thread.sleep(forTimeInterval:1.5)
     list=report("search")
     print("Search results",scan(sheet).filter{role($0)=="AXStaticText"}.map{label($0)}.prefix(15))
 }
     }
+guard let sheet=list.last(where:{role($0)=="AXSheet"}) else {fatalError("no Add sheet")}
+let elements=scan(sheet)
+let names=elements.filter{role($0)=="AXStaticText" && label($0).hasPrefix("_NS:30|")}
+fflush(stdout)
+guard names.count==1,label(names[0]).contains("Rustype") else {fatalError("Rustype missing from actual search results")}
+let cell=value(names[0],"AXParent") as! AXUIElement
+let row=value(cell,"AXParent") as! AXUIElement
+if role(row)=="AXRow" { _=AXUIElementSetAttributeValue(row,"AXSelected" as CFString,kCFBooleanTrue) }
+Thread.sleep(forTimeInterval:0.6)
+guard let add=elements.first(where:{role($0)=="AXButton" && label($0).hasPrefix("Add")}) else { fatalError("No native Add") }
+press(add)
+_ = report("afterAdd")

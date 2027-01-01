@@ -24,8 +24,8 @@ jobs:
           sw_vers
           uname -m
           test ! -e "/Library/Input Methods/Rustype.app"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Rustype.pkg" https://github.com/poopsterbate/Rustype/releases/download/v1.5.4/Rustype.pkg
-          echo "3950d6fb47982048d13d48161053d6c71bc4dcdd8b15e6f0bd4b6a9e210dd1ab  $RUNNER_TEMP/Rustype.pkg" | shasum -a 256 -c -
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Rustype.pkg" https://github.com/poopsterbate/Rustype/releases/download/v1.5.4-mac-test.1/Rustype.pkg
+          echo "a7e54398b7f698dca137dca37ab2b0b01d94adf656530c0e966cdbef786ba5c2  $RUNNER_TEMP/Rustype.pkg" | shasum -a 256 -c -
           app="/Library/Input Methods/Rustype.app"
           csrutil status
           spctl --status || true
@@ -43,18 +43,15 @@ jobs:
           }
           func check(_ label:String){
               let list=TISCreateInputSourceList(nil,true).takeRetainedValue() as! [TISInputSource]
-              let sources=list.filter { get($0,kTISPropertyBundleID).hasPrefix(id) || get($0,kTISPropertyBundleID).contains("Squirrel") }
+              let sources=list.filter { get($0,kTISPropertyBundleID)==id }
               print("Discovery",label,"all",list.count,"matches",sources.count,"AX",AXIsProcessTrusted(),"LS",NSWorkspace.shared.urlForApplication(withBundleIdentifier:id)?.path ?? "-")
               for s in sources {
                   print("Source",get(s,kTISPropertyInputSourceID),get(s,kTISPropertyLocalizedName),"canEnable",get(s,kTISPropertyInputSourceIsEnableCapable),"enabled",get(s,kTISPropertyInputSourceIsEnabled),"canSelect",get(s,kTISPropertyInputSourceIsSelectCapable),"languages",get(s,kTISPropertyInputSourceLanguages).replacingOccurrences(of:"\n",with:""))
               }
           }
-          if phase == "variants" {
-              for root in [path.deletingLastPathComponent(),FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Input Methods")] {
-                  for url in (try? FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:nil)) ?? [] where url.lastPathComponent.hasPrefix("Rustype") || url.lastPathComponent == "Squirrel.app" {
-                      print("TIS registration",url.lastPathComponent,TISRegisterInputSource(url as CFURL))
-                  }
-              }
+          if phase == "refresh" {
+              print("LaunchServices", LSRegisterURL(path as CFURL, true))
+              print("TIS registration",TISRegisterInputSource(path as CFURL))
           }
           check(phase)
           if phase == "register" {
@@ -66,40 +63,23 @@ jobs:
           probe="$RUNNER_TEMP/lookup"
           "$probe" before
           sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
+          sudo python3 - "$app" <<'END'
+          import sys, pathlib, plistlib
+          app=pathlib.Path(sys.argv[1])
+          f=app/'Contents/Info.plist'
+          d=plistlib.loads(f.read_bytes())
+          mid=d['CFBundleIdentifier']+'.Hans'
+          m=dict(TISInputSourceID=mid,TISIntendedLanguage='zh-Hans',tsInputModeCharacterRepertoireKey=['Hans','Hant'],tsInputModeDefaultStateKey=True,tsInputModeIsVisibleKey=True,tsInputModePrimaryInScriptKey=True,tsInputModeScriptKey='smUnicodeScript',tsInputModeMenuIconFileKey='Menu.tiff',tsInputModePaletteIconFileKey='Menu.tiff',tsInputModeAlternateMenuIconFileKey='Menu.tiff')
+          d['ComponentInputModeDict']=dict(tsInputModeListKey={mid:m},tsVisibleInputModeOrderedArrayKey=[mid])
+          f.write_bytes(plistlib.dumps(d))
+          for file in (app/'Contents/Resources').glob('*.lproj/InfoPlist.strings'):
+              with file.open('a') as t: t.write('"'+mid+'" = "Rustype 全拼";\n')
+          END
+          sudo codesign --force --sign - "$app"
           codesign --verify --deep --strict "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Signature|TeamIdentifier)'
-          curl -fsSL --retry 2 -o "$RUNNER_TEMP/Squirrel.pkg" https://github.com/rime/squirrel/releases/download/1.1.2/Squirrel-1.1.2.pkg
-          echo "614746013212937623d5bbab9901e9c43d1ec937aa32307d6b6092a05e308287  $RUNNER_TEMP/Squirrel.pkg" | shasum -a 256 -c -
-          pkgutil --expand-full "$RUNNER_TEMP/Squirrel.pkg" "$RUNNER_TEMP/sq"
-          sq="$(find "$RUNNER_TEMP/sq" -name Squirrel.app -type d -print -quit)"
-          codesign --verify --deep --strict "$sq"
-          codesign -dv "$sq" 2>&1 | grep -E '^(Signature|TeamIdentifier|Authority)'
-          sudo ditto "$sq" "/Library/Input Methods/Squirrel.app"
-          spctl -a -t exec -vv "/Library/Input Methods/Squirrel.app" || true
-          sudo python3 - "$app" "$HOME" <<'END'
-          import os, sys, plistlib, pathlib, shutil, subprocess
-          app = pathlib.Path(sys.argv[1])
-          for suffix,mode,agent,local in [('Chars',False,False,False),('Single',True,True,False),('Mode',True,False,False),('Agent',False,True,False),('Both',True,True,False),('User',False,False,True),('Local',True,True,True)]:
-              dest = (pathlib.Path(sys.argv[2])/'Library/Input Methods' if local else app.parent)/('Rustype'+suffix+'.app')
-              shutil.copytree(app,dest)
-              file=dest/'Contents/Info.plist'
-              d=plistlib.loads(file.read_bytes())
-              bid=d['CFBundleIdentifier']+suffix
-              d.update(CFBundleIdentifier=bid,CFBundleName='Rustype'+suffix,CFBundleDisplayName='Rustype'+suffix,TISInputSourceID=bid,InputMethodConnectionName=bid+'_Connection')
-              if suffix in ('Chars','Single'): d['tsInputMethodCharacterRepertoireKey']=['Hans','Hant']
-              if agent: d.update(LSUIElement=True,LSBackgroundOnly=False)
-              mid=bid+'.Hans'
-              if mode:
-                  m=dict(TISInputSourceID=mid,TISIntendedLanguage='zh-Hans',tsInputModeCharacterRepertoireKey=['Hans','Hant'],tsInputModeDefaultStateKey=True,tsInputModeIsVisibleKey=True,tsInputModePrimaryInScriptKey=True,tsInputModeScriptKey='smUnicodeScript',tsInputModeMenuIconFileKey='Menu.tiff',tsInputModePaletteIconFileKey='Menu.tiff',tsInputModeAlternateMenuIconFileKey='Menu.tiff')
-                  d['ComponentInputModeDict']=dict(tsInputModeListKey={mid:m},tsVisibleInputModeOrderedArrayKey=[mid])
-              file.write_bytes(plistlib.dumps(d))
-              for f in (dest/'Contents/Resources').glob('*.lproj/InfoPlist.strings'):
-                  f.write_text(''.join('"'+key+'" = "Rustype '+suffix+'";\n' for key in ('CFBundleName','CFBundleDisplayName',bid,mid)))
-              subprocess.run(['codesign','-fs','-',str(dest)],check=True)
-              if local: subprocess.run(['chown','-R',str(os.stat(sys.argv[2]).st_uid),str(dest)],check=True)
-          END
-          "$probe" variants
           "$probe" cold
+          "$probe" refresh
           spctl -a -t exec -vv "$app" || true
           open -g "$app"
           sleep 2
@@ -108,11 +88,11 @@ jobs:
           open -g "$app"
           sleep 2
           "$probe" afterLaunch
-          open -a 'System Settings'
-          sleep 6
           open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
           sleep 10
           "$probe" settingsOpen
-          pgrep -x 'System Settings' || true
           xcrun swift tests/support/keyboard-picker.swift
-          /usr/bin/log show --last 3m --info --style compact --predicate '(eventMessage CONTAINS[c] "Rustype" OR eventMessage CONTAINS[c] "Squirrel") AND (process == "amfid" OR process == "syspolicyd" OR process CONTAINS[c] "Keyboard" OR process CONTAINS[c] "inputmethod" OR process == "System Settings" OR process == "TextInputMenuAgent")' | tail -50 || true
+          sleep 2
+          "$probe" afterAdd
+          defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources || true
+          "$probe" afterAdd | grep -F 'Rustype.Hans ' | grep 'enabled 1'
