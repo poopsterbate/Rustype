@@ -58,11 +58,15 @@ jobs:
           xcrun swiftc "$RUNNER_TEMP/lookup.swift" -o "$RUNNER_TEMP/lookup"
           probe="$RUNNER_TEMP/lookup"
           "$probe" before
+          open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
+          sleep 3
           sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
           codesign --verify --deep --strict "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Signature|TeamIdentifier)'
           "$probe" cold
           spctl -a -t exec -vv "$app" || true
+          open -g "$app"
+          sleep 2
           "$probe" register
           "$probe" fresh
           open -g "$app"
@@ -71,4 +75,15 @@ jobs:
           open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
           sleep 4
           "$probe" settingsOpen
+          osascript -l JavaScript <<'END' || true
+          ObjC.import('Carbon')
+          ObjC.bindFunction('TISCreateInputSourceList',['id',['id','bool']])
+          ObjC.bindFunction('TISGetInputSourceProperty',['id',['id','id']])
+          var list=$.TISCreateInputSourceList(null,true), names=[]
+          for (var i=0;i<list.count;i++) {
+              var source=list.objectAtIndex(i), name=ObjC.unwrap($.TISGetInputSourceProperty(source,$("TISPropertyInputSourceID")))
+              if (name && name.indexOf("Rustype")>=0) names.push(name)
+          }
+          "JXA sources " + list.count + " Rustype=" + names.length
+          END
           xcrun swift tests/support/keyboard-picker.swift
