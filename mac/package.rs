@@ -259,7 +259,11 @@ fn universal(work: &Path, name: &str, path: &Path) -> io::Result<()> {
         "-output",
         path
     );
-    run!("lipo", path, "-verify_arch", "arm64", "x86_64");
+    // Xcode 27 parses the second -verify_arch argument as an input file.
+    let archs = output!("lipo", "-archs", path);
+    let mut slices: Vec<_> = archs.split_whitespace().collect();
+    slices.sort_unstable();
+    assert_eq!(slices, ["arm64", "x86_64"], "{}", path.display());
     run!("strip", "-x", path);
     Ok(())
 }
