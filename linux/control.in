@@ -1,0 +1,13 @@
+Package: rustype-ibus
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Rustype contributors <noreply@github.com>
+Homepage: https://github.com/poopsterbate/Rustype
+Depends: ibus (>= 1.5.20), libibus-1.0-5, libglib2.0-0 | libglib2.0-0t64, opencc, libsqlite3-0, libc6 (>= 2.35), libgcc-s1, curl, openssl, ca-certificates
+Recommends: fonts-noto-cjk, fonts-noto-color-emoji
+Installed-Size: @SIZE@
+Description: Offline Pinyin input method for IBus
+ Chinese and English input with local learning, tone marks and offline
+ translations. Uses the desktop's candidate panel and signed updates.

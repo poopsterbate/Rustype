@@ -21,6 +21,7 @@ on:
       - 'build.rs'
       - 'desktop/publisher.xml'
       - 'scripts/tools.rs'
+      - 'scripts/unix_package.rs'
       - 'scripts/Cargo.toml'
       - '.github/workflows/macos.yml'
 permissions:

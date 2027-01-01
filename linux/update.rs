@@ -156,9 +156,5 @@ fn fixture() -> PathBuf {
         .expect("CI fixture")
         .into()
 }
-#[test]
-#[ignore = "runs on a disposable dpkg installation"]
-fn signed_upgrade() -> io::Result<()> {
-    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
-    update(&fixture().join("test.pem"))
-}
+#[cfg(test)]
+mod test_update;

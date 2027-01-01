@@ -1,6 +1,6 @@
 //! Produce both app bundles, the launchd job and localised installer pages.
 use rustype_tools::{public_key, version};
-use std::{fs, io, path::PathBuf};
+use std::{fs, io};
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -8,59 +8,49 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
         .replace('\'', "&#x27;")
 }
-fn main() -> io::Result<()> {
-    let mut args = std::env::args().skip(1);
-    let work = PathBuf::from(args.next().expect("Provide build directory"));
-    use std::process::Command;
-    let mode = args.next();
-    if mode.as_deref() == Some("--pack-path") {
-        println!("{}", rustype_tools::dictionary(&fs::read(work)?).display());
-        return Ok(());
-    }
-    if mode.as_deref() == Some("--smoke") {
-        use std::time::{Duration, Instant};
-        let start = Instant::now();
-        let mut child = Command::new(work).arg("--test").spawn()?;
-        loop {
-            if let Some(status) = child.try_wait()? {
-                assert!(status.success(), "Smoke test failed {status}");
-                return Ok(());
-            }
-            if start.elapsed() > Duration::from_secs(45) {
-                child.kill()?;
-                child.wait()?;
-                panic!("Smoke test timed out")
-            }
-            std::thread::sleep(Duration::from_millis(50))
+use std::{path::Path, process::Command};
+pub fn smoke(mut cmd: Command) -> io::Result<()> {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let mut child = cmd.arg("--test").spawn()?;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            assert!(status.success(), "Smoke test failed {status}");
+            return Ok(());
         }
-    }
-    if mode.as_deref() == Some("--components") {
-        let json = Command::new("/usr/bin/plutil")
-            .args(["-convert", "json", "-o", "-"])
-            .arg(&work)
-            .output()?;
-        assert!(json.status.success());
-        let mut entries: serde_json::Value = serde_json::from_slice(&json.stdout)?;
-        let components = entries.as_array_mut().unwrap();
-        assert!(!components.is_empty());
-        for item in components {
-            item["BundleIsRelocatable"] = false.into();
-            item["BundleOverwriteAction"] = "upgrade".into();
+        if start.elapsed() > Duration::from_secs(45) {
+            child.kill()?;
+            child.wait()?;
+            panic!("Smoke test timed out")
         }
-        fs::write(&work, serde_json::to_vec(&entries)?)?;
-        assert!(
-            Command::new("/usr/bin/plutil")
-                .args(["-convert", "xml1"])
-                .arg(work)
-                .status()?
-                .success()
-        );
-        return Ok(());
+        std::thread::sleep(Duration::from_millis(50))
     }
+}
+pub fn components(work: &Path) -> io::Result<()> {
+    let json = Command::new("/usr/bin/plutil")
+        .args(["-convert", "json", "-o", "-"])
+        .arg(&work)
+        .output()?;
+    assert!(json.status.success());
+    let mut entries: serde_json::Value = serde_json::from_slice(&json.stdout)?;
+    let components = entries.as_array_mut().unwrap();
+    assert!(!components.is_empty());
+    for item in components {
+        item["BundleIsRelocatable"] = false.into();
+        item["BundleOverwriteAction"] = "upgrade".into();
+    }
+    fs::write(&work, serde_json::to_vec(&entries)?)?;
+    assert!(
+        Command::new("/usr/bin/plutil")
+            .args(["-convert", "xml1"])
+            .arg(work)
+            .status()?
+            .success()
+    );
+    return Ok(());
+}
+pub fn assemble(work: &Path) -> io::Result<()> {
     let key = public_key();
-    if mode.as_deref() == Some("--key-only") {
-        return fs::write(work.join("publisher.der"), key);
-    }
     let root = work.join("payload");
     for (is_input, folder, template) in [
         (

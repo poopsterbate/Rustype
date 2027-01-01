@@ -116,8 +116,7 @@ the page and scroll, or drag along the right edge.
 
 Rustype supports **x64 Windows 10 (version 1607 or newer) and Windows 11**.
 [Earlier Windows versions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi) lack APIs that the input method requires.
-Setup uses Windows PowerShell 5.1 for keyboard registration. The desktop utilities
-run as native Windows applications. Optional GitHub pack downloads use the system copy of curl. No separate DirectX,
+Setup, keyboard registration and the desktop utilities run as native Windows applications. Optional GitHub pack downloads use the system copy of curl. No separate DirectX,
 Visual C++, Rust or SQLite installation is necessary.
 
 1. [Download Rustype for Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe).
@@ -396,7 +395,7 @@ Windows 设置中的滚动条跟随当前主题和强调色。可以用滚轮或
 
 ### Windows 安装
 
-支持 **x64 版 Windows 10（1607 或更高版本）和 Windows 11**。[旧版 Windows 缺少必要的系统接口](https://learn.microsoft.com/zh-cn/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi)，安装运行库也无法兼容。安装程序通过 Windows PowerShell 5.1 注册输入法。桌面工具均为原生 Windows 应用。可选的 GitHub 语言包下载使用系统自带的 curl。无需另装 DirectX、Visual C++ 运行库、Rust 或 SQLite。
+支持 **x64 版 Windows 10（1607 或更高版本）和 Windows 11**。[旧版 Windows 缺少必要的系统接口](https://learn.microsoft.com/zh-cn/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi)，安装运行库也无法兼容。安装、输入法注册和桌面工具均使用原生 Windows 程序。可选的 GitHub 语言包下载使用系统自带的 curl。无需另装 DirectX、Visual C++ 运行库、Rust 或 SQLite。
 
 1. [下载 Rustype Windows 版](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)，运行 `RustypeSetup.exe`，点击「安装」，按提示授予管理员权限。
 2. 安装完成后，同一窗口会进入快速设置。首次安装会尝试切换到 Rustype。在试打框输入 `nihao`，按空格即可打出「你好」。如果没有切换，请按 **Win + 空格** 选择 **Rustype 全拼**。安装不会更改 Windows 默认输入法，后台更新也不会切换键盘。
@@ -517,11 +516,11 @@ cargo test --workspace --locked --release --lib -- --include-ignored
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
 ```
 
-On macOS, use Xcode command line tools, Python 3 and Rust stable. The
+On macOS, use Xcode command line tools and Rust stable. The
 script builds both architectures, runs native smoke tests and creates
 `dist/Rustype.pkg`.
 
-在 macOS 上安装 Xcode 命令行工具、Python 3 和 Rust 稳定版，运行以下命令构建通用安装包并执行基础测试。
+在 macOS 上安装 Xcode 命令行工具和 Rust 稳定版，运行以下命令构建通用安装包并执行基础测试。
 
 ```sh
 rustup target add aarch64-apple-darwin x86_64-apple-darwin

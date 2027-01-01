@@ -1,4 +1,6 @@
 //! Explicit release test entry point. Never bundled with the product.
+#[cfg(windows)]
+mod windows_checks;
 #[cfg(not(windows))]
 fn main() {}
 #[cfg(windows)]
@@ -9,6 +11,12 @@ fn main() -> std::io::Result<()> {
         path::Path,
     };
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["--package"] {
+        return windows_checks::package();
+    }
+    if args == ["--instances"] {
+        return windows_checks::instances();
+    }
     let online = args.iter().any(|s| s == "--published");
     let install = args.iter().any(|s| s == "--install");
     let pin = include_str!("../desktop/publisher.xml");

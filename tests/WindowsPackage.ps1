@@ -1,34 +1,6 @@
 #Requires -Version 5.1
-# Inspect the payload, then run the native host's non-installing startup check.
-$ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    $expected=@('Rustype-x64.dll','Rustype-x86.dll','RustypeEngine-x64.dll','RustypeEngine-x86.dll',
-        'Rustype.dat','RustypeSettings.exe','RustypeMaintenance.exe','Rustype.ico','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md',
-        'CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')
-    $seen=@{}
-    $utf8=[Text.UTF8Encoding]::new($false,$true)
-    $lines=[IO.File]::ReadAllLines("$PWD\locales\ui.tsv",$utf8)
-    $keys=@{}
-    foreach($line in $lines) {
-        $row=$line.Split([char]9)
-        if($row.Length -ne 3 -or $row -contains '' -or $keys.ContainsKey($row[0])){throw "Invalid translation $line"}
-        $keys[$row[0]]=$true
-    }
-    $setup="$PWD\dist\RustypeSetup.exe"
-    $app="$PWD\dist\RustypeMaintenance.exe"
-    $info=(Get-Item -LiteralPath $app).VersionInfo
-    if($info.FileDescription -ne 'Rustype Maintenance'){throw 'Missing native maintenance helper'}
-    $table=(& $app --test | Out-String).Trim()
-    if($LASTEXITCODE -or $table -ne (Get-FileHash 'locales\ui.tsv').Hash){throw 'Maintenance self-test or translations failed'}
-    foreach($file in 'RustypeSettings.exe','RustypeSetup.exe'){
-        $path="$PWD\dist\$file"
-        if($info.FileVersion -ne (Get-Item $path).VersionInfo.FileVersion){throw 'Desktop version mismatch'}
-        $p=Start-Process -FilePath $path -ArgumentList '--check' -WindowStyle Hidden -PassThru
-        if(!$p.WaitForExit(30000) -or $p.ExitCode){throw "Native UI check failed for $file ($($p.ExitCode))"}
-    }
-    $p=Start-Process -FilePath $setup -ArgumentList '--check-package' -WindowStyle Hidden -PassThru
-    if(!$p.WaitForExit(30000) -or $p.ExitCode){throw 'Payload differs from staged files.'}
-    "Windows installer verified. $($expected.Count) files, $($keys.Count) UTF-8 translation rows."
-    'Native installer, Settings, maintenance adapter and compressed payload passed.'
-}finally{Pop-Location}
+    cargo run --quiet --release --locked -p rustype-desktop --bin rustype-verify -- --package
+    if($LASTEXITCODE){throw 'Windows package verification failed'}
+} finally {Pop-Location}

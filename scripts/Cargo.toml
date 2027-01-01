@@ -19,8 +19,8 @@ sha2 = "0.10"
 path = "tools.rs"
 
 [[bin]]
-name = "bundles"
-path = "../mac/bundles.rs"
+name = "unix-package"
+path = "unix_package.rs"
 
 [[bin]]
 name = "inspect-mac"

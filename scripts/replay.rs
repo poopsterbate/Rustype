@@ -60,7 +60,11 @@ fn read(path: &str, digest: &str) -> IndexMap<String, String> {
     passages(&text)
 }
 fn main() {
-    let a: Vec<_> = std::env::args().skip(1).collect();
+    let mut a: Vec<_> = std::env::args().skip(1).collect();
+    let measure = a.first().is_some_and(|s| s == "--measure");
+    if measure {
+        a.remove(0);
+    }
     assert!(
         matches!(a.len(), 1 | 3),
         "Supply test, optionally followed by dev and train."
@@ -97,8 +101,92 @@ fn main() {
     let lines = lines.replace('\n', "\r\n");
     fs::write(out.join("ud.txt"), lines).unwrap();
     fs::copy("docs/benchmark-cases.txt", out.join("cases.txt")).unwrap();
+    if measure {
+        benchmark(out, expected).unwrap()
+    }
 }
 #[test]
 fn tones() {
     assert_eq!(normalize("Lǜ’āN"), "lvan")
+}
+
+fn benchmark(out: &Path, full: (usize, usize)) -> std::io::Result<()> {
+    use std::{
+        process::{Command, Stdio},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+    let build = Command::new("cargo")
+        .args([
+            "build",
+            "--release",
+            "--locked",
+            "-p",
+            "rustype",
+            "--example",
+            "replay",
+            "--features",
+            "shared-data",
+            "--message-format",
+            "json-render-diagnostics",
+        ])
+        .stderr(Stdio::inherit())
+        .output()?;
+    assert!(build.status.success(), "Could not build replay engine");
+    let dir = std::env::current_dir()?.join(out).join(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+            .to_string(),
+    );
+    fs::create_dir(&dir)?;
+    let profile = dir.join("isolated");
+    fs::create_dir(&profile)?;
+    for file in ["cases.txt", "ud.txt"] {
+        fs::copy(out.join(file), dir.join(file))?;
+    }
+    fs::copy(
+        rustype_tools::dictionary(&build.stdout),
+        dir.join("Rustype.dat"),
+    )?;
+    let exe = dir.join("replay.exe");
+    fs::copy("target/release/examples/replay.exe", &exe)?;
+    for (name, counts) in [("full", full), ("short", (40, 3720))] {
+        let mut replay = Command::new(&exe);
+        replay
+            .current_dir(&dir)
+            .env("LOCALAPPDATA", &profile)
+            .stderr(Stdio::inherit());
+        if name == "full" {
+            replay.arg("--ud");
+        }
+        let output = replay.output()?;
+        assert!(output.status.success(), "Replay failed: {name}");
+        fs::write(dir.join(format!("{name}.tsv")), &output.stdout)?;
+        let (mut total, mut first, mut five) = (0, 0, 0);
+        let mut times = Vec::new();
+        for line in std::str::from_utf8(&output.stdout).unwrap().lines() {
+            let cols: Vec<_> = line.split('\t').collect();
+            match cols[0] {
+                "TIME" => times.push(cols[5].parse::<u64>().unwrap()),
+                "RESULT" => {
+                    total += 1;
+                    let choices = cols[4].split('|').collect::<Vec<_>>();
+                    first += usize::from(choices[0] == cols[3]);
+                    five += usize::from(choices.contains(&cols[3]));
+                }
+                _ => {}
+            }
+        }
+        let n = times.len();
+        assert_eq!((total, n), counts);
+        times.sort_unstable();
+        let median = (times[(n - 1) / 2] + times[n / 2]) as f64 / 2000.;
+        let p95 = times[(95 * n).div_ceil(100) - 1] as f64 / 1000.;
+        println!(
+            "{name}, {n} keys, first {first}/{total}, within five {five}/{total}, median {median} us, p95 {p95} us"
+        );
+    }
+    println!("Results saved under {}", dir.display());
+    Ok(())
 }

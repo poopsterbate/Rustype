@@ -2,7 +2,12 @@
 # Only on a disposable CI machine. Never touch a desktop's active keyboard.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && $EUID == 0 ]]
-bash linux/test-update.sh
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+install -m700 dist/verify-linux "$work/verify"
+RUSTYPE_FIXTURE="$work" "$work/verify" --ignored --exact test_update::signed_upgrade --nocapture
+rm -rf -- "$work"
+trap - EXIT
 rustype-ibus --version
 ldd /usr/lib/rustype/engine-*.so
 useradd --create-home rustypetest

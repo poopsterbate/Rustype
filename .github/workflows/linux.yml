@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, linux/ibus]
-    paths: ['linux/**', 'src/**', 'native/languages.rs', 'build.rs', 'Cargo.*', 'data/**', 'desktop/publisher.xml', 'scripts/tools.rs', 'scripts/Cargo.toml', 'mac/bundles.rs', 'examples/artwork.rs', 'scripts/mark.txt', '.github/workflows/linux.yml']
+    paths: ['linux/**', 'src/**', 'native/languages.rs', 'build.rs', 'Cargo.*', 'data/**', 'desktop/publisher.xml', 'scripts/tools.rs', 'scripts/Cargo.toml', 'scripts/unix_package.rs', 'examples/artwork.rs', 'scripts/mark.txt', '.github/workflows/linux.yml']
 permissions:
   contents: read
 jobs:

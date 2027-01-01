@@ -88,7 +88,7 @@ The three comparison engines are anonymized. These versions and configuration de
 
 ## Replay Rustype on Windows
 
-Use the [Windows build prerequisites](guide.md#build--构建) plus Python 3.10 or newer. Download the original test file linked above, preserving its bytes. From the project root run the following in PowerShell.
+Use the [Windows build prerequisites](guide.md#build--构建). Download the original test file linked above, preserving its bytes. From the project root run the following in PowerShell.
 
 ```powershell
 .\scripts\Replay.ps1 -InputFile .\zh_gsdsimp-ud-test.conllu
