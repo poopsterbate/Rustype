@@ -222,10 +222,8 @@ impl Settings {
                 }
                 return;
             }
-            // Launch Services needs the installed bundle before the system
-            // builds its list. Do this only after the user agrees.
-            self.start_host();
             keyboards::enable();
+            self.start_host();
             // A rejected synchronization can still leave a stale TIS cache.
             if !keyboards::enabled() && self.reopen_for_check(repair) {
                 return;
@@ -234,6 +232,15 @@ impl Settings {
         self.check_input(repair, 0, false);
     }
     fn approve_in_settings(&self) {
+        if !Self::fresh_input_check("--input-discovered") {
+            self.awaiting_approval.set(false);
+            self.draw();
+            say(
+                "Rustype is not enabled",
+                "macOS has not registered the Rustype keyboard. Choose Add Rustype to retry registration. You can finish setup without enabling it.",
+            );
+            return;
+        }
         self.awaiting_approval.set(true);
         self.selected.set(false);
         self.draw();
@@ -249,6 +256,11 @@ impl Settings {
             self.check_approval(false);
         }
     }
+    fn fresh_input_check(arg: &str) -> bool {
+        std::env::current_exe()
+            .and_then(|exe| std::process::Command::new(exe).arg(arg).status())
+            .is_ok_and(|s| s.success())
+    }
     fn check_approval(&self, explicit: bool) {
         if !self.awaiting_approval.get() || !self.quick.get() {
             return;
@@ -260,21 +272,15 @@ impl Settings {
         }
         // A fresh read-only process sees changes made in System Settings
         // even if the current process still has its original keyboard list.
-        if std::env::current_exe()
-            .and_then(|exe| {
-                std::process::Command::new(exe)
-                    .arg("--input-enabled")
-                    .status()
-            })
-            .is_ok_and(|s| s.success())
-            && self.reopen_for_check(false)
-        {
+        if Self::fresh_input_check("--input-enabled") && self.reopen_for_check(false) {
             return;
         }
         if explicit {
+            self.awaiting_approval.set(false);
+            self.draw();
             say(
                 "Rustype is not enabled",
-                "If Rustype is missing, quit and reopen System Settings. Choose Keyboard → Text Input → Edit → + and look under Chinese, Simplified. You can finish setup now and add the keyboard later.",
+                "If Rustype is missing from the list, quit System Settings and choose Add Rustype to retry registration. You can finish setup without enabling it.",
             );
         }
     }
@@ -886,6 +892,9 @@ pub fn run() -> i32 {
     let app = application();
     if arg == "--input-enabled" {
         return if keyboards::enabled() { 0 } else { 1 };
+    }
+    if arg == "--input-discovered" {
+        return if keyboards::discovered() { 0 } else { 1 };
     }
     style::register();
     let mut window = ClassBuilder::new(c"PickerWindow", class!(NSWindow)).unwrap();

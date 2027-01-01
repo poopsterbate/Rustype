@@ -118,6 +118,22 @@ fn verify(phase: &str) {
             .chain(keyboards::ids())
             .collect::<Vec<_>>();
         std::fs::write(file, before.join("\n")).unwrap();
+        assert!(
+            keyboards::register(),
+            "registration did not resolve Rustype"
+        );
+        assert!(
+            std::process::Command::new(
+                "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings"
+            )
+            .arg("--input-discovered")
+            .status()
+            .unwrap()
+            .success(),
+            "fresh client could not discover the disabled keyboard"
+        );
+        assert!(!keyboards::enabled(), "registration enabled the keyboard");
+        assert_eq!(before[0], keyboards::current().0);
         assert!(keyboards::enable());
         return;
     }

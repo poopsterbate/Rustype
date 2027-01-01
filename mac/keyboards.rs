@@ -4,6 +4,10 @@ use crate::{
     policy::{APP, INPUT, other_pinyin},
 };
 use std::collections::BTreeMap;
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn LSRegisterURL(url: Id, update: bool) -> i32;
+}
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
     static kTISPropertyInputSourceCategory: Id;
@@ -140,19 +144,36 @@ fn add_input_method() -> bool {
     true
 }
 
-fn register() -> bool {
+// Discovery includes disabled keyboards. Only a selectable source with both
+// identifiers matching the installed IME is a useful candidate for Add.
+pub fn discovered() -> bool {
+    let list = sources(Some(INPUT));
+    items(list.0).into_iter().any(|item| {
+        ours(item)
+            && flag(item, unsafe { kTISPropertyInputSourceIsSelectCapable })
+            && flag(item, unsafe { kTISPropertyInputSourceIsEnableCapable })
+    })
+}
+
+pub fn register() -> bool {
     let url = file_url(APP);
     let bundle = obj!(class!(NSBundle),bundleWithURL:url);
     if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
         return false;
     }
-    // A same-version reinstall can leave a disabled record for the old
-    // bundle in TIS. Register the installed URL even when that ID is known.
+    // Refresh the exact installed URL, including same-version replacements.
+    // Launch Services and Text Input Sources maintain separate records.
+    let ls = unsafe { LSRegisterURL(url, true) };
+    if ls != 0 {
+        eprintln!("Rustype: LSRegisterURL returned {ls}");
+    }
     let status = unsafe { TISRegisterInputSource(url) };
     if status != 0 {
         eprintln!("Rustype: TISRegisterInputSource returned {status}");
     }
-    true
+    // A zero status can still leave this client with a stale list. Do not
+    // create a preference entry for a keyboard we cannot actually resolve.
+    discovered()
 }
 
 pub fn enable() -> bool {
