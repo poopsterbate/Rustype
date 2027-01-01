@@ -141,10 +141,13 @@ enum Event {
     Next,
     Welcome,
     Web(&'static str),
+    TogglePinyin,
     Keyboard(usize),
+    RemoveAll,
+    ReviewPage(usize),
     KeyboardPage(usize),
     CancelRemoval,
-    ConfirmRemoval(usize),
+    ConfirmRemoval(keyboards::Target),
     Backup(i32),
     SaveSource,
     Check,
@@ -229,7 +232,8 @@ struct App {
     active: bool,
     keyboards: Vec<keyboards::Choice>,
     keyboard_page: usize,
-    confirming: Option<usize>,
+    confirming: Option<keyboards::Target>,
+    restore_pinyin: Option<bool>,
     keyboard_error: bool,
 }
 impl App {
@@ -268,6 +272,7 @@ impl App {
             keyboards: vec![],
             keyboard_page: 0,
             confirming: None,
+            restore_pinyin: None,
             keyboard_error: false,
         };
         app.reload();

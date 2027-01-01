@@ -37,8 +37,8 @@ pub fn active(mgr: &ITfInputProcessorProfileMgr) -> bool {
         && p.guidProfile == PINYIN
 }
 
-pub fn change(tip: &str, remove: bool) -> bool {
-    // InstallLayoutOrTip has no import library. Restrict lookup to System32.
+// input.dll has no import library. Resolve exports only from System32.
+fn input<T>(run: impl FnOnce(windows_sys::Win32::Foundation::HMODULE) -> Option<T>) -> Option<T> {
     unsafe {
         let dll = LoadLibraryExW(
             w!("input.dll"),
@@ -46,16 +46,60 @@ pub fn change(tip: &str, remove: bool) -> bool {
             LOAD_LIBRARY_SEARCH_SYSTEM32,
         );
         if dll.is_null() {
-            return false;
+            return None;
         }
-        let ok = GetProcAddress(dll, c"InstallLayoutOrTip".as_ptr().cast()).is_some_and(|f| {
-            type Install = unsafe extern "system" fn(*const u16, u32) -> i32;
-            let install: Install = std::mem::transmute(f);
-            install(crate::wide(tip).as_ptr(), u32::from(remove)) != 0
-        });
+        let result = run(dll);
         FreeLibrary(dll);
-        ok
+        result
     }
+}
+
+pub fn change(tip: &str, remove: bool) -> bool {
+    input(|dll| unsafe {
+        let f = GetProcAddress(dll, c"InstallLayoutOrTip".as_ptr().cast())?;
+        type Install = unsafe extern "system" fn(*const u16, u32) -> i32;
+        let install: Install = std::mem::transmute(f);
+        Some(install(crate::wide(tip).as_ptr(), u32::from(remove)) != 0)
+    })
+    .unwrap_or(false)
+}
+
+// LAYOUTORTIPPROFILE from EnumEnabledLayoutOrTip. Unlike a raw HKL, szId
+// retains the language the user associated with a keyboard layout.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct LayoutOrTip {
+    pub kind: u32,
+    pub lang: u16,
+    pub class: GUID,
+    pub profile: GUID,
+    pub category: GUID,
+    pub substitute: u32,
+    pub flags: u32,
+    pub id: [u16; 260],
+}
+const _: () = assert!(size_of::<LayoutOrTip>() == 584);
+
+pub fn input_list() -> Option<Vec<LayoutOrTip>> {
+    use std::ptr::{null, null_mut};
+    input(|dll| unsafe {
+        type List = unsafe extern "system" fn(
+            *const u16,
+            *const u16,
+            *const u16,
+            *mut LayoutOrTip,
+            u32,
+        ) -> u32;
+        let f = GetProcAddress(dll, c"EnumEnabledLayoutOrTip".as_ptr().cast())?;
+        let list: List = std::mem::transmute(f);
+        let count = list(null(), null(), null(), null_mut(), 0);
+        if !(1..=4096).contains(&count) {
+            return None;
+        }
+        let mut entries = vec![std::mem::zeroed(); count as usize];
+        let copied = list(null(), null(), null(), entries.as_mut_ptr(), count);
+        (copied == count).then_some(entries)
+    })
 }
 
 pub fn rustype(remove: bool) -> bool {

@@ -1,5 +1,6 @@
 use super::*;
 use Event::*;
+use keyboards::Target;
 use pages::languages;
 use std::cell::RefCell;
 const STYLE: u32 = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
@@ -8,7 +9,14 @@ thread_local! {static CURRENT:RefCell<Option<App>>=const{RefCell::new(None)};}
 impl App {
     unsafe fn fit(&mut self) {
         (self.width, self.height) = if let Some(step) = self.removal {
-            (512, if step == Removal::Confirm { 202 } else { 324 })
+            (
+                512,
+                match step {
+                    Removal::Confirm if self.restore_pinyin.is_some() => 262,
+                    Removal::Confirm => 202,
+                    _ => 324,
+                },
+            )
         } else if self.setup {
             (618, 436)
         } else if self.quick {
@@ -156,6 +164,15 @@ impl App {
         KillTimer(self.hwnd, 1);
         match (task, result) {
             (Task::UninstallApp, Ok(_)) => {
+                // Only after successful removal, in the original user's session.
+                // An elevated helper may be running under a different account.
+                if self.restore_pinyin == Some(true) {
+                    self.status = if keyboards::restore(&keyboards::Choice::microsoft().id) {
+                        "Microsoft Pinyin is available. Your preferences and learned words were kept."
+                    } else {
+                        "Couldn’t confirm Microsoft Pinyin. Add it in Windows language settings."
+                    }.into();
+                }
                 self.removal = Some(Removal::Complete);
                 self.navigate(0);
                 self.focus = Some(0);
@@ -247,11 +264,23 @@ impl App {
             match action {
                 ConfirmRemoval(i) if i == index => {
                     self.navigate(3);
-                    if let Some(item) = self.keyboards.get_mut(i)
-                        && !item.removed
-                    {
-                        self.keyboard_error = !item.change();
-                    }
+                    self.keyboard_error = !keyboards::remove(&mut self.keyboards, i);
+                }
+                ReviewPage(page)
+                    if index == Target::All
+                        && page
+                            < self
+                                .keyboards
+                                .iter()
+                                .filter(|k| !k.removed)
+                                .count()
+                                .div_ceil(5) =>
+                {
+                    self.keyboard_page = page;
+                    self.buttons.clear();
+                    self.focus = Some(0);
+                    self.hover = None;
+                    self.invalidate();
                 }
                 CancelRemoval | Back | Next => self.navigate(3),
                 _ => {}
@@ -358,6 +387,13 @@ impl App {
             Exit => {
                 PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
             }
+            TogglePinyin => {
+                if self.removal == Some(Removal::Confirm)
+                    && let Some(restore) = &mut self.restore_pinyin
+                {
+                    *restore = !*restore;
+                }
+            }
             Uninstall if self.removal == Some(Removal::Confirm) => {
                 self.spawn(Task::UninstallApp, removal::uninstall)
             }
@@ -414,19 +450,32 @@ impl App {
             Keyboard(index) if self.quick && self.page == 3 && index < self.keyboards.len() => {
                 self.navigate(3);
                 if self.keyboards[index].removed {
-                    self.keyboard_error = !self.keyboards[index].change();
+                    let restored = keyboards::restore(&self.keyboards[index].id);
+                    self.keyboards[index].removed = !restored;
+                    self.keyboard_error = !restored;
                 } else {
-                    self.confirming = Some(index);
+                    self.confirming = Some(Target::One(index));
                     self.focus = Some(0); // Cancel is the default action.
                 }
             }
+            RemoveAll
+                if self.quick
+                    && self.page == 3
+                    && self.keyboards.iter().any(|item| !item.removed) =>
+            {
+                self.navigate(3);
+                self.keyboard_page = 0;
+                self.confirming = Some(Target::All);
+                self.focus = Some(0);
+            }
             KeyboardPage(page)
-                if self.quick && self.page == 3 && page * 4 < self.keyboards.len() =>
+                if self.quick && self.page == 3 && page * 3 < self.keyboards.len() =>
             {
                 self.keyboard_page = page;
                 self.navigate(3);
             }
-            Keyboard(_) | KeyboardPage(_) | ConfirmRemoval(_) | CancelRemoval => {}
+            Keyboard(_) | RemoveAll | ReviewPage(_) | KeyboardPage(_) | ConfirmRemoval(_)
+            | CancelRemoval => {}
             SaveSource => {
                 let mut buf = [0; 1024];
                 let n = GetWindowTextW(self.edit, buf.as_mut_ptr(), 1024);
@@ -842,6 +891,7 @@ pub fn run() -> i32 {
         }
         let mut app = App::new(setup, testing || probe);
         if removing {
+            app.restore_pinyin = keyboards::offer_pinyin().then_some(false);
             app.removal = Some(Removal::Confirm);
             app.focus = Some(0);
         }
@@ -861,26 +911,41 @@ pub fn run() -> i32 {
                 app.prefs.insert("Language", lang);
                 for mode in 1..=2 {
                     app.prefs.insert("Theme", mode);
-                    for page in 0..if setup { 1 } else { 15 } {
+                    for page in 0..if setup { 1 } else { 16 } {
                         app.removal = match page {
                             12 => Some(Removal::Confirm),
                             13 => Some(Removal::Complete),
                             14 => Some(Removal::Failed),
                             _ => None,
                         };
-                        app.quick = matches!(page, 5..=7 | 9..=11);
+                        app.quick = matches!(page, 5..=7 | 9..=11 | 15);
                         app.page = match page {
                             12..=14 => 0,
                             8 => 5,
-                            9..=11 => 3,
+                            9..=11 | 15 => 3,
                             _ => page % 5,
                         };
                         app.keyboards.clear();
-                        app.confirming = (page == 10).then_some(0);
+                        app.confirming = (page == 10).then_some(Target::One(0));
+                        app.restore_pinyin = (page == 12).then_some(false);
                         if (9..=11).contains(&page) {
                             let mut profile = keyboards::Choice::microsoft();
                             profile.removed = page == 11;
                             app.keyboards.push(profile);
+                        }
+                        if page == 9 || page == 15 {
+                            if page == 15 {
+                                app.confirming = Some(Target::All);
+                                app.keyboards.push(keyboards::Choice::microsoft());
+                            }
+                            for (name, region) in
+                                [("倉頡", "zh-TW"), ("速成", "zh-HK"), ("Wubi", "zh-CN")]
+                            {
+                                let mut example = keyboards::Choice::microsoft();
+                                example.name = name.into();
+                                example.region = region.into();
+                                app.keyboards.push(example);
+                            }
                         }
                         app.fit();
                         let path = args.get(1).map(|dir| {
@@ -893,7 +958,7 @@ pub fn run() -> i32 {
                         if app.removal.is_some() {
                             let events = app.buttons.iter().map(|b| b.event).collect::<Vec<_>>();
                             let expected: &[Event] = match page {
-                                12 => &[Exit, Uninstall],
+                                12 => &[Exit, Uninstall, TogglePinyin],
                                 13 => &[Exit, RestartExplorer],
                                 _ => &[Exit],
                             };
@@ -910,7 +975,7 @@ pub fn run() -> i32 {
                                         ..
                                     },
                                     Button {
-                                        event: ConfirmRemoval(0),
+                                        event: ConfirmRemoval(Target::One(0)),
                                         ..
                                     },
                                 ]
@@ -918,7 +983,27 @@ pub fn run() -> i32 {
                         {
                             return 5;
                         }
-                        if page == 9 && !app.buttons.iter().any(|b| b.event == Keyboard(0)) {
+                        if page == 15
+                            && !matches!(
+                                app.buttons.as_slice(),
+                                [
+                                    Button {
+                                        event: CancelRemoval,
+                                        ..
+                                    },
+                                    Button {
+                                        event: ConfirmRemoval(Target::All),
+                                        ..
+                                    }
+                                ]
+                            )
+                        {
+                            return 5;
+                        }
+                        if page == 9
+                            && (!app.buttons.iter().any(|b| b.event == Keyboard(0))
+                                || !app.buttons.iter().any(|b| b.event == RemoveAll))
+                        {
                             return 5;
                         }
                         if app.buttons.is_empty()
@@ -1019,10 +1104,22 @@ fn removal_actions_on_hidden_window() {
         for lang in 1..=3 {
             app.prefs.insert("Language", lang);
             app.removal = Some(Removal::Confirm);
+            app.restore_pinyin = None;
             app.focus = Some(0);
             app.fit();
             app.paint(dc, None);
+            assert_eq!(app.buttons.len(), 2);
             assert!(app.buttons[0].event == Exit && app.buttons[1].event == Uninstall);
+            app.restore_pinyin = Some(false);
+            app.fit();
+            app.paint(dc, None);
+            assert!(app.buttons[2].event == TogglePinyin);
+            app.focus = Some(2);
+            app.key(VK_SPACE);
+            assert_eq!(app.restore_pinyin, Some(true));
+            app.key(VK_SPACE);
+            assert_eq!(app.restore_pinyin, Some(false));
+            app.focus = Some(0);
             app.key(VK_RETURN);
             assert!(closed() && app.work.is_none());
             app.spawn(Task::UninstallApp, || Ok(String::new()));
@@ -1047,6 +1144,24 @@ fn removal_actions_on_hidden_window() {
             app.key(VK_ESCAPE);
             assert!(closed());
         }
+        app.removal = None;
+        app.quick = true;
+        app.navigate(3);
+        app.keyboards = (0..7).map(|_| keyboards::Choice::microsoft()).collect();
+        app.fit();
+        app.click(RemoveAll);
+        assert!(app.confirming == Some(Target::All));
+        app.paint(dc, None);
+        assert!(app.buttons[0].event == CancelRemoval && app.focus == Some(0));
+        app.click(ReviewPage(1));
+        assert_eq!(app.keyboard_page, 1);
+        app.paint(dc, None);
+        app.key(VK_RETURN);
+        assert!(app.confirming.is_none());
+        assert!(app.keyboards.iter().all(|k| !k.removed));
+        app.click(RemoveAll);
+        app.key(VK_ESCAPE);
+        assert!(app.confirming.is_none());
         app.clear_fonts();
         DeleteObject(app.brush);
         ReleaseDC(hwnd, dc);

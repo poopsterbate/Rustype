@@ -77,6 +77,41 @@ impl Keys {
     }
 }
 unsafe fn dispatch(keys: &Keys, k: u8) -> Result<std::time::Duration> {
+    // A hidden RichEdit still inherits the desktop's Caps Lock and modifiers.
+    // Model an unmodified test key on this thread only, then restore its state.
+    struct ThreadKeys([u8; 256]);
+    impl Drop for ThreadKeys {
+        fn drop(&mut self) {
+            unsafe {
+                SetKeyboardState(self.0.as_ptr());
+            }
+        }
+    }
+    let _restore = if matches!(keys, Keys::Local(..)) {
+        let mut original = [0; 256];
+        assert_ne!(GetKeyboardState(original.as_mut_ptr()), 0);
+        let mut neutral = original;
+        for vk in [
+            VK_CAPITAL,
+            VK_SHIFT,
+            VK_LSHIFT,
+            VK_RSHIFT,
+            VK_CONTROL,
+            VK_LCONTROL,
+            VK_RCONTROL,
+            VK_MENU,
+            VK_LMENU,
+            VK_RMENU,
+            VK_LWIN,
+            VK_RWIN,
+        ] {
+            neutral[vk as usize] = 0;
+        }
+        assert_ne!(SetKeyboardState(neutral.as_ptr()), 0);
+        Some(ThreadKeys(original))
+    } else {
+        None
+    };
     let vk = WPARAM(k as usize);
     let flags = LPARAM(1 | ((MapVirtualKeyW(k.into(), MAPVK_VK_TO_VSC) as isize) << 16));
     let start = std::time::Instant::now();

@@ -62,7 +62,9 @@ impl Canvas<'_> {
         }
     }
     fn action(&mut self, x: i32, y: i32, w: i32, h: i32, event: Event) -> (bool, bool) {
-        if self.app.confirming.is_some() && !matches!(event, CancelRemoval | ConfirmRemoval(_)) {
+        if self.app.confirming.is_some()
+            && !matches!(event, CancelRemoval | ConfirmRemoval(_) | ReviewPage(_))
+        {
             return (false, false);
         }
         let n = self.app.buttons.len();
@@ -177,6 +179,50 @@ impl Canvas<'_> {
                 false,
             );
         }
+    }
+    fn switch(&mut self, x: i32, y: i32, w: i32, on: bool, event: Event) {
+        let p = self.app.colors;
+        let right = x + w - 16;
+        let (hot, focus) = self.action(x, y, w, 58, event);
+        self.label(
+            right - 112,
+            y + 12,
+            60,
+            38,
+            if on { "On" } else { "Off" },
+            13,
+            false,
+            p.muted,
+            true,
+        );
+        let fill = if on { p.accent } else { p.side };
+        self.panel(
+            right - 45,
+            y + 20,
+            45,
+            23,
+            12,
+            fill,
+            if focus || hot || on {
+                p.accent
+            } else {
+                p.muted
+            },
+        );
+        let knob = if on {
+            if dark(fill) { 0xffffff } else { 0x15202b }
+        } else {
+            p.muted
+        };
+        self.panel(
+            if on { right - 20 } else { right - 41 },
+            y + 24,
+            15,
+            15,
+            8,
+            knob,
+            knob,
+        );
     }
     fn row(&mut self, x: i32, y: i32, w: i32, r: Row) {
         let p = self.app.colors;
@@ -376,46 +422,7 @@ impl Canvas<'_> {
                     return;
                 }
                 let on = current != 0;
-                let (hot, focus) = self.action(x, y, w, 58, Set(r.key, !on as i32));
-                self.label(
-                    right - 112,
-                    y + 12,
-                    60,
-                    38,
-                    if on { "On" } else { "Off" },
-                    13,
-                    false,
-                    p.muted,
-                    true,
-                );
-                let fill = if on { p.accent } else { p.side };
-                self.panel(
-                    right - 45,
-                    y + 20,
-                    45,
-                    23,
-                    12,
-                    fill,
-                    if focus || hot || on {
-                        p.accent
-                    } else {
-                        p.muted
-                    },
-                );
-                let knob = if on {
-                    if dark(fill) { 0xffffff } else { 0x15202b }
-                } else {
-                    p.muted
-                };
-                self.panel(
-                    if on { right - 20 } else { right - 41 },
-                    y + 24,
-                    15,
-                    15,
-                    8,
-                    knob,
-                    knob,
-                );
+                self.switch(x, y, w, on, Set(r.key, !on as i32));
             }
             Kind::Info => self.card(x, y, w, 84, r.label, r.hint, 0),
             Kind::Sample => {
@@ -585,14 +592,14 @@ impl Canvas<'_> {
                 "Welcome to Rustype",
                 "Typing",
                 "Translations",
-                "Other Pinyin keyboards",
+                "Other Chinese keyboards",
             ][page],
             22,
             true,
             p.ink,
             false,
         );
-        self.label(82,55,377,36,[if self.app.active{"Rustype is active. Try typing below."}else{"Choose your theme and Chinese output. You can change these later in Rustype Settings."},"Space ends automatic English and returns to Pinyin.","Look up words offline before pressing Space.","Want to use only Rustype? Removing other keyboards is optional."][page],13,false,p.muted,false);
+        self.label(82,55,377,36,[if self.app.active{"Rustype is active. Try typing below."}else{"Choose your theme and Chinese output. You can change these later in Rustype Settings."},"Space ends automatic English and returns to Pinyin.","Look up words offline before pressing Space.","All Chinese regions. Choose Done to keep every keyboard."][page],13,false,p.muted,false);
         let badge = mix(p.paper, p.accent, 12);
         self.panel(w - 69, 35, 45, 28, 6, badge, badge);
         self.label(
@@ -698,10 +705,11 @@ impl Canvas<'_> {
         let page = self.app.keyboard_page;
         let count = self.app.keyboards.len();
         let mut y = 103;
-        for index in (page * 4..count).take(4) {
+        for index in (page * 3..count).take(3) {
             let item = &self.app.keyboards[index];
             let name = item.name.clone();
             let removed = item.removed;
+            let region = item.region.clone();
             self.card(
                 24,
                 y,
@@ -711,7 +719,7 @@ impl Canvas<'_> {
                 if removed {
                     "Removed from input menu"
                 } else {
-                    ""
+                    &region
                 },
                 120,
             );
@@ -727,7 +735,19 @@ impl Canvas<'_> {
             );
             y += 69;
         }
-        if count > 4 {
+        if self.app.keyboards.iter().any(|item| !item.removed) {
+            self.button(
+                24,
+                y,
+                215,
+                34,
+                "Remove all other keyboards",
+                RemoveAll,
+                false,
+                false,
+            );
+        }
+        if count > 3 {
             if page > 0 {
                 self.button(382, y, 35, 32, "‹", KeyboardPage(page - 1), false, false);
             }
@@ -736,19 +756,29 @@ impl Canvas<'_> {
                 y,
                 58,
                 32,
-                &format!("{} / {}", page + 1, count.div_ceil(4)),
+                &format!("{} / {}", page + 1, count.div_ceil(3)),
                 13,
                 false,
                 p.muted,
                 true,
             );
-            if (page + 1) * 4 < count {
+            if (page + 1) * 3 < count {
                 self.button(475, y, 35, 32, "›", KeyboardPage(page + 1), false, false);
             }
-            y += 36;
         }
+        y += 45;
         if self.app.keyboard_error {
-            self.label(27, y, 480, 22, "Keyboard unchanged", 14, true, p.ink, false);
+            self.label(
+                27,
+                y,
+                480,
+                22,
+                "Some changes couldn’t be confirmed",
+                14,
+                true,
+                p.ink,
+                false,
+            );
             self.label(
                 27,
                 y + 24,
@@ -764,9 +794,8 @@ impl Canvas<'_> {
             self.label(27,y+8,471,54,"Keep any keyboards you still use. You can add them back in Windows language settings.",13,false,p.muted,false);
         }
     }
-    fn confirm_keyboard(&mut self, index: usize) {
+    fn confirm_keyboard(&mut self, target: keyboards::Target) {
         let p = self.app.colors;
-        let name = self.app.keyboards[index].name.clone();
         // Dim the existing page in its back buffer. Only the two dialog
         // buttons participate in mouse hit testing and keyboard traversal.
         unsafe {
@@ -795,6 +824,84 @@ impl Canvas<'_> {
             DeleteObject(pixel);
             DeleteDC(dc);
         }
+        if target == keyboards::Target::All {
+            let page = self.app.keyboard_page;
+            let items: Vec<_> = self
+                .app
+                .keyboards
+                .iter()
+                .filter(|k| !k.removed)
+                .map(|k| (self.app.t(&k.name).to_owned(), k.region.clone()))
+                .collect();
+            let count = items.len();
+            let pages = count.div_ceil(5);
+            self.panel(27, 49, 480, 457, 15, p.card, p.edge);
+            self.label(
+                51,
+                69,
+                432,
+                31,
+                "Remove all other Chinese keyboards?",
+                19,
+                true,
+                p.ink,
+                false,
+            );
+            self.label(51,109,432,59,"This removes the listed keyboards from your input menu across all Chinese regions. Languages and apps stay installed.",14,false,p.muted,false);
+            for (i, (name, region)) in items.iter().skip(page * 5).take(5).enumerate() {
+                let y = 176 + i as i32 * 39;
+                self.label(51, y, 345, 32, name, 14, true, p.ink, false);
+                self.label(399, y, 88, 32, region, 13, false, p.muted, true);
+                self.panel(51, y + 34, 432, 1, 0, p.edge, p.edge);
+            }
+            self.label(
+                51,
+                380,
+                246,
+                32,
+                &format!("{} · {}", self.app.t("Keyboards"), count),
+                14,
+                false,
+                p.muted,
+                false,
+            );
+            self.button(372, 445, 110, 38, "Cancel", CancelRemoval, false, true);
+            self.button(
+                237,
+                445,
+                124,
+                38,
+                "Remove all",
+                ConfirmRemoval(target),
+                false,
+                false,
+            );
+            if pages > 1 {
+                if page > 0 {
+                    self.button(348, 380, 35, 32, "‹", ReviewPage(page - 1), false, false);
+                }
+                self.label(
+                    383,
+                    380,
+                    65,
+                    32,
+                    &format!("{} / {pages}", page + 1),
+                    13,
+                    true,
+                    p.accent,
+                    true,
+                );
+                if page + 1 < pages {
+                    self.button(448, 380, 35, 32, "›", ReviewPage(page + 1), false, false);
+                }
+            }
+            return;
+        }
+        let keyboards::Target::One(index) = target else {
+            unreachable!()
+        };
+        let k = &self.app.keyboards[index];
+        let name = format!("{} · {}", self.app.t(&k.name), k.region);
         let x = 60;
         let y = 160;
         self.panel(x, y, 414, 234, 14, p.card, p.edge);
@@ -828,7 +935,7 @@ impl Canvas<'_> {
             110,
             38,
             "Remove",
-            ConfirmRemoval(index),
+            ConfirmRemoval(target),
             false,
             false,
         );
@@ -1169,10 +1276,40 @@ impl Canvas<'_> {
             p.ink,
             false,
         );
-        self.label(26,74,462,53,if confirm{"Finish typing before you continue. Your preferences and learned words will be kept."}else{"Your preferences and learned words are still on this PC."},14,false,p.muted,false);
+        let detail = if confirm {
+            "Finish typing before you continue. Your preferences and learned words will be kept."
+        } else if !self.app.status.is_empty() {
+            &self.app.status
+        } else {
+            "Your preferences and learned words are still on this PC."
+        };
+        let detail = detail.to_owned();
+        self.label(
+            26,
+            74,
+            462,
+            if confirm { 53 } else { 39 },
+            &detail,
+            14,
+            false,
+            p.muted,
+            false,
+        );
         if confirm {
             self.button(272, y, 100, 36, "Cancel", Exit, true, false);
             self.button(382, y, 104, 36, "Uninstall", Uninstall, false, true);
+            if let Some(on) = self.app.restore_pinyin {
+                self.card(
+                    25,
+                    124,
+                    462,
+                    58,
+                    "Add Microsoft Pinyin back",
+                    "For this Windows account after removal",
+                    116,
+                );
+                self.switch(25, 124, 462, on, TogglePinyin);
+            }
         } else {
             let (title, detail) = if step == Removal::Failed {
                 (

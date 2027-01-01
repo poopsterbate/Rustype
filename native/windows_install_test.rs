@@ -13,6 +13,55 @@ use windows_sys::{
     core::w,
 };
 
+#[path = "win/keyboards.rs"]
+mod keyboards;
+
+// Only called inside run() on a fresh GitHub-hosted machine. No changes
+// to existing keyboards, even if a runner image ships more languages.
+fn keyboard_roundtrip() -> io::Result<()> {
+    use keyboards::{Choice, Target, offer_pinyin, others, remove, restore, select};
+    let before = others();
+    let pinyin = Choice::microsoft();
+    let mut added = Vec::new();
+    for id in [pinyin.id.as_str(), "0x0404:00000409", "0x0C04:00000409"] {
+        if !before.iter().any(|item| item.id == id) && restore(id) {
+            added.push(id);
+        }
+    }
+    let mut rows = others();
+    rows.retain(|item| added.contains(&item.id.as_str()));
+    for row in &rows {
+        println!("Detected test keyboard {} ({})", row.name, row.region);
+    }
+    require(
+        rows.len() == added.len(),
+        "Expected added keyboards in Quick setup",
+    )?;
+    if rows.is_empty() || !select() {
+        println!("No selectable Chinese test profiles on this runner");
+        return Ok(());
+    }
+    require(
+        remove(&mut rows, Target::All),
+        "Could not remove test keyboards",
+    )?;
+    if added.contains(&pinyin.id.as_str()) {
+        require(
+            offer_pinyin() && restore(&pinyin.id) && !offer_pinyin(),
+            "Microsoft Pinyin restoration failed",
+        )?;
+        println!("Microsoft Pinyin removal and restoration passed");
+    }
+    require(
+        before
+            .iter()
+            .all(|original| others().iter().any(|item| item.id == original.id)),
+        "Existing keyboard missing",
+    )?;
+    println!("Verified bulk removal of {} test keyboard(s)", rows.len());
+    Ok(())
+}
+
 fn check_uninstall(settings: Option<&Path>) -> io::Result<()> {
     let key = w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Rustype");
     let mut handle = null_mut();
@@ -120,6 +169,7 @@ pub fn run() -> io::Result<()> {
             require(digest(src)? == digest(dst)?, "Installed engine mismatch")?;
         }
     }
+    keyboard_roundtrip()?;
     Probe::start(&helper, "--remove")?.wait(90)?;
     for path in [shortcut, marker, settings, helper] {
         if path.try_exists()? {

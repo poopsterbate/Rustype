@@ -253,3 +253,15 @@ Paste a public GitHub repository link. Only install packs from authors you trust
 Remove language pack?	移除语言包？	移除語言套件？
 Could not add this pack. Check the link and the latest release.	无法添加语言包。请检查链接和最新发布版本。	無法加入語言套件。請檢查連結和最新發行版本。
 Windows 10 version 1607 or newer is required.	需要 Windows 10 1607 或更新版本。	需要 Windows 10 1607 或更新版本。
+Other Chinese keyboards	其他中文输入法	其他中文輸入法
+All Chinese regions. Choose Done to keep every keyboard.	包括所有中文地区。点击「完成」即可全部保留。	包含所有中文地區。按「完成」即可全部保留。
+Remove all other keyboards	移除其他所有中文输入法	移除其他所有中文輸入法
+Remove all other Chinese keyboards?	移除其他所有中文输入法？	移除其他所有中文輸入法？
+This removes the listed keyboards from your input menu across all Chinese regions. Languages and apps stay installed.	将从输入法列表中移除下列各地区的中文输入法。语言和应用仍会保留。	將從輸入法選單中移除下列各地區的中文輸入法。語言和應用程式仍會保留。
+Keyboards	输入法数量	輸入法數量
+Remove all	全部移除	全部移除
+Some changes couldn’t be confirmed	部分更改未能确认	部分變更未能確認
+Add Microsoft Pinyin back	重新添加微软拼音	重新加入微軟拼音
+For this Windows account after removal	卸载后为当前 Windows 账户添加	解除安裝後為目前的 Windows 帳戶加入
+Microsoft Pinyin is available. Your preferences and learned words were kept.	微软拼音已可用。偏好设置和选词记录已保留。	微軟拼音已可用。偏好設定和選詞記錄已保留。
+Couldn’t confirm Microsoft Pinyin. Add it in Windows language settings.	未能确认微软拼音是否已启用。可在 Windows 语言设置中添加。	未能確認微軟拼音是否已啟用。可在 Windows 語言設定中加入。

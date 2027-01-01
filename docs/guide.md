@@ -130,7 +130,7 @@ Visual C++, Rust or SQLite installation is necessary.
    one-word automatic English, immediate suggestions and emoji.
    Choose **Traditional** to use the same Pinyin for traditional characters.
 
-Removing another keyboard is optional. Choose **Done** to keep all keyboards. If Windows or macOS finds another Pinyin keyboard, Quick setup shows **Other Pinyin keyboards** after Translations. Choose **Remove** on a specific row and confirm in Rustype. Use **Add back** on that row to undo the change, or restore it later in system settings. Reopen **Rustype Settings → About → Quick setup** at any time.
+**Other Chinese keyboards** appears after Translations when Windows lists other Chinese input methods or keyboard layouts. It includes Microsoft Pinyin and third-party keyboards across all Chinese regions, including Taiwan and Hong Kong. Choose **Done** to keep everything. To remove keyboards from the input menu, first select Rustype. Choose **Remove** on one row, or **Remove all other keyboards** to review the list across all regions and confirm once. The apps and languages stay installed. Use **Add back** on a removed row during setup, or use Windows language settings later. Reopen **Rustype Settings → About → Quick setup** at any time.
 
 Windows may show **Unknown publisher** because the installer has no Authenticode
 certificate. Updates have a separate signature checked by Rustype Settings.
@@ -315,6 +315,9 @@ app or reloading the input method.
 
 Use **Settings → Apps** in Windows to uninstall Rustype. Uninstalling
 asks open apps to release Rustype and keeps preferences and learned words.
+If Microsoft Pinyin is missing, turn on **Add Microsoft Pinyin back** to
+restore it for this Windows account after a successful uninstall. This is off
+by default. Canceling leaves your keyboards unchanged.
 If Rustype is selected, setup tries to return to Microsoft Pinyin when
 it is already enabled. Windows removes any cached copies it is still using
 on its next restart.
@@ -401,7 +404,7 @@ Windows 设置中的滚动条跟随当前主题和强调色。可以用滚轮或
 2. 安装完成后，同一窗口会进入快速设置。首次安装会尝试切换到 Rustype。在试打框输入 `nihao`，按空格即可打出「你好」。如果没有切换，请按 **Win + 空格** 选择 **Rustype 全拼**。安装不会更改 Windows 默认输入法，后台更新也不会切换键盘。
 3. 设置外观、输入和翻译。默认跟随系统语言、主题和强调色，使用简体中文，开启单词级自动英文、即时英文建议和表情推荐。繁体也可以用全拼输入。
 
-可以选择保留或移除其他拼音输入法。点击「完成」即可全部保留。Windows 和 macOS 检测到其他拼音输入法时，会在「翻译」之后显示「其他拼音输入法」。点击对应行的「移除」并确认后才会生效。可在该行点击「重新添加」撤销操作，也可稍后在系统键盘设置中添加。可从「Rustype 设置 → 关于 → 快速设置」重新打开向导。
+Windows 检测到其他中文键盘或输入法时，会在「翻译」后显示**「其他中文输入法」**，列出包括台湾和香港在内的所有中文地区的键盘、微软拼音和第三方输入法。点击「完成」即可全部保留。若要移除，请先切换到 Rustype。可点击对应行的「移除」，也可点击「移除其他所有中文输入法」，核对各地区的列表后一次确认。此操作仅从输入法列表中移除键盘，语言和应用仍会保留。向导中可点击「重新添加」撤销，之后也可在 Windows 语言设置中添加。可从「Rustype 设置 → 关于 → 快速设置」重新打开向导。
 
 安装包没有 Windows Authenticode 证书，系统可能显示「未知发布者」。Rustype 设置程序会单独验证更新签名。
 
@@ -496,7 +499,7 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 可在「Rustype 设置 → 更新」中关闭自动更新或点击「检查更新」。Mac 更改自动更新设置需要管理员授权。Windows 的「手动更新来源」只用于手动检查。兼容的引擎会在当前词输入完毕后切换。若 Windows 加载器或 Mac 输入法主程序发生变化，可能需要重新打开相关应用或重新加载输入法。
 
-可以在 Windows 的「设置 → 应用」中卸载 Rustype。卸载时会通知已打开的应用停用 Rustype，并保留偏好设置和选词记录。如果当前选中 Rustype 且已启用微软拼音，卸载程序会尝试切回微软拼音。Windows 仍在使用的缓存文件会在下次重启时清理。
+可以在 Windows 的「设置 → 应用」中卸载 Rustype。卸载时会通知已打开的应用停用 Rustype，并保留偏好设置和选词记录。如果尚未启用微软拼音，可选择**「重新添加微软拼音」**，卸载成功后会为当前 Windows 账户添加。此选项默认关闭，取消卸载不会更改键盘。如果当前选中 Rustype 且已启用微软拼音，卸载程序会尝试切回微软拼音。Windows 仍在使用的缓存文件会在下次重启时清理。
 
 卸载后默认选中**「完成」**。按回车、按 Esc 或关闭窗口，资源管理器都会继续运行。如果微软拼音或其他输入法的候选框消失，可以选择**「重启资源管理器」**。请先等待文件传输完成。任务栏会短暂消失，文件夹窗口可能会关闭，电脑不会重启。
 

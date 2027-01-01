@@ -11,7 +11,7 @@
 | [↓ Windows · .exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe) | [↓ macOS · .pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg) | [↓ Linux · .deb](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype-Linux.deb) |
 | :---: | :---: | :---: |
 | 10 (1607+) / 11 · x64 | 13+ · Apple silicon / Intel | Debian / Ubuntu · x64 · IBus |
-| **22.9 MB** · [Setup](docs/guide.md#windows) / [安装](docs/guide.md#windows-安装) | **22.7 MB** · [Setup](docs/guide.md#macos) / [安装](docs/guide.md#macos-安装) | **15.5 MB** · [Setup](docs/linux.md) / [安装](docs/linux.md#中文说明) |
+| **23.0 MB** · [Setup](docs/guide.md#windows) / [安装](docs/guide.md#windows-安装) | **22.7 MB** · [Setup](docs/guide.md#macos) / [安装](docs/guide.md#macos-安装) | **15.5 MB** · [Setup](docs/linux.md) / [安装](docs/linux.md#中文说明) |
 
 <a name="macos"></a><a name="macos-安装"></a>[Apple can’t verify the installer?](docs/guide.md#macos) · [提示「未打开 Rustype.pkg」？](docs/guide.md#macos-安装)
 
