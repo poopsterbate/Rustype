@@ -49,6 +49,24 @@ fn main() {
                         for args in [["read","com.apple.inputsources","AppleEnabledThirdPartyInputSources"]] {
                             let _=std::process::Command::new("/usr/bin/defaults").args(args).status();
                         }
+                        let mut settings = std::process::Command::new("/usr/bin/open")
+                            .args([
+                                "-n",
+                                "-W", "--stderr", "/tmp/rustype-test-settings.log",
+                                "/Applications/Rustype Settings.app",
+                                "--args",
+                                "--check-repair",
+                            ])
+                            .spawn()
+                            .unwrap();
+                        for _ in 0..100 {
+                            if settings.try_wait().unwrap().is_some() {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(150));
+                        }
+                        println!("settings returned {:?}",settings.try_wait().unwrap());
+                        let _=std::process::Command::new("/bin/cat").arg("/tmp/rustype-test-settings.log").status();
                         let _=std::process::Command::new("/usr/bin/pgrep").args(["-l","Rustype"]).status();
                     }
                 }
