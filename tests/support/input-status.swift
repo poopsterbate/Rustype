@@ -30,7 +30,12 @@ func available() -> Set<String> {
 if phase == "before" {
     try JSONEncoder().encode(available()).write(to:file)
 }
-let token = DistributedNotificationCenter.default().addObserver(forName: nil, object: nil,queue:.main) { n in
+if phase == "add" || phase == "disable" {
+    app.setActivationPolicy(.regular)
+    app.finishLaunching()
+    app.activate(ignoringOtherApps:true)
+}
+let token = DistributedNotificationCenter.default().addObserver(forName: nil, object: nil,queue:nil) { n in
     if n.name.rawValue.lowercased().range(of:"tis|input|keyboard|hitoolbox|tsm",options:.regularExpression) != nil {
         print("changed",n.name.rawValue, n.object ?? "-", n.userInfo?.keys.map { String(describing:$0) } ?? [])
     }
@@ -131,7 +136,13 @@ if phase == "add" || phase == "disable" {
             print("register again",TISRegisterInputSource(URL(fileURLWithPath:"/Library/Input Methods/Rustype.app",isDirectory:true) as CFURL))
         }
         print("poll",i,available().contains(identifier), property(TISCopyCurrentKeyboardInputSource().takeRetainedValue(), kTISPropertyInputSourceID))
-        RunLoop.current.run(until: Date(timeIntervalSinceNow:0.25))
+                let stop = Date(timeIntervalSinceNow:0.25)
+        while Date() < stop {
+            if let event = app.nextEvent(matching:.any,until:stop,inMode:.default,dequeue:true) {
+                app.sendEvent(event)
+            }
+            app.updateWindows()
+        }
     }
 }
 if phase == "activate" && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" {
