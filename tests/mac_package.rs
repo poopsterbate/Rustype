@@ -193,7 +193,12 @@ fn main() {
     );
     slices(
         cpio(&scripts)["./postinstall"],
-        &["/bin/launchctl", "--post-install", "COMMAND_LINE_INSTALL"],
+        &[
+            "/bin/launchctl",
+            "--post-install",
+            "--post-update",
+            "COMMAND_LINE_INSTALL",
+        ],
     );
     println!("Universal executable postinstall hook passed");
     let data = inflate(

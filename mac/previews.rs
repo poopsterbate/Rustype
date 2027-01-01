@@ -75,6 +75,9 @@ fn setup(s: &Settings) {
     s.step.set(0);
     s.draw();
     assert!(buttons(s).iter().any(|(_, a)| *a == AddInput));
+    s.awaiting_approval.set(true);
+    s.draw();
+    assert!(buttons(s).iter().any(|(_, a)| *a == CheckInput));
     for (i, key) in ["Traditional", "SuggestionDelayMs", "Translations"]
         .into_iter()
         .enumerate()
@@ -101,7 +104,16 @@ fn setup(s: &Settings) {
     );
     assert!(!s.practice.get().is_null());
     s.keyboards.borrow_mut().clear();
-    s.quick.set(false);
+    if std::env::var("RUNNER_ENVIRONMENT").as_deref() == Ok("github-hosted") {
+        s.click(Done);
+        assert!(!s.quick.get() && !s.awaiting_approval.get());
+        assert!(on("Started"));
+        remove("Started");
+        println!("Done saved setup with the keyboard still pending.");
+    } else {
+        s.quick.set(false);
+        s.awaiting_approval.set(false);
+    }
     s.tab.set(3);
     s.draw();
     let b = buttons(s);

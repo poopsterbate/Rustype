@@ -52,6 +52,27 @@ jobs:
         run: cargo run --locked -p rustype-tools --bin inspect-mac -- dist/Rustype.pkg --build-reference
       - name: Verify input menu, Pinyin conversion and removal in AppKit
         run: cargo test --locked --release -p rustype-mac --test mac-input -- --installed
+      - name: Verify the scheduled installer prompts for the missing keyboard
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          # Use the existing updater's staging path and command, after removal.
+          stage=$(sudo mktemp -d /private/var/tmp/rustype.XXXXXX)
+          sudo cp dist/Rustype.pkg "$stage/Rustype.pkg"
+          domain=io.github.poopsterbate.Rustype
+          defaults write "$domain" Started -int 1
+          if defaults read "$domain" LastKeyboardPrompt 2>/dev/null; then exit 1; fi
+          sudo /usr/sbin/installer -pkg "$stage/Rustype.pkg" -target /
+          version=$(plutil -extract CFBundleShortVersionString raw "/Applications/Rustype Settings.app/Contents/Info.plist")
+          for _ in {1..20}; do
+            if test "$(defaults read "$domain" LastKeyboardPrompt 2>/dev/null || true)" = "$version"; then
+              pgrep -f '/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings --post-update'
+              echo "Missing keyboard prompt after scheduled update $version passed"
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
       - name: Inspect Settings previews
         if: always()
         uses: actions/upload-artifact@v4

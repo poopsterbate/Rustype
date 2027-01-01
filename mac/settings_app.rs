@@ -31,6 +31,7 @@ pub enum Action {
     Next,
     Quick,
     AddInput,
+    CheckInput,
     Uninstall,
     Done,
     KeyboardSettings,
@@ -53,6 +54,8 @@ pub struct Settings {
     pub step: Cell<i32>,
     pub quick: Cell<bool>,
     pub selected: Cell<bool>,
+    pub awaiting_approval: Cell<bool>,
+    pub missing_input: Cell<bool>,
     pub keyboards: RefCell<BTreeMap<String, String>>,
     pub removed: RefCell<BTreeSet<String>>,
     pub practice: Hold,
@@ -140,6 +143,7 @@ impl Settings {
         self.draw()
     }
     fn prepare(&self) {
+        self.awaiting_approval.set(false);
         self.keyboards.replace(keyboards::others());
         self.removed.borrow_mut().clear();
         self.selected.set(keyboards::selected());
@@ -158,8 +162,32 @@ impl Settings {
         self.show();
         queue::main_thread(|| with(|s| s.register(false)));
     }
-    // TIS caches its enabled list for the life of a process. Only reopen
-    // Settings, and only once. Verification never requests or writes access.
+    fn after_update(&self) {
+        let key = ns("LastKeyboardPrompt");
+        let previous = text(obj!(prefs(),stringForKey:key));
+        let version = env!("RT_VERSION");
+        if !maintenance::prompt_after_update(keyboards::enabled(), &previous, version) {
+            set!(application(),terminate:NIL);
+            return;
+        }
+        set!(prefs(),setObject:ns(version),forKey:key);
+        sync();
+        self.register(true);
+    }
+    fn keyboard_settings(&self) {
+        open(
+            obj!(class!(NSURL),URLWithString:ns("x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")),
+        );
+    }
+    fn start_host(&self) {
+        if processes().is_empty() {
+            let _ = std::process::Command::new("/usr/bin/open")
+                .args(["-g", policy::APP])
+                .status();
+        }
+    }
+    // Some TIS clients retain the old list. Reopen only Rustype Settings
+    // once per request. A check never silently requests new access.
     fn reopen_for_check(&self, repair: bool) -> bool {
         sync();
         let path = text(obj!(bundle(), bundlePath));
@@ -194,11 +222,61 @@ impl Settings {
                 }
                 return;
             }
-            if keyboards::enable() && !keyboards::enabled() && self.reopen_for_check(repair) {
+            // Launch Services needs the installed bundle before the system
+            // builds its list. Do this only after the user agrees.
+            self.start_host();
+            keyboards::enable();
+            // A rejected synchronization can still leave a stale TIS cache.
+            if !keyboards::enabled() && self.reopen_for_check(repair) {
                 return;
             }
         }
         self.check_input(repair, 0, false);
+    }
+    fn approve_in_settings(&self) {
+        self.awaiting_approval.set(true);
+        self.selected.set(false);
+        self.draw();
+        if confirm(
+            "Finish adding Rustype in macOS",
+            "Your settings are saved. In Keyboard → Text Input → Edit → +, choose Chinese, Simplified → Rustype 全拼 → Add. Then return here and click Check again.",
+            "Open Keyboard Settings",
+        ) {
+            self.start_host();
+            if !keyboards::request_approval() {
+                self.keyboard_settings();
+            }
+            self.check_approval(false);
+        }
+    }
+    fn check_approval(&self, explicit: bool) {
+        if !self.awaiting_approval.get() || !self.quick.get() {
+            return;
+        }
+        if keyboards::enabled() {
+            self.awaiting_approval.set(false);
+            self.check_input(false, 0, false);
+            return;
+        }
+        // A fresh read-only process sees changes made in System Settings
+        // even if the current process still has its original keyboard list.
+        if std::env::current_exe()
+            .and_then(|exe| {
+                std::process::Command::new(exe)
+                    .arg("--input-enabled")
+                    .status()
+            })
+            .is_ok_and(|s| s.success())
+            && self.reopen_for_check(false)
+        {
+            return;
+        }
+        if explicit {
+            say(
+                "Rustype is not enabled",
+                "If Rustype is missing, quit and reopen System Settings. Choose Keyboard → Text Input → Edit → + and look under Chinese, Simplified. You can finish setup now and add the keyboard later.",
+            );
+        }
     }
     // Wait for the enabled list, never repeat a permission prompt or write.
     fn check_input(&self, repair: bool, attempt: usize, launched: bool) {
@@ -207,12 +285,10 @@ impl Settings {
         // the installed background app without taking focus or switching keys.
         let running = enabled && !processes().is_empty();
         if enabled && !running && !launched {
-            let _ = std::process::Command::new("/usr/bin/open")
-                .args(["-g", policy::APP])
-                .status();
+            self.start_host();
             return self.check_input(repair, 0, true);
         }
-        if !running && let Some(&delay) = [0.25, 0.75, 1.5, 3.0].get(attempt) {
+        if !running && let Some(&delay) = [0.25, 0.75, 1.5].get(attempt) {
             self.registration.set(timer(delay, false, move |_| {
                 with(|s| s.check_input(repair, attempt + 1, launched))
             }));
@@ -230,14 +306,12 @@ impl Settings {
                     "Choose Add Rustype to retry. If the problem continues, reinstall Rustype.pkg.",
                 );
             } else {
-                say(
-                    "Rustype is not enabled",
-                    "Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.",
-                );
+                self.approve_in_settings();
             }
         } else if repair {
             set!(application(),terminate:NIL);
         } else if self.quick.get() && self.step.get() == 0 && yes!(self.window, isVisible) {
+            self.missing_input.set(false);
             self.selected.set(keyboards::select());
             self.draw();
             let _ = yes!(self.window,makeFirstResponder:self.practice.get());
@@ -464,17 +538,18 @@ impl Settings {
             AddPack => return self.add_pack(),
             Keyboard(id) => return self.keyboard(&id),
             Previous => self.step.set((self.step.get() - 1).max(0)),
-            Next => self.step.set((self.step.get() + 1).min(3)),
+            Next => {
+                self.registration.cancel();
+                self.step.set((self.step.get() + 1).min(3));
+            }
             Quick => return self.start_setup(),
             AddInput => return self.register(false),
+            CheckInput => return self.check_approval(true),
             Uninstall => return self.uninstall(),
             Done => {
-                if !keyboards::enabled() || processes().is_empty() {
-                    self.step.set(0);
-                    self.selected.set(false);
-                    self.draw();
-                    return self.register(false);
-                }
+                self.registration.cancel();
+                self.awaiting_approval.set(false);
+                self.missing_input.set(!keyboards::enabled());
                 self.practice.set(NIL);
                 self.keyboards.borrow_mut().clear();
                 self.removed.borrow_mut().clear();
@@ -483,9 +558,7 @@ impl Settings {
                 notify()
             }
             KeyboardSettings => {
-                open(
-                    obj!(class!(NSURL),URLWithString:ns("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")),
-                );
+                self.keyboard_settings();
                 return;
             }
             Project | Licenses => {
@@ -711,6 +784,10 @@ unsafe extern "C" {}
 extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
     with(|s| {
         let arg = std::env::args().nth(1).unwrap_or_default();
+        if arg == "--post-update" {
+            queue::main_thread(|| with(Settings::after_update));
+            return;
+        }
         if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
             let repair = arg == "--check-repair";
             if !repair {
@@ -724,7 +801,17 @@ extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
         match maintenance::launch(on("Started"), post_install) {
             Launch::Setup => s.start_setup(),
             Launch::Repair => queue::main_thread(|| with(|s| s.register(true))),
-            Launch::Settings => s.show(),
+            Launch::Settings => {
+                s.missing_input.set(!keyboards::enabled());
+                s.show();
+            }
+        }
+    })
+}
+extern "C-unwind" fn became_active(_: Id, _: Sel, _: Id) {
+    with(|s| {
+        if s.awaiting_approval.get() && s.step.get() == 0 {
+            queue::main_thread(|| with(|s| s.check_approval(false)));
         }
     })
 }
@@ -797,6 +884,9 @@ extern "C-unwind" fn resign(o: Id, cmd: Sel) {
 pub fn run() -> i32 {
     let arg = std::env::args().nth(1).unwrap_or_default();
     let app = application();
+    if arg == "--input-enabled" {
+        return if keyboards::enabled() { 0 } else { 1 };
+    }
     style::register();
     let mut window = ClassBuilder::new(c"PickerWindow", class!(NSWindow)).unwrap();
     method!(window,sendEvent:Id=>event);
@@ -807,6 +897,7 @@ pub fn run() -> i32 {
     set!(window,setReleasedWhenClosed:NO);
     let mut b = ClassBuilder::new(c"RustypeSettingsDelegate", class!(NSObject)).unwrap();
     method!(b,applicationDidFinishLaunching:Id=>launched);
+    method!(b,applicationDidBecomeActive:Id=>became_active);
     method!(b,applicationShouldTerminateAfterLastWindowClosed:Id=>terminate);
     method!(b,click:Id=>choose);
     method!(b,uninstallRustype:Id=>uninstall);

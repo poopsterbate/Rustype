@@ -46,26 +46,9 @@ fn main() {
                     if phase == "add" {
                         // Exercise the packaged Settings verification path too.
                         // A missing entry would leave a retry dialog open.
-                        let mut settings = std::process::Command::new("/usr/bin/open")
-                            .args([
-                                "-n",
-                                "-W",
-                                "/Applications/Rustype Settings.app",
-                                "--args",
-                                "--check-repair",
-                            ])
-                            .spawn()
-                            .unwrap();
-                        for _ in 0..100 {
-                            if settings.try_wait().unwrap().is_some() {
-                                break;
-                            }
-                            std::thread::sleep(std::time::Duration::from_millis(150));
-                        }
-                        assert!(
-                            settings.try_wait().unwrap().is_some_and(|s| s.success()),
-                            "Settings failed to verify the input menu"
-                        );
+                        check_settings("--check-repair");
+                        check_settings("--post-update");
+                        println!("Already enabled keyboard stayed silent after update.");
                     }
                 }
                 println!(
@@ -74,6 +57,28 @@ fn main() {
             }
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn check_settings(mode: &str) {
+    let mut settings = std::process::Command::new("/usr/bin/open")
+        .args([
+            "-n",
+            "-W",
+            "/Applications/Rustype Settings.app",
+            "--args",
+            mode,
+        ])
+        .spawn()
+        .unwrap();
+    for _ in 0..100 {
+        if let Some(status) = settings.try_wait().unwrap() {
+            assert!(status.success(), "Settings failed in {mode}");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+    panic!("Settings did not exit silently in {mode}");
 }
 
 #[cfg(target_os = "macos")]
@@ -126,6 +131,15 @@ fn verify(phase: &str) {
             .all(|id| ids.iter().any(|current| current == id))
     );
     if phase == "check" {
+        assert!(
+            std::process::Command::new(
+                "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings"
+            )
+            .arg("--input-enabled")
+            .status()
+            .unwrap()
+            .success()
+        );
         for _ in 0..25 {
             pump(0.2);
             if keyboards::enabled() {
