@@ -51,7 +51,7 @@ jobs:
           }
           END
           xcrun swiftc "$RUNNER_TEMP/lookup.swift" -o "$RUNNER_TEMP/lookup"
-          if test "${{ inputs.runner }}" = macos-15-intel; then ln -s "$app" "$link"; fi
+          if test "${{ inputs.runner }}" = macos-15-intel; then mkdir -p "$HOME/Library/Input Methods"; ln -s "$app" "$link"; fi
           cargo test --locked -p rustype-mac --test mac-input -- --installed discover || true
           ls -ld "$link"
           for mode in now after1 after3 register final; do
