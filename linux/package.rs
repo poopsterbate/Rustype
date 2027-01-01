@@ -91,13 +91,25 @@ pub fn package(work: &Path) -> io::Result<&'static str> {
         "-o",
         lib.join("update")
     );
-    run!(
-        "install",
-        "-m755",
-        "linux/postinst",
-        "linux/prerm",
-        &control
-    );
+    for hook in ["postinst", "prerm"] {
+        run!(
+            "rustc",
+            "--edition",
+            "2024",
+            "--cfg",
+            hook,
+            "-C",
+            "opt-level=z",
+            "-C",
+            "panic=abort",
+            "-C",
+            "strip=symbols",
+            "linux/hooks.rs",
+            "-o",
+            control.join(hook)
+        );
+        run!("chmod", "755", control.join(hook));
+    }
     run!(
         "install",
         "-m644",

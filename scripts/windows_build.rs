@@ -13,8 +13,88 @@ fn run(cmd: &mut Command) -> io::Result<()> {
     }
     Ok(())
 }
+#[cfg(windows)]
+fn resource_compiler() -> io::Result<PathBuf> {
+    use std::{ffi::OsString, os::windows::ffi::OsStringExt, ptr::null_mut};
+    use windows_sys::{Win32::System::Registry::*, core::w};
+
+    let mut data = vec![0u16; 32768];
+    let mut bytes = (data.len() * 2) as u32;
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!("SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots"),
+            w!("KitsRoot10"),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            null_mut(),
+            data.as_mut_ptr().cast(),
+            &mut bytes,
+        )
+    };
+    if result != 0 {
+        return Err(io::Error::from_raw_os_error(result as i32));
+    }
+    let len = data
+        .iter()
+        .position(|&c| c == 0)
+        .ok_or(io::ErrorKind::InvalidData)?;
+    let kits = PathBuf::from(OsString::from_wide(&data[..len]));
+    if !kits.is_absolute() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    newest_compiler(&kits.join("bin"))
+}
+
+#[cfg(any(windows, test))]
+fn newest_compiler(bin: &Path) -> io::Result<PathBuf> {
+    let mut candidates = Vec::new();
+    for entry in fs::read_dir(bin)? {
+        let entry = entry?;
+        let compiler = entry.path().join("x64/rc.exe");
+        if let Ok(version) = entry
+            .file_name()
+            .to_string_lossy()
+            .split('.')
+            .map(str::parse::<u32>)
+            .collect::<Result<Vec<_>, _>>()
+            && compiler.is_file()
+        {
+            candidates.push((version, compiler));
+        }
+    }
+    candidates
+        .into_iter()
+        .max()
+        .map(|(_, path)| path)
+        .ok_or_else(|| io::Error::other("Install Windows SDK resource tools or pass --rc <path>"))
+}
+
+#[cfg(not(windows))]
+fn resource_compiler() -> io::Result<PathBuf> {
+    Err(io::Error::other(
+        "Windows packaging requires the Windows SDK",
+    ))
+}
+
+#[test]
+fn newest_installed_sdk_with_resource_tools() {
+    let dir = env::temp_dir().join(format!("rustype-sdk-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    for version in ["10.0.9999.0", "10.0.10000.0", "x86"] {
+        let bin = dir.join(version).join("x64");
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join("rc.exe"), []).unwrap();
+    }
+    fs::create_dir(dir.join("10.0.20000.0")).unwrap();
+    assert_eq!(
+        newest_compiler(&dir).unwrap(),
+        dir.join("10.0.10000.0/x64/rc.exe")
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
 struct Build {
-    rc: String,
+    rc: PathBuf,
     source: String,
     version: String,
     dir: PathBuf,
@@ -232,7 +312,7 @@ fn main() -> io::Result<()> {
         source,
         version,
         flags,
-        rc: arg("--rc").expect("Pass the SDK rc.exe path"),
+        rc: arg("--rc").map_or_else(resource_compiler, |p| Ok(PathBuf::from(p)))?,
         dir: dir.join("artifacts/pack"),
     };
     fs::create_dir_all(&builder.dir)?;

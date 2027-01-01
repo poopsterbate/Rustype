@@ -91,12 +91,12 @@ The three comparison engines are anonymized. These versions and configuration de
 Use the [Windows build prerequisites](guide.md#build--构建). Download the original test file linked above, preserving its bytes. From the project root run the following in PowerShell.
 
 ```powershell
-.\scripts\Replay.ps1 -InputFile .\zh_gsdsimp-ud-test.conllu
+cargo replay .\zh_gsdsimp-ud-test.conllu
 # Optional second set, with all three files from the same pinned revision
-.\scripts\Replay.ps1 -InputFile .\zh_gsdsimp-ud-test.conllu -DevFile .\zh_gsdsimp-ud-dev.conllu -TrainFile .\zh_gsdsimp-ud-train.conllu
+cargo replay .\zh_gsdsimp-ud-test.conllu .\zh_gsdsimp-ud-dev.conllu .\zh_gsdsimp-ud-train.conllu
 ```
 
-The script checks the input hash, builds the release example, creates a separate profile under `artifacts/replay` and writes per-key timing files. It does not register or switch a keyboard. Repeat five times with other CPU-heavy tasks stopped for comparison with 1.4.2. Memory in the comparison was sampled by the Windows parent process with `RAMTEST=1` when the harness printed `MEASURE`.
+The Rust replay tool checks the input hash, builds the release example, creates a separate profile under `artifacts/replay` and writes per-key timing files. It does not register or switch a keyboard. Repeat five times with other CPU-heavy tasks stopped for comparison with 1.4.2. Memory in the comparison was sampled by the Windows parent process with `RAMTEST=1` when the harness printed `MEASURE`.
 
 ## 中文说明
 

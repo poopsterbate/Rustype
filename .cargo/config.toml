@@ -5,3 +5,11 @@ rustflags = ["-C", "target-feature=+crt-static"]
 # queries or a database extension loader. Keep WAL and thread safety.
 [env]
 LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_FTS3 -USQLITE_ENABLE_FTS3_PARENTHESIS -USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_ENABLE_LOAD_EXTENSION -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT_JSON"
+
+[alias]
+windows-build = "run --locked -p rustype-tools --bin windows-build -- --build"
+verify = "run --quiet --locked --release -p rustype-desktop --bin rustype-verify --"
+publisher = "run --quiet --locked --release -p rustype-desktop --bin rustype-publisher --"
+package-mac = "run --locked -p rustype-tools --bin unix-package -- mac"
+package-linux = "run --locked -p rustype-tools --bin unix-package -- linux"
+replay = "run --locked -p rustype-tools --bin replay-fixture -- --measure"

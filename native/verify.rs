@@ -17,6 +17,19 @@ fn main() -> std::io::Result<()> {
     if args == ["--instances"] {
         return windows_checks::instances();
     }
+    if args == ["--preview"] {
+        return windows_checks::preview();
+    }
+    if let [flag, expected] = args.as_slice()
+        && flag == "--installed"
+    {
+        return windows_checks::installed(expected);
+    }
+    require(
+        args.iter()
+            .all(|a| matches!(a.as_str(), "--published" | "--install")),
+        "Unknown verification arguments",
+    )?;
     let online = args.iter().any(|s| s == "--published");
     let install = args.iter().any(|s| s == "--install");
     let pin = include_str!("../desktop/publisher.xml");

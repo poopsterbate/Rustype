@@ -10,6 +10,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.cargo/config.toml'
       - 'mac/**'
       - 'scripts/mark.txt'
       - 'examples/artwork.rs'
@@ -40,8 +41,9 @@ jobs:
           rustup default stable
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - name: Build, inspect and smoke-test both universal apps
-        run: bash mac/build.sh
+        run: cargo package-mac
         env:
+          MACOSX_DEPLOYMENT_TARGET: "13.0"
           RUSTYPE_TEST_INSTALL: "1"
       - name: Inspect Settings previews
         if: always()

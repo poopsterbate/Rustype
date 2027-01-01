@@ -9,16 +9,18 @@ tests use a disposable key for the signing round trip.
 
 1. Update the version in Cargo.toml, native/Cargo.toml, mac/Cargo.toml and Cargo.lock. Use a new three-part
    version for each release. Keep the original loader binaries in dist between
-   routine builds. Use `-Loader` for a deliberate loader or picker icon change.
+   routine builds. Use `--loader` for a deliberate loader or picker icon change.
    Both icon builders use the stroke coordinates in `scripts/mark.txt`.
 2. On the signing machine, run these commands from Windows PowerShell.
 
 ```powershell
-.\scripts\Build.ps1 -Sign
-.\scripts\Test-Release.ps1
-.\tests\WindowsPackage.ps1
-.\tests\SingleSettings.ps1
-.\scripts\Test-Shortcut.ps1 -Preview -Measure
+cargo windows-build --sign
+cargo test --locked --release -p rustype-desktop
+cargo test --locked --release -p rustype-desktop --bin rustype-maintenance staged_preferences -- --ignored
+cargo verify
+cargo verify --package
+cargo verify --instances
+cargo verify --preview
 ```
 
 3. Push the release commit. Run **Build macOS installer** on the same
@@ -29,7 +31,7 @@ tests use a disposable key for the signing round trip.
    Check both embedded executables, permissions, translations and dictionary
    with `cargo run --locked -p rustype-tools --bin inspect-mac -- dist/Rustype.pkg`.
    On the signing machine, use the SHA-256 printed by the build in the run log
-   for `.\scripts\Sign-Mac.ps1 -ExpectedSHA256 <digest>`. This produces
+   for `cargo publisher sign-mac <digest>`. This produces
    **RustypeMac.update**. The manifest signature authenticates an update
    inside Rustype. Distributing a notarized installer also requires Apple
    Developer ID signing and notarization before calculating this digest.
@@ -37,7 +39,7 @@ tests use a disposable key for the signing round trip.
    isolated Ubuntu installation, signed test upgrade, IBus live reload,
    protected fields, personal dictionary, removal and shared tests pass.
    Download **Rustype-Linux** and place **Rustype-Linux.deb** in **dist**.
-   Run `.\scripts\Sign-Linux.ps1 -ExpectedSHA256 <digest>` using the package
+   Run `cargo publisher sign-linux <digest>` using the package
    digest printed by the workflow. This produces **RustypeLinux.update**.
    The Linux updater verifies the same publisher identity with a distinct
    platform header. Keep the three-part release version synchronized.
@@ -45,14 +47,17 @@ tests use a disposable key for the signing round trip.
    [download labels below](#release-downloads) and put the three installer links
    at the top of the bilingual notes. Check all six uploaded digests against
    the local files before publishing the draft as the latest stable release.
-6. Run `.\scripts\Test-Release.ps1 -Published` to verify the public manifest
-   against the local installer. Add `-Install` to download, verify and run
+6. Run `cargo verify --published` to verify the public manifest
+   against the local installer. Add `--install` to download, verify and run
    the public installer on the test PC. The offline test without switches
    checks the signature and rejects modified packages and unsafe redirects.
    To check the actual older client's ability to recognize a new release
    without applying it, run
-   `.\tests\InstalledUpdate.ps1 -ExpectedVersion $version` in Windows PowerShell
+   `cargo verify --installed $version` in Windows PowerShell
    with `$version` set to the published version without the leading `v`.
+   On 1.5.0 and later, the installed helper validates the published manifest
+   and local installer. For older clients the current verifier validates both
+   and asks the legacy helper for the available version when present.
 
 ## Release downloads
 
@@ -122,9 +127,9 @@ digest before starting setup. Never publish staging releases as Latest.
 A regular build needs no private key. For an independent distribution,
 use a separate checkout and change the default release source for your fork.
 After a regular build, move the original **desktop/publisher.xml** out of
-that checkout. Run `.\scripts\Package.ps1 -InitializePublisher -SettingsOnly`
+that checkout. Run `cargo publisher init`
 once from a Windows account with no existing Rustype publisher identity.
-Commit only the new public key, then rebuild with `-Sign -Source owner/repo`.
+Commit only the new public key, then rebuild with `cargo windows-build --sign --source owner/repo`.
 Do not replace the signing identity of an existing channel. Clients already
 installed with the previous key would need a trusted manual update.
 

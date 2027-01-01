@@ -1,8 +1,0 @@
-#!/bin/sh
-set -eu
-if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
-    systemctl daemon-reload
-    if [ -z "${2:-}" ]; then
-        systemctl enable --now rustype-update.timer
-    fi
-fi

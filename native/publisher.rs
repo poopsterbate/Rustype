@@ -74,7 +74,14 @@ mod publisher {
         File::create_new(keyfile)?.write_all(&protected)?;
         File::create_new(pin)?.write_all(xml.as_bytes())
     }
-    fn sign(command: &str, v: &str, keyfile: &Path, pin: &Path, dist: &Path) -> io::Result<()> {
+    fn sign(command: &str, value: &str, keyfile: &Path, pin: &Path, dist: &Path) -> io::Result<()> {
+        // The Windows builder passes its version. For externally built packages
+        // require the digest printed by CI and sign the workspace release version.
+        let v = if command == "sign" {
+            value
+        } else {
+            env!("CARGO_PKG_VERSION")
+        };
         version(v)?;
         let (package, protocol, metadata) = match command {
             "sign" => (PACKAGE, "Rustype-1", METADATA),
@@ -86,15 +93,22 @@ mod publisher {
             ),
             _ => return Err(io::ErrorKind::InvalidInput.into()),
         };
+        let file = File::open(dist.join(package))?;
+        let len = file.metadata()?.len();
+        let hash = digest(file)?;
+        if command != "sign" {
+            require(
+                hash.eq_ignore_ascii_case(value),
+                "Package SHA-256 does not match the build output",
+            )?;
+        }
         let key = Key::import(&dpapi(&fs::read(keyfile)?, false)?)?;
         let xml = fs::read_to_string(pin)?;
         require(
             key.xml()? == xml.trim(),
             "Signing identity does not match the pinned public key.",
         )?;
-        let file = File::open(dist.join(package))?;
-        let len = file.metadata()?.len();
-        let text = format!("{protocol}\n{v}\n{len}\n{}\n", digest(file)?);
+        let text = format!("{protocol}\n{v}\n{len}\n{hash}\n");
         let sig = key.sign(text.as_bytes())?;
         Key::pinned(&xml)?.verify(text.as_bytes(), &sig)?;
         fs::write(dist.join(metadata), format!("{text}{sig}\n"))
@@ -105,7 +119,7 @@ mod publisher {
         let args: Vec<_> = std::env::args().skip(1).collect();
         match args.as_slice() {
             [init] if init == "init" => initialize(&keyfile, pin),
-            [command, v] => sign(command, v, &keyfile, pin, Path::new("dist")),
+            [command, value] => sign(command, value, &keyfile, pin, Path::new("dist")),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
@@ -136,10 +150,20 @@ mod publisher {
             ),
         ] {
             fs::write(dir.join(package), b"abc").unwrap();
-            sign(cmd, "1.4.3", &file, &pin, &dir).unwrap();
+            let v = env!("CARGO_PKG_VERSION");
+            let value = if cmd == "sign" {
+                v
+            } else {
+                for bad in [v, &"0".repeat(64)] {
+                    assert!(sign(cmd, bad, &file, &pin, &dir).is_err());
+                    assert!(!dir.join(meta).exists());
+                }
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            };
+            sign(cmd, value, &file, &pin, &dir).unwrap();
             let signed = fs::read_to_string(dir.join(meta)).unwrap();
             let expected = format!(
-                "{protocol}\n1.4.3\n3\nBA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD\n"
+                "{protocol}\n{v}\n3\nBA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD\n"
             );
             key.verify(
                 expected.as_bytes(),
@@ -155,7 +179,7 @@ mod publisher {
                     Release::verify(normalize(OFFICIAL).unwrap().unwrap(), s.as_bytes(), &xml)
                 };
                 let release = verify(&signed).unwrap();
-                assert!(verify(&signed.replace("1.4.3", "1.4.4")).is_err());
+                assert!(verify(&signed.replace(v, "99.0.0")).is_err());
                 assert!(verify(&signed.replace('\n', "\r\n")).is_err());
                 assert!(verify(&signed[..signed.len() - 1]).is_err());
                 release

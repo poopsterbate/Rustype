@@ -43,6 +43,58 @@ impl Probe {
         Err(io::ErrorKind::TimedOut.into())
     }
 }
+pub fn preview() -> io::Result<()> {
+    let dest = std::env::current_dir()?.join("artifacts/native-previews");
+    fs::create_dir_all(&dest)?;
+    for exe in [SETUP, SETTINGS] {
+        Probe(Command::new(exe).arg("--preview").arg(&dest).spawn()?).wait(60)?;
+    }
+    println!("Previews saved in {}", dest.display());
+    Ok(())
+}
+
+pub fn installed(expected: &str) -> io::Result<()> {
+    use rustype_desktop::release::{OFFICIAL, Release};
+    let root = rustype_desktop::root()?;
+    let helper = root.join("RustypeMaintenance.exe");
+    let has_helper = helper.try_exists()?;
+    let settings = root.join("RustypeSettings.exe");
+    let installed = file_version(if has_helper { &helper } else { &settings })?;
+    let available = version(expected)? > installed;
+    let setup = fs::canonicalize(SETUP)?;
+    if installed >= [1, 5, 0] {
+        let out = Command::new(helper)
+            .arg("--verify-published")
+            .arg(setup)
+            .output()?;
+        require(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == expected,
+            "Installed verifier did not confirm the expected release",
+        )?;
+    } else {
+        // Legacy helpers expose only the available version. Validate the actual
+        // installer with the current verifier instead of loading a CLR assembly.
+        if has_helper {
+            let out = Command::new(helper).arg("--check").output()?;
+            let answer = if available { expected } else { "" };
+            require(
+                out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == answer,
+                "Unexpected legacy update check result",
+            )?;
+        } else {
+            println!("No maintenance helper. Only the current verifier can check this release.");
+        }
+        let next = Release::check(OFFICIAL, include_str!("../desktop/publisher.xml"))?;
+        require(next.name() == expected, "Unexpected published version")?;
+        next.validate(&fs::File::open(setup)?)?;
+    }
+    let [major, minor, patch] = installed;
+    println!(
+        "Installed {major}.{minor}.{patch}, published {expected}, update available = {available}. No install requested."
+    );
+    Ok(())
+}
+
 pub fn instances() -> io::Result<()> {
     let mut first = Probe::start(SETTINGS, "--probe")?;
     thread::sleep(Duration::from_millis(950));

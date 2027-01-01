@@ -507,24 +507,25 @@ signed updates, the macOS input server and candidate panel, and the shared setti
 The Windows maintenance helper also handles registration and removal. The Mac apps call AppKit and
 InputMethodKit from Rust through objc2. Build on x64 Windows with Rust MSVC (x64 and x86),
 Visual Studio 2022 C++ Build Tools and the Windows SDK. Use
-`tests/WindowsPackage.ps1` to verify the installer without installing or changing keyboards.
+`cargo verify --package` to verify the installer without installing or changing keyboards.
 
 输入引擎、Windows 加载器、安装和设置界面、维护工具、签名更新、Mac 输入法服务、候选框及共用控件逻辑用 Rust 编写。Windows 维护工具也负责注册和卸载。Mac 通过 Rust 的 objc2 绑定调用 AppKit 和 InputMethodKit。请在 x64 Windows 上安装 Rust MSVC 的 x64 和 x86 目标、Visual Studio 2022 C++ 生成工具和 Windows SDK，在项目根目录执行以下命令。
 
 ```powershell
 cargo test --workspace --locked --release --lib -- --include-ignored
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
+cargo windows-build
+cargo verify --package
 ```
 
 On macOS, use Xcode command line tools and Rust stable. The
-script builds both architectures, runs native smoke tests and creates
+Rust packaging tool builds both architectures, runs native smoke tests and creates
 `dist/Rustype.pkg`.
 
 在 macOS 上安装 Xcode 命令行工具和 Rust 稳定版，运行以下命令构建通用安装包并执行基础测试。
 
 ```sh
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-bash mac/build.sh
+MACOSX_DEPLOYMENT_TARGET=13.0 cargo package-mac
 ```
 
 On x86-64 Ubuntu with stable Rust, build the IBus host, engine and Debian package as follows. / 在 x86-64 Ubuntu 上安装 Rust 稳定版，执行以下命令构建 IBus 输入法和安装包。
@@ -532,7 +533,7 @@ On x86-64 Ubuntu with stable Rust, build the IBus host, engine and Debian packag
 ```sh
 sudo apt install build-essential libibus-1.0-dev libopencc-dev libsqlite3-dev openssl xz-utils
 cargo test --locked --release -p rustype --lib --features ibus
-bash linux/build.sh
+cargo package-linux
 ```
 
 [Release guide / 发布说明](releases.md) · [Latest release / 最新版本](https://github.com/poopsterbate/Rustype/releases/latest)

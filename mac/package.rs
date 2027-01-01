@@ -93,6 +93,20 @@ fn build_arch(
     ui: &str,
     fixture: bool,
 ) -> io::Result<()> {
+    run!(
+        "rustc",
+        "--edition",
+        "2024",
+        "--target",
+        target,
+        "-C",
+        "opt-level=z",
+        "-C",
+        "panic=abort",
+        "mac/postinstall.rs",
+        "-o",
+        work.join(format!("postinstall-{arch}"))
+    );
     let release = Path::new("target").join(target).join("release");
     let mut build = cmd!(
         "cargo",
@@ -322,7 +336,11 @@ pub fn package(work: &Path) -> io::Result<&'static str> {
     let components = work.join("components.plist");
     let core = work.join("RustypeCore.pkg");
     let installer = work.join("Rustype.pkg");
-    run!("chmod", "755", "mac/scripts/postinstall");
+    let scripts = work.join("scripts");
+    fs::create_dir(&scripts)?;
+    let hook = scripts.join("postinstall");
+    universal(work, "postinstall", &hook)?;
+    sign(&hook)?;
     run!("pkgbuild", "--analyze", "--root", &payload, &components);
     bundles::components(&components)?;
     run!(
@@ -330,7 +348,7 @@ pub fn package(work: &Path) -> io::Result<&'static str> {
         "--root",
         payload,
         "--scripts",
-        "mac/scripts",
+        &scripts,
         "--ownership",
         "recommended",
         "--component-plist",

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['native/**', 'loader/**', 'scripts/**', 'src/**', 'tests/**', 'desktop/**', 'Cargo.*', 'build.rs', '.github/workflows/windows.yml']
+    paths: ['.cargo/config.toml', 'native/**', 'loader/**', 'scripts/**', 'src/**', 'tests/**', 'desktop/**', 'Cargo.*', 'build.rs', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
@@ -18,12 +18,13 @@ jobs:
         shell: powershell
         run: |
           rustup target add i686-pc-windows-msvc
-          .\scripts\Build.ps1 -Loader
+          cargo windows-build --loader
       - name: Check payload and settings
         shell: powershell
         run: |
-          .\tests\WindowsPackage.ps1
-          .\tests\SingleSettings.ps1
+          cargo verify --package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo verify --instances
       - name: Register, reinstall and remove on a clean runner
         shell: powershell
         run: |
