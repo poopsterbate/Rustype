@@ -54,10 +54,21 @@ if let sheet=list.last(where:{role($0)=="AXSheet"}),let field=scan(sheet).first(
         print("Chinese options",scan(sheet).filter{role($0)=="AXStaticText" && !label($0).hasPrefix("_NS:9|")}.map{label($0)}.prefix(16))
     }
     _=AXUIElementSetAttributeValue(field,"AXFocused" as CFString,kCFBooleanTrue)
-    for query in ["Squirrel","Pinyin","Rustype"] {
+    for query in ["Rustype"] {
     print("Search", AXUIElementSetAttributeValue(field,"AXValue" as CFString, query as CFString).rawValue)
     Thread.sleep(forTimeInterval:1.5)
     list=report("search")
     print("Search results",scan(sheet).filter{role($0)=="AXStaticText"}.map{label($0)}.prefix(15))
 }
     }
+guard let sheet=list.last(where:{role($0)=="AXSheet"}) else {fatalError("no Add sheet")}
+let elements=scan(sheet)
+let names=elements.filter{role($0)=="AXStaticText" && label($0).hasPrefix("_NS:30|")}
+guard names.count==1,label(names[0]).hasSuffix("|Rustype 全拼") else {fatalError("Rustype missing from actual search results")}
+let cell=value(names[0],"AXParent") as! AXUIElement
+let row=value(cell,"AXParent") as! AXUIElement
+if role(row)=="AXRow" { _=AXUIElementSetAttributeValue(row,"AXSelected" as CFString,kCFBooleanTrue) }
+Thread.sleep(forTimeInterval:0.6)
+guard let add=elements.first(where:{role($0)=="AXButton" && label($0).hasPrefix("Add")}) else { fatalError("No native Add") }
+press(add)
+_ = report("afterAdd")
