@@ -7,6 +7,7 @@ mod cocoa;
 #[allow(dead_code)]
 mod keyboards;
 #[cfg(target_os = "macos")]
+#[allow(unused_imports)]
 mod policy;
 
 fn main() {
@@ -14,12 +15,23 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--installed") {
         assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
         assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
-        cocoa::autoreleasepool(|_| verify());
+        if let Some(phase) = std::env::args().nth(2) {
+            cocoa::autoreleasepool(|_| verify(&phase));
+        } else {
+            for cycle in 1..=2 {
+                for phase in ["add", "check", "removed"] {
+                    let status = std::process::Command::new(std::env::current_exe().unwrap())
+                        .args(["--installed", phase]).status().unwrap();
+                    assert!(status.success(), "cycle {cycle}, {phase}");
+                }
+                println!("Input menu cycle {cycle} passed: enabled once, selected, nihao + Space → 你好, removed.");
+            }
+        }
     }
 }
 
 #[cfg(target_os = "macos")]
-fn verify() {
+fn verify(phase: &str) {
     use cocoa::*;
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
@@ -48,20 +60,27 @@ fn verify() {
     assert!(yes!(window,makeFirstResponder:field));
     set!(app,activateIgnoringOtherApps:YES);
     pump(1.);
-    let before = keyboards::ids();
-    assert!(!keyboards::enabled());
-    for cycle in 1..=2 {
-        let original = keyboards::current();
-        keyboards::enable();
+    let file = std::path::PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("input-ids");
+    if phase == "add" {
+        assert!(!keyboards::enabled());
+        let before = std::iter::once(keyboards::current().0).chain(keyboards::ids()).collect::<Vec<_>>();
+        std::fs::write(file, before.join("\n")).unwrap();
+        assert!(keyboards::enable());
+        return;
+    }
+    let before = std::fs::read_to_string(file).unwrap();
+    let mut previous = before.lines();
+    let original = previous.next().unwrap();
+    let ids = keyboards::ids();
+    assert!(previous.into_iter().all(|id| ids.iter().any(|current| current == id)));
+    if phase == "check" {
         for _ in 0..25 {
             pump(0.2);
             if keyboards::enabled() { break }
         }
-        assert!(keyboards::enabled(), "missing after registration {cycle}");
+        assert!(keyboards::enabled(), "missing after registration");
         assert!(keyboards::enable());
-        assert_eq!(original, keyboards::current());
-        let ids = keyboards::ids();
-        assert!(before.iter().all(|id| ids.contains(id)));
+        assert_eq!(original, keyboards::current().0);
         assert_eq!(ids.iter().filter(|id| *id == policy::INPUT).count(),1);
         assert!(keyboards::select());
         pump(3.);
@@ -83,7 +102,8 @@ fn verify() {
         assert!(keyboards::disable());
         pump(0.5);
         assert!(!keyboards::enabled());
-        println!("Input menu cycle {cycle} passed: enabled once, selected, nihao + Space → 你好, removed.");
+    } else {
+        assert!(!keyboards::enabled(), "still enabled in fresh process after removal");
     }
     let settings = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns("com.apple.systempreferences"));
     assert!(items(settings).is_empty(), "System Settings opened unexpectedly");

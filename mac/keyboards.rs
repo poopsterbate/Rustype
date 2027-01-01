@@ -51,6 +51,7 @@ fn sources(id: Option<&str>) -> SourceList {
     }
 }
 #[cfg(test)]
+#[allow(dead_code)]
 pub fn ids() -> Vec<String> {
     let list = sources(None);
     items(list.0).into_iter().map(|s| unsafe {
@@ -152,7 +153,7 @@ pub fn enable() -> bool {
     }
     let info = obj!(class!(NSProcessInfo), processInfo);
     if send!(objc2_foundation::NSOperatingSystemVersion, info, operatingSystemVersion).majorVersion >= 15 {
-        return add_input_method() && enabled();
+        return add_input_method();
     }
     let list = sources(Some(INPUT));
     for item in items(list.0).into_iter().filter(|&item| ours(item)) {

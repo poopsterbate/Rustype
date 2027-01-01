@@ -1,6 +1,6 @@
 en	Welcome	Install Rustype	Type Simplified or Traditional Chinese using full Pinyin. This package installs Rustype in Input Methods and Rustype Settings in Applications. Existing keyboards stay available. Signed updates install automatically. Turn this off in Rustype Settings → Updates.
-en	Finish	Start typing	Choose Rustype 全拼 in the input menu and type nihao + Space for 你好. Reinstalling after setup restores the menu entry without switching keyboards. If missing, open Rustype Settings → About → Quick setup to retry, or sign out and back in. To remove Rustype, choose About → Uninstall.
+en	Finish	Start typing	Choose Add Rustype when prompted. Select Rustype 全拼 in the input menu and type nihao + Space for 你好. To retry, open Rustype Settings → About → Quick setup. To remove Rustype, choose About → Uninstall.
 zh-Hans	Welcome	安装 Rustype	用全拼输入简体或繁体中文。安装程序将添加 Rustype 输入法，并在「应用程序」中安装 Rustype 设置。现有键盘会保留。默认自动安装已签名的更新，可在「Rustype 设置 → 更新」中关闭。
-zh-Hans	Finish	开始输入	在输入法菜单中选择「Rustype 全拼」，输入 nihao 并按空格，试打「你好」。完成设置后重新安装会尝试恢复菜单项，并保留当前选中的输入法。若找不到 Rustype，请打开「Rustype 设置 → 关于 → 快速设置」重试，或注销后重新登录。如需卸载，请选择「关于 → 卸载」。
+zh-Hans	Finish	开始输入	出现提示时，请点击「添加 Rustype」。在输入法菜单中选择「Rustype 全拼」，输入 nihao 并按空格，试打「你好」。如需重试，请打开「Rustype 设置 → 关于 → 快速设置」。如需卸载，请选择「关于 → 卸载」。
 zh-Hant	Welcome	安裝 Rustype	用全拼輸入簡體或繁體中文。安裝程式將加入 Rustype 輸入法，並在「應用程式」中安裝 Rustype 設定。現有鍵盤會保留。預設自動安裝已簽署的更新，可在「Rustype 設定 → 更新」中關閉。
-zh-Hant	Finish	開始輸入	在輸入法選單中選取「Rustype 全拼」，輸入 nihao 並按空白鍵，試打「你好」。完成設定後重新安裝會嘗試恢復選單項目，並保留目前選取的輸入法。若找不到 Rustype，請開啟「Rustype 設定 → 關於 → 快速設定」重試，或登出後重新登入。如需解除安裝，請選擇「關於 → 解除安裝」。
+zh-Hant	Finish	開始輸入	出現提示時，請按一下「加入 Rustype」。在輸入法選單中選取「Rustype 全拼」，輸入 nihao 並按空白鍵，試打「你好」。如需重試，請開啟「Rustype 設定 → 關於 → 快速設定」。如需解除安裝，請選擇「關於 → 解除安裝」。
