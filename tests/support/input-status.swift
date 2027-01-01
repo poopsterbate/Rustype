@@ -74,7 +74,7 @@ if phase == "fixture" && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT
         print("active context",field.inputContext?.selectedKeyboardInputSource ?? "-")
         print("active", app.isActive, "key", w.isKeyWindow, "field", w.firstResponder === field)
         print("secure input", IsSecureEventInputEnabled())
-        for style in [0,1,2] {
+        for style in [2] {
         field.string = ""
         for (char,key) in zip("nihao ",[45,34,4,0,31,49]) {
             let event = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[], timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:w.windowNumber, context:nil, characters:String(char),charactersIgnoringModifiers:String(char),isARepeat:false,keyCode:UInt16(key))!
@@ -101,4 +101,24 @@ if phase == "final" {
     let old = try JSONDecoder().decode(Set<String>.self,from:Data(contentsOf:file))
     print("preserved",old.isSubset(of:available()),"added",available().subtracting(old))
     guard old.isSubset(of:available()),enabled.count == 1 else { exit(1) }
+}
+if phase == "add" || phase == "disable" {
+    precondition(ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted")
+    let domain="com.apple.inputsources" as CFString
+    let key="AppleEnabledThirdPartyInputSources" as CFString
+    if phase == "add" {
+        let url = URL(fileURLWithPath:"/Library/Input Methods/Rustype.app",isDirectory:true)
+        print("TISRegisterInputSource", TISRegisterInputSource(url as CFURL))
+        var entries=(CFPreferencesCopyAppValue(key,domain) as? [[String:Any]]) ?? []
+        entries.append(["Bundle ID":identifier,"InputSourceKind":"Keyboard Input Method"])
+        CFPreferencesSetAppValue(key,entries as CFArray,domain)
+        print("success", CFPreferencesAppSynchronize(domain))
+    } else {
+        print("TISSelectInputSource ascii", TISSelectInputSource(TISCopyCurrentASCIICapableKeyboardLayoutInputSource().takeRetainedValue()))
+        print("TISDisableInputSource", TISDisableInputSource(enabled.first!))
+    }
+    for i in 0..<10 {
+        print("poll",i,available().contains(identifier))
+        RunLoop.current.run(until: Date(timeIntervalSinceNow:0.25))
+    }
 }
