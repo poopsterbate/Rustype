@@ -52,22 +52,33 @@ if phase == "fixture" && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT
         let w = NSWindow(contentRect:NSRect(x:0,y:0,width:480,height:200),styleMask:[.titled],backing:.buffered,defer:false)
         let field = NSTextView(frame:w.contentView!.bounds)
         w.contentView = field
+        func pump(_ seconds: Double) {
+            let stop = Date(timeIntervalSinceNow:seconds)
+            while Date() < stop {
+                if let event = app.nextEvent(matching:.any,until:stop,inMode:.default,dequeue:true) {
+                    app.sendEvent(event)
+                }
+                app.updateWindows()
+            }
+        }
         app.finishLaunching()
+        app.activate(ignoringOtherApps:true)
+        pump(0.8)
         w.makeKeyAndOrderFront(nil)
         w.makeFirstResponder(field)
         app.activate(ignoringOtherApps:true)
-        RunLoop.current.run(until:Date(timeIntervalSinceNow:1))
+        pump(1)
         print("TISSelectInputSource", TISSelectInputSource(s))
-        RunLoop.current.run(until:Date(timeIntervalSinceNow:3))
+        pump(3)
         print("active host count",NSRunningApplication.runningApplications(withBundleIdentifier:identifier).count)
         print("active context",field.inputContext?.selectedKeyboardInputSource ?? "-")
-        field.inputContext?.activate()
+        print("active", app.isActive, "key", w.isKeyWindow, "field", w.firstResponder === field)
         for (char,key) in zip("nihao ",[45,34,4,0,31,49]) {
             let event = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[], timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:w.windowNumber, context:nil, characters:String(char),charactersIgnoringModifiers:String(char),isARepeat:false,keyCode:UInt16(key))!
-            field.keyDown(with:event)
-            RunLoop.current.run(until:Date(timeIntervalSinceNow:0.20))
+            app.sendEvent(event)
+            pump(0.2)
         }
-        RunLoop.current.run(until:Date(timeIntervalSinceNow:1))
+        pump(1)
         print("test field",field.string,"marked",field.hasMarkedText(),"key window",w.isKeyWindow)
         print("host after input", NSRunningApplication.runningApplications(withBundleIdentifier:identifier).count)
         if field.string == "你好" && !field.hasMarkedText() {
