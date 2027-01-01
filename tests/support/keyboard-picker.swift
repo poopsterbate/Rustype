@@ -18,7 +18,13 @@ func scan(_ o:AXUIElement,_ depth:Int=0) -> [AXUIElement] {
     if depth>26 {return []}
     return [o]+kids(o).flatMap{scan($0,depth+1)}
 }
-func window()->AXUIElement { (value(app,"AXWindows") as! [AXUIElement])[0] }
+func window()->AXUIElement {
+    for _ in 0..<24 {
+        if let w=(value(app,"AXWindows") as? [AXUIElement])?.first {return w}
+        Thread.sleep(forTimeInterval:0.5)
+    }
+    fatalError("No Settings window")
+}
 func report(_ phase:String) -> [AXUIElement] {
     let list=scan(window())
     print("Panel",phase,list.count)
@@ -31,13 +37,25 @@ func press(_ e:AXUIElement){
     print("Press",label(e), AXUIElementPerformAction(e,"AXPress" as CFString).rawValue)
     Thread.sleep(forTimeInterval:1.5)
 }
+settings.activate(options:[.activateAllWindows])
+Thread.sleep(forTimeInterval:1)
 var list = report("initial")
 if let b = list.first(where:{role($0)=="AXButton" && label($0).hasPrefix("Edit")}) {press(b);list=report("edit")}
 if let b = list.first(where:{role($0)=="AXButton" && (label($0).lowercased().contains("add") || label($0).hasPrefix("+"))}) {
     press(b);list=report("add")
 }
-if let field = list.first(where:{role($0)=="AXTextField" && str($0,"AXSubrole")=="AXSearchField" && (label($0).contains("Search") || label($0).isEmpty)}), list.filter({role($0)=="AXSheet"}).count >= 2 {
+if let sheet=list.last(where:{role($0)=="AXSheet"}),let field=scan(sheet).first(where:{role($0)=="AXTextField"}) {
+    var p:AXUIElement?=scan(sheet).first(where:{label($0).contains("Chinese, Simplified")})
+    if let child=p {
+        let parent=value(child,"AXParent") as! AXUIElement
+        let row=value(parent,"AXParent") as! AXUIElement
+        print("Chinese selected",role(parent),role(row),AXUIElementSetAttributeValue(row,"AXSelected" as CFString,kCFBooleanTrue).rawValue)
+        Thread.sleep(forTimeInterval:0.6)
+        print("Chinese options",scan(sheet).filter{role($0)=="AXStaticText" && !label($0).hasPrefix("_NS:9|")}.map{label($0)}.prefix(16))
+    }
+    _=AXUIElementSetAttributeValue(field,"AXFocused" as CFString,kCFBooleanTrue)
     print("Search", AXUIElementSetAttributeValue(field,"AXValue" as CFString, "Rustype" as CFString).rawValue)
     Thread.sleep(forTimeInterval:1.5)
     list=report("search")
+    print("Search results",scan(sheet).filter{role($0)=="AXStaticText"}.map{label($0)}.prefix(15))
 }
