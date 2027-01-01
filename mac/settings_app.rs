@@ -168,10 +168,6 @@ impl Settings {
         let previous = text(obj!(prefs(),stringForKey:key));
         let version = env!("RT_VERSION");
         let enabled = keyboards::enabled();
-        if enabled {
-            // Migrate an account which already opted in to the old system-wide IME.
-            let _ = keyboards::ensure_user_entry();
-        }
         if !maintenance::prompt_after_update(enabled, &previous, version) {
             set!(application(),terminate:NIL);
             return;
@@ -214,9 +210,7 @@ impl Settings {
     }
     fn register(&self, repair: bool) {
         self.registration.cancel();
-        if keyboards::enabled() {
-            let _ = keyboards::ensure_user_entry();
-        } else {
+        if !keyboards::enabled() {
             if repair {
                 set!(application(),activateIgnoringOtherApps:YES);
             }
@@ -895,6 +889,17 @@ extern "C-unwind" fn resign(o: Id, cmd: Sel) {
 }
 pub fn run() -> i32 {
     let arg = std::env::args().nth(1).unwrap_or_default();
+    // Make the installed IME available before AppKit snapshots the user's
+    // keyboard directory. Enabling and selecting still require confirmation.
+    if matches!(
+        arg.as_str(),
+        "--post-install" | "--post-update" | "--prepare-input"
+    ) {
+        let ready = keyboards::ensure_user_entry().is_some();
+        if arg == "--prepare-input" {
+            return if ready { 0 } else { 1 };
+        }
+    }
     let app = application();
     if arg == "--input-enabled" {
         return if keyboards::enabled() { 0 } else { 1 };

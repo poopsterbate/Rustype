@@ -19,6 +19,17 @@ fn main() {
             Ok("github-hosted")
         );
         if let Some(phase) = std::env::args().nth(2) {
+            if matches!(phase.as_str(), "add" | "discover") {
+                assert!(
+                    std::process::Command::new(
+                        "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings"
+                    )
+                    .arg("--prepare-input")
+                    .status()
+                    .unwrap()
+                    .success()
+                );
+            }
             cocoa::autoreleasepool(|_| verify(&phase));
         } else {
             for cycle in 1..=2 {

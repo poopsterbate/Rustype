@@ -152,7 +152,7 @@ fn add_input_method() -> bool {
 // Discovery includes disabled keyboards. Only a selectable source with both
 // identifiers matching the installed IME is a useful candidate for Add.
 pub fn discovered() -> bool {
-    let list = sources(Some(INPUT));
+    let list = SourceList(unsafe { TISCreateInputSourceList(NIL, true) });
     items(list.0).into_iter().any(|item| {
         ours(item)
             && flag(item, unsafe { kTISPropertyInputSourceIsSelectCapable })
@@ -222,6 +222,11 @@ pub fn register() -> bool {
     let Some(path) = entry.to_str() else {
         return false;
     };
+    // A directory scan may have already registered the link as a keyboard.
+    // Registering it again as an application can invalidate that record.
+    if discovered() {
+        return true;
+    }
     // Launch Services expects the actual bundle, while Text Input Sources
     // needs the entry in this user's Input Methods directory.
     let url = obj!(class!(NSURL),fileURLWithPath:ns(path),isDirectory:YES);
