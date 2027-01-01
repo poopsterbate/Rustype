@@ -6,7 +6,7 @@ on:
         type: choice
         description: Disposable host for input source diagnostics
         default: macos-latest
-        options: [macos-latest, macos-15-intel, macos-26-intel, xcode-27]
+        options: [macos-latest, macos-26, macos-15-intel, macos-26-intel, xcode-27]
 permissions:
   contents: read
 jobs:
