@@ -1,0 +1,58 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native/**', 'loader/**', 'scripts/**', 'src/**', 'tests/**', 'desktop/**', 'Cargo.*', 'build.rs', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build both TSF architectures and the desktop package
+        shell: powershell
+        run: |
+          rustup target add i686-pc-windows-msvc
+          .\scripts\Build.ps1 -Loader
+      - name: Check payload and settings
+        shell: powershell
+        run: |
+          .\tests\WindowsPackage.ps1
+          .\tests\SingleSettings.ps1
+      - name: Register, reinstall and remove on a clean runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $root="$env:ProgramFiles\Rustype"
+          if(Test-Path -LiteralPath $root){throw "Expected a fresh runner"}
+          $key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Rustype'
+          $task='Rustype Updates '+[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $shortcut=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Rustype Settings.lnk'
+          function Invoke-RustypeCheck($file,$argument) {
+              $p=Start-Process -FilePath $file -ArgumentList $argument -WindowStyle Hidden -PassThru -RedirectStandardError artifacts\setup-stderr.log
+              if(!$p.WaitForExit(90000) -or $p.ExitCode){Get-Content artifacts\setup-stderr.log;throw "$argument failed ($($p.ExitCode))"}
+          }
+          foreach($attempt in 1,2) {
+              Invoke-RustypeCheck "$PWD\dist\RustypeSetup.exe" '--quiet'
+              $marker=(Get-Content "$root\channel-v1\current.txt" -First 1)
+              if($marker -cnotmatch '^v[0-9A-F]{16}$'){throw 'Bad engine marker'}
+              if(!(Test-Path -LiteralPath $shortcut)){throw 'Missing shortcut'}
+              if((Get-ItemProperty $key).UninstallString -ne ('"'+$root+'\RustypeSettings.exe" --uninstall')){throw 'Wrong uninstall action'}
+              $entry=Get-ScheduledTask -TaskName $task
+              if($entry.Actions.Execute -ne "$root\RustypeSettings.exe" -or $entry.Actions.Arguments -ne '--automatic' -or $entry.Triggers.Repetition.Interval -ne 'PT15M'){throw 'Update task mismatch'}
+              foreach($arch in 'x86','x64') {
+                  $dll="RustypeEngine-$arch.dll"
+                  if((Get-FileHash "$root\$marker\$dll").Hash -ne (Get-FileHash "dist\$dll").Hash){throw 'Engine mismatch'}
+              }
+          }
+          Invoke-RustypeCheck "$root\RustypeMaintenance.exe" '--remove'
+          foreach($path in $key,$shortcut,"$root\channel-v1\current.txt","$root\RustypeSettings.exe","$root\RustypeMaintenance.exe"){
+              if(Test-Path -LiteralPath $path){throw "Unexpected leftover $path"}
+          }
+          if(Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue){throw "Task still registered"}
+          Write-Output 'Native installation, reinstall, scheduler and removal passed.'

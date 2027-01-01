@@ -20,7 +20,7 @@ iconutil -c icns "$work/Rustype.iconset" -o "$work/Rustype.icns"
 python3 mac/bundles.py "$work" "$version"
 mkdir -p "$ime/Contents/Frameworks"
 engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"
-ui=$(shasum -a 256 mac/{abi,behavior,cocoa,policy,prefs,strip,typing,typing_test}.rs mac/{Cargo.toml,build.rs} Cargo.lock locales/ui.tsv native/{languages,pages}.rs | shasum -a 256 | cut -c 1-24)
+ui=$(shasum -a 256 mac/{abi,behavior,cocoa,policy,prefs,strip,typing,typing_test}.rs mac/{Cargo.toml,build.rs} Cargo.lock src/signed.rs locales/ui.tsv native/{languages,pages}.rs | shasum -a 256 | cut -c 1-24)
 typing="$ime/Contents/Frameworks/RustypeTyping-$ui.dylib"
 plutil -insert RustypeTypingVersion -string "$ui" "$ime/Contents/Info.plist"
 link_typing() {

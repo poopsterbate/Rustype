@@ -4,6 +4,8 @@ mod backup;
 #[cfg(windows)]
 mod installer;
 #[cfg(windows)]
+mod registration;
+#[cfg(windows)]
 mod shortcut;
 
 #[cfg(not(windows))]
@@ -74,7 +76,9 @@ fn run(args: &[&str]) -> std::io::Result<()> {
                 rustype_desktop::crypto::digest(include_bytes!("../../locales/ui.tsv").as_slice())?
             );
         }
-        _ => installer::run(args)?,
+        ["--register"] => installer::run(false)?,
+        ["--remove"] => installer::run(true)?,
+        _ => return Err(std::io::ErrorKind::InvalidInput.into()),
     }
     Ok(())
 }

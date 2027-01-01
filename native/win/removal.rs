@@ -1,5 +1,5 @@
 //! Only the original desktop process shows prompts and may offer Explorer
-//! restart. Elevation is limited to the installed registration script.
+//! restart. Elevation is limited to the installed maintenance helper.
 use super::*;
 use rustype_desktop::{elevate, root, system};
 use windows_sys::Win32::System::{RemoteDesktop::ProcessIdToSessionId, RestartManager::*};
@@ -12,15 +12,8 @@ pub(super) enum Removal {
 }
 
 pub(super) fn uninstall() -> Result<String, ()> {
-    let script = root().map_err(|_| ())?.join("Setup.ps1");
-    let powershell = system()
-        .map_err(|_| ())?
-        .join(r"WindowsPowerShell\v1.0\powershell.exe");
-    let args = format!(
-        r#"-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{}" -Uninstall"#,
-        script.display()
-    );
-    elevate(&powershell, &args).map_err(|_| ())?;
+    let helper = root().map_err(|_| ())?.join("RustypeMaintenance.exe");
+    elevate(&helper, "--remove").map_err(|_| ())?;
     Ok(String::new())
 }
 

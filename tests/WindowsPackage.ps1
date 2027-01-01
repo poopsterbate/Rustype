@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     $expected=@('Rustype-x64.dll','Rustype-x86.dll','RustypeEngine-x64.dll','RustypeEngine-x86.dll',
-        'Rustype.dat','RustypeSettings.exe','RustypeMaintenance.exe','Rustype.ico','Setup.ps1','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md',
+        'Rustype.dat','RustypeSettings.exe','RustypeMaintenance.exe','Rustype.ico','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md',
         'CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')
     $seen=@{}
     $utf8=[Text.UTF8Encoding]::new($false,$true)
@@ -27,10 +27,6 @@ try {
         $p=Start-Process -FilePath $path -ArgumentList '--check' -WindowStyle Hidden -PassThru
         if(!$p.WaitForExit(30000) -or $p.ExitCode){throw "Native UI check failed for $file ($($p.ExitCode))"}
     }
-    if((Get-FileHash scripts\Setup.ps1).Hash -ne (Get-FileHash dist\Setup.ps1).Hash){throw 'Stale setup script'}
-    $errors=$null
-    [void][Management.Automation.Language.Parser]::ParseFile("$PWD\dist\Setup.ps1",[ref]$null,[ref]$errors)
-    if($errors.Count){throw ($errors|Out-String)}
     $p=Start-Process -FilePath $setup -ArgumentList '--check-package' -WindowStyle Hidden -PassThru
     if(!$p.WaitForExit(30000) -or $p.ExitCode){throw 'Payload differs from staged files.'}
     "Windows installer verified. $($expected.Count) files, $($keys.Count) UTF-8 translation rows."

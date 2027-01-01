@@ -735,7 +735,13 @@ pub fn run() -> i32 {
     }
     match arg {
         "--quiet" if setup && args.len() == 1 => {
-            return if setup::install().is_ok() { 0 } else { 1 };
+            return match setup::install() {
+                Ok(()) => 0,
+                Err(e) => {
+                    eprintln!("Installation failed: {e}");
+                    1
+                }
+            };
         }
         "--probe" | "--probe-second" | "--probe-updates" | "--probe-end" if !setup => {}
         "--uninstall" if !setup && args.len() == 1 => {}

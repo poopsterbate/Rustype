@@ -108,21 +108,13 @@ pub fn install() -> io::Result<()> {
         unpack(payload().ok_or_else(bad)?, |name, bytes| {
             fs::File::create_new(stage.join(name))?.write_all(bytes)
         })?;
-        let ps = rustype_desktop::system()?.join(r"WindowsPowerShell\v1.0");
-        let status = Command::new(ps.join("powershell.exe"))
+        let status = Command::new(stage.join("RustypeMaintenance.exe"))
             .current_dir(&stage)
-            .env("PSModulePath", ps.join("Modules"))
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-            ])
-            .arg(stage.join("Setup.ps1"))
+            .arg("--register")
             .creation_flags(CREATE_NO_WINDOW)
-            .status()?;
-        if !status.success() {
+            .output()?;
+        if !status.status.success() {
+            eprintln!("{}", String::from_utf8_lossy(&status.stderr));
             return Err(io::Error::other("Windows registration failed."));
         }
         Ok(())

@@ -1,20 +1,10 @@
 //! Platform-independent parts of the macOS event and update protocols.
 #![allow(dead_code)]
-pub fn version(v: &str) -> Option<[u32; 3]> {
-    if v.len() > 32 {
-        return None;
-    }
-    let mut numbers = [0; 3];
-    let mut parts = v.split('.');
-    for n in &mut numbers {
-        let s = parts.next()?;
-        if !s.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        *n = s.parse().ok()?;
-    }
-    parts.next().is_none().then_some(numbers)
-}
+#[path = "../src/signed.rs"]
+mod signed;
+#[allow(unused_imports)]
+pub use signed::{Release, version};
+pub const PLATFORM: &str = "Rustype-Mac-1";
 pub fn typing_id(id: &str) -> bool {
     id.len() == 24
         && id
@@ -22,41 +12,6 @@ pub fn typing_id(id: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-#[derive(Debug, Clone)]
-pub struct Release {
-    pub version: String,
-    pub size: usize,
-    pub hash: String,
-}
-impl Release {
-    pub fn parse(bytes: &[u8], verify: impl FnOnce(&[u8], &str) -> bool) -> Option<Self> {
-        if bytes.len() > 1024 || !bytes.is_ascii() {
-            return None;
-        }
-        let fields: Vec<_> = std::str::from_utf8(bytes).ok()?.split('\n').collect();
-        let ["Rustype-Mac-1", v, n, hash, sig, ""] = fields.as_slice() else {
-            return None;
-        };
-        version(v)?;
-        let size = n.parse().ok()?;
-        if !(1..=150_000_000).contains(&size)
-            || !n.bytes().all(|c| c.is_ascii_digit())
-            || hash.len() != 64
-            || !hash
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_lowercase())
-            || sig.len() != 512
-            || !verify(&bytes[..bytes.len() - 513], sig)
-        {
-            return None;
-        }
-        Some(Self {
-            version: v.to_string(),
-            size,
-            hash: hash.to_string(),
-        })
-    }
-}
 pub const INPUT: &str = "io.github.poopsterbate.inputmethod.Rustype";
 pub const APP: &str = "/Library/Input Methods/Rustype.app";
 pub fn other_pinyin(id: &str, name: &str, zh: bool) -> bool {
@@ -170,15 +125,15 @@ mod tests {
     fn strict_updates() {
         let body = format!("Rustype-Mac-1\n1.10.1\n101\n{}\n", "A".repeat(64));
         let m = format!("{body}{}\n", "B".repeat(512));
-        let parse = |s: &str| Release::parse(s.as_bytes(), |_, _| true);
+        let parse = |s: &str| Release::parse(PLATFORM, s.as_bytes(), |_, _| true);
         assert_eq!(
-            Release::parse(m.as_bytes(), |b, s| b == body.as_bytes()
+            Release::parse(PLATFORM, m.as_bytes(), |b, s| b == body.as_bytes()
                 && s == "B".repeat(512))
             .unwrap()
             .size,
             101
         );
-        assert!(Release::parse(m.as_bytes(), |_, _| false).is_none());
+        assert!(Release::parse(PLATFORM, m.as_bytes(), |_, _| false).is_none());
         for s in [
             m.replace("Mac", "Win"),
             m.replace("101", "0"),

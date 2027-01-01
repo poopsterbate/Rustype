@@ -28,6 +28,13 @@ jobs:
           persist-credentials: false
       - name: Build the installable package
         run: bash linux/build.sh
+      - name: Build isolated updater test for runtime-only containers
+        run: rustc --edition 2024 --test linux/update.rs -o dist/verify-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Linux-test-only
+          path: dist/verify-linux
+          retention-days: 1
       - name: Exercise the installed keyboard over IBus
         run: bash linux/test.sh
       - name: Test shared Rust and Linux input behavior
@@ -62,6 +69,10 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: Rustype-Linux
+          path: dist
+      - uses: actions/download-artifact@v5
+        with:
+          name: Linux-test-only
           path: dist
       - name: Install through APT with runtime dependencies only
         run: |

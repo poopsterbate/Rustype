@@ -123,7 +123,8 @@ fn fetch(asset: &str, limit: usize, progress: &Progress) -> io::Result<Vec<u8>> 
 pub fn check(pin: &str, current: &str) -> Result<Option<Release>> {
     let key = fs::read(pin).map_err(|_| SIGNATURE)?;
     let bytes = fetch("RustypeMac.update", 1024, &Progress::default()).map_err(|_| NETWORK)?;
-    let item = Release::parse(&bytes, |b, s| authentic(&key, b, s)).ok_or(SIGNATURE)?;
+    let item =
+        Release::parse(policy::PLATFORM, &bytes, |b, s| authentic(&key, b, s)).ok_or(SIGNATURE)?;
     let installed = policy::version(current).ok_or(SIGNATURE)?;
     Ok((policy::version(&item.version).unwrap() > installed).then_some(item))
 }

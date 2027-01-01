@@ -505,12 +505,12 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 Rust runs the input engine, TSF loader, Windows setup, Settings, maintenance,
 signed updates, the macOS input server and candidate panel, and the shared settings controls.
-Windows PowerShell 5.1 runs the registration script. The Mac apps call AppKit and
+The Windows maintenance helper also handles registration and removal. The Mac apps call AppKit and
 InputMethodKit from Rust through objc2. Build on x64 Windows with Rust MSVC (x64 and x86),
 Visual Studio 2022 C++ Build Tools and the Windows SDK. Use
 `tests/WindowsPackage.ps1` to verify the installer without installing or changing keyboards.
 
-输入引擎、Windows 加载器、安装和设置界面、维护工具、签名更新、Mac 输入法服务、候选框及共用控件逻辑用 Rust 编写。Windows PowerShell 5.1 运行注册脚本。Mac 通过 Rust 的 objc2 绑定调用 AppKit 和 InputMethodKit。请在 x64 Windows 上安装 Rust MSVC 的 x64 和 x86 目标、Visual Studio 2022 C++ 生成工具和 Windows SDK，在项目根目录执行以下命令。
+输入引擎、Windows 加载器、安装和设置界面、维护工具、签名更新、Mac 输入法服务、候选框及共用控件逻辑用 Rust 编写。Windows 维护工具也负责注册和卸载。Mac 通过 Rust 的 objc2 绑定调用 AppKit 和 InputMethodKit。请在 x64 Windows 上安装 Rust MSVC 的 x64 和 x86 目标、Visual Studio 2022 C++ 生成工具和 Windows SDK，在项目根目录执行以下命令。
 
 ```powershell
 cargo test --workspace --locked --release --lib -- --include-ignored

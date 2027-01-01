@@ -66,7 +66,7 @@ try {
         Copy-Item -LiteralPath "$bin\rustype.dll" -Destination "dist\RustypeEngine-$arch.dll"
         if($Loader){Copy-Item -LiteralPath "$bin\rustype_loader.dll" -Destination "dist\Rustype-$arch.dll"}
     }
-    Copy-Item -LiteralPath scripts\Setup.ps1,scripts\Install.cmd,scripts\Uninstall.cmd,LICENSE,NOTICE.txt,PRIVACY.md,data\ENGLISH.md,data\CC-BY-SA-4.0.txt,data\EMOJI.md,data\UNICODE-LICENSE.txt,data\TWEMOJI-LICENSE.txt -Destination dist
+    Copy-Item -LiteralPath LICENSE,NOTICE.txt,PRIVACY.md,data\ENGLISH.md,data\CC-BY-SA-4.0.txt,data\EMOJI.md,data\UNICODE-LICENSE.txt,data\TWEMOJI-LICENSE.txt -Destination dist
     $version=(Select-String -Path Cargo.toml -Pattern '^version = "(\d+\.\d+\.\d+)"$').Matches[0].Groups[1].Value
     & .\scripts\Package.ps1 -Version $version -Sign:$Sign -Source $Source
 } finally {

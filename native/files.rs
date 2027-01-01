@@ -7,7 +7,6 @@ pub const FILES: &[&str] = &[
     "RustypeSettings.exe",
     "RustypeMaintenance.exe",
     "Rustype.ico",
-    "Setup.ps1",
     "LICENSE",
     "NOTICE.txt",
     "PRIVACY.md",
