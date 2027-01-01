@@ -30,6 +30,11 @@ func available() -> Set<String> {
 if phase == "before" {
     try JSONEncoder().encode(available()).write(to:file)
 }
+let token = DistributedNotificationCenter.default().addObserver(forName: nil, object: nil,queue:.main) { n in
+    if n.name.rawValue.lowercased().range(of:"tis|input|keyboard|hitoolbox|tsm",options:.regularExpression) != nil {
+        print("changed",n.name.rawValue, n.object ?? "-", n.userInfo?.keys.map { String(describing:$0) } ?? [])
+    }
+}
 let before = inspect(true)
 let enabled = inspect(false)
 for id in ["com.apple.systempreferences","io.github.poopsterbate.Rustype.Settings",identifier] {
@@ -122,7 +127,10 @@ if phase == "add" || phase == "disable" {
             print("posting",kTISNotifyEnabledKeyboardInputSourcesChanged!)
             DistributedNotificationCenter.default().postNotificationName(Notification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String), object:nil,userInfo:nil,deliverImmediately:true)
         }
-        print("poll",i,available().contains(identifier))
+        if i == 6 && phase == "add" {
+            print("register again",TISRegisterInputSource(URL(fileURLWithPath:"/Library/Input Methods/Rustype.app",isDirectory:true) as CFURL))
+        }
+        print("poll",i,available().contains(identifier), property(TISCopyCurrentKeyboardInputSource().takeRetainedValue(), kTISPropertyInputSourceID))
         RunLoop.current.run(until: Date(timeIntervalSinceNow:0.25))
     }
 }
