@@ -223,7 +223,7 @@ fn main() {
         key
     );
     for (folder, exe) in [
-        ("Library/Input Methods", "Rustype"),
+        ("Library/Application Support/Rustype", "Rustype"),
         ("Applications", "Rustype Settings"),
     ] {
         let bundle = format!("./{folder}/{exe}.app/Contents/");

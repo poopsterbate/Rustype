@@ -13,7 +13,7 @@ pub fn typing_id(id: &str) -> bool {
 }
 
 pub const INPUT: &str = "io.github.poopsterbate.inputmethod.Rustype";
-pub const APP: &str = "/Library/Input Methods/Rustype.app";
+pub const APP: &str = "/Library/Application Support/Rustype/Rustype.app";
 pub fn other_pinyin(id: &str, name: &str, zh: bool) -> bool {
     if id.is_empty() || name.is_empty() || id.starts_with(INPUT) {
         return false;

@@ -37,7 +37,7 @@ fn main() {
     let root = PathBuf::from(env::var_os("HOME").unwrap());
     assert!(root.ends_with("transfer-test"));
     fs::create_dir(&root).unwrap();
-    let bundle = "/Library/Input Methods/Rustype.app/Contents";
+    let bundle = "/Library/Application Support/Rustype/Rustype.app/Contents";
     let version = env::args().nth(1).unwrap();
     let binary =
         CString::new(format!("{bundle}/Frameworks/RustypeEngine-{version}.dylib")).unwrap();

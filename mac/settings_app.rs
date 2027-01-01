@@ -133,7 +133,8 @@ pub fn processes() -> Vec<Id> {
             let url = obj!(p, executableURL);
             !yes!(p, isTerminated)
                 && !url.is_null()
-                && text(obj!(url, path)) == format!("{}/Contents/MacOS/Rustype", policy::APP)
+                && std::fs::canonicalize(text(obj!(url, path)))
+                    .is_ok_and(|p| p == Path::new(policy::APP).join("Contents/MacOS/Rustype"))
         })
         .collect()
 }
@@ -166,7 +167,12 @@ impl Settings {
         let key = ns("LastKeyboardPrompt");
         let previous = text(obj!(prefs(),stringForKey:key));
         let version = env!("RT_VERSION");
-        if !maintenance::prompt_after_update(keyboards::enabled(), &previous, version) {
+        let enabled = keyboards::enabled();
+        if enabled {
+            // Migrate an account which already opted in to the old system-wide IME.
+            let _ = keyboards::ensure_user_entry();
+        }
+        if !maintenance::prompt_after_update(enabled, &previous, version) {
             set!(application(),terminate:NIL);
             return;
         }
@@ -208,7 +214,9 @@ impl Settings {
     }
     fn register(&self, repair: bool) {
         self.registration.cancel();
-        if !keyboards::enabled() {
+        if keyboards::enabled() {
+            let _ = keyboards::ensure_user_entry();
+        } else {
             if repair {
                 set!(application(),activateIgnoringOtherApps:YES);
             }
@@ -458,6 +466,7 @@ impl Settings {
                 "Try again with administrator access. If Rustype is missing, reinstall the package and try again.",
             ),
             Removal::Removed => {
+                keyboards::remove_user_entry();
                 for process in processes() {
                     let _ = yes!(process, terminate);
                 }

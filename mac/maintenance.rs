@@ -54,6 +54,10 @@ test ! -L '/Library/Application Support/Rustype'
 test ! -L '/Library/LaunchDaemons'
 test ! -L '/Applications/Rustype Settings.app'
 test ! -L '/Library/Input Methods/Rustype.app'
+test ! -L '/Library/Application Support/Rustype/Rustype.app'
+if test -e '/Library/Application Support/Rustype/Rustype.app'; then
+    test "$(/usr/bin/plutil -extract CFBundleIdentifier raw '/Library/Application Support/Rustype/Rustype.app/Contents/Info.plist')" = io.github.poopsterbate.inputmethod.Rustype
+fi
 test "$(/usr/bin/plutil -extract CFBundleIdentifier raw '/Applications/Rustype Settings.app/Contents/Info.plist')" = io.github.poopsterbate.Rustype.Settings
 if test -e '/Library/Input Methods/Rustype.app'; then
     test "$(/usr/bin/plutil -extract CFBundleIdentifier raw '/Library/Input Methods/Rustype.app/Contents/Info.plist')" = io.github.poopsterbate.inputmethod.Rustype
@@ -62,6 +66,7 @@ if /bin/launchctl print system/io.github.poopsterbate.Rustype.Updater >/dev/null
     /bin/launchctl bootout system/io.github.poopsterbate.Rustype.Updater
 fi
 /bin/rm -f '/Library/LaunchDaemons/io.github.poopsterbate.Rustype.Updater.plist'
+/bin/rm -rf '/Library/Application Support/Rustype/Rustype.app'
 /bin/rm -f '/Library/Application Support/Rustype/Updater' '/Library/Application Support/Rustype/publisher.der' '/Library/Application Support/Rustype/PauseUpdates'
 /bin/rmdir '/Library/Application Support/Rustype' 2>/dev/null || true
 /bin/rm -rf '/Library/Input Methods/Rustype.app'

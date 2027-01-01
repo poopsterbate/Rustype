@@ -8,7 +8,7 @@ pub fn verify(work: &Path, ime: &Path) -> io::Result<()> {
     ] {
         assert_eq!(env::var(name).as_deref(), Ok(value));
     }
-    let target = Path::new("/Library/Input Methods/Rustype.app");
+    let target = Path::new("/Library/Application Support/Rustype/Rustype.app");
     assert!(!target.exists() && !Path::new("/Applications/Rustype Settings.app").exists());
     let fixture = work.join("fixture/Rustype.app");
     run!("ditto", ime, &fixture);

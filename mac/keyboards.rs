@@ -4,6 +4,11 @@ use crate::{
     policy::{APP, INPUT, other_pinyin},
 };
 use std::collections::BTreeMap;
+use std::{
+    fs, io,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+};
 #[link(name = "CoreServices", kind = "framework")]
 unsafe extern "C" {
     fn LSRegisterURL(url: Id, update: bool) -> i32;
@@ -155,12 +160,69 @@ pub fn discovered() -> bool {
     })
 }
 
-pub fn register() -> bool {
-    let url = file_url(APP);
-    let bundle = obj!(class!(NSBundle),bundleWithURL:url);
-    if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
-        return false;
+// The source picker can omit a system-wide IME even when TIS lists it.
+// Keep the updater's protected bundle as the sole copy. Never overwrite a
+// user's own app, directory or link, even if its target no longer exists.
+fn user_entry() -> Option<PathBuf> {
+    let home = std::env::home_dir()?;
+    (home.is_absolute() && home != Path::new("/"))
+        .then(|| home.join("Library/Input Methods/Rustype.app"))
+}
+fn ensure_link(entry: &Path) -> io::Result<()> {
+    let dir = entry.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    if !dir.exists() {
+        fs::create_dir(dir)?;
     }
+    if !fs::symlink_metadata(dir)?.is_dir() {
+        return Err(io::ErrorKind::NotADirectory.into());
+    }
+    match symlink(APP, entry) {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && links_to_ime(entry) => Ok(()),
+        result => result,
+    }
+}
+fn links_to_ime(entry: &Path) -> bool {
+    fs::read_link(entry).is_ok_and(|target| target == Path::new(APP))
+}
+fn remove_link(entry: &Path) -> io::Result<()> {
+    if entry
+        .parent()
+        .is_some_and(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()))
+        && links_to_ime(entry)
+    {
+        fs::remove_file(entry)?;
+    }
+    Ok(())
+}
+pub fn remove_user_entry() {
+    if let Some(entry) = user_entry()
+        && let Err(err) = remove_link(&entry)
+    {
+        eprintln!("Rustype: could not remove input method link: {err}");
+    }
+}
+
+pub fn ensure_user_entry() -> Option<PathBuf> {
+    let bundle = obj!(class!(NSBundle),bundleWithURL:file_url(APP));
+    if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
+        return None;
+    }
+    let entry = user_entry()?;
+    if let Err(err) = ensure_link(&entry) {
+        eprintln!("Rustype: could not create input method link: {err}");
+        return None;
+    }
+    Some(entry)
+}
+
+pub fn register() -> bool {
+    let Some(entry) = ensure_user_entry() else {
+        return false;
+    };
+    let Some(path) = entry.to_str() else {
+        return false;
+    };
+    let url = file_url(path);
     // Refresh the exact installed URL, including same-version replacements.
     // Launch Services and Text Input Sources maintain separate records.
     let ls = unsafe { LSRegisterURL(url, true) };

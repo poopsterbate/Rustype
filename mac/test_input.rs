@@ -122,6 +122,14 @@ fn verify(phase: &str) {
             keyboards::register(),
             "registration did not resolve Rustype"
         );
+        let link = std::env::home_dir()
+            .unwrap()
+            .join("Library/Input Methods/Rustype.app");
+        assert_eq!(
+            std::fs::read_link(&link).unwrap(),
+            std::path::Path::new(policy::APP)
+        );
+        assert!(keyboards::register(), "repeated registration failed");
         assert!(
             std::process::Command::new(
                 "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings"
@@ -196,6 +204,12 @@ fn verify(phase: &str) {
             !keyboards::enabled(),
             "still enabled in fresh process after removal"
         );
+        keyboards::remove_user_entry();
+        let link = std::env::home_dir()
+            .unwrap()
+            .join("Library/Input Methods/Rustype.app");
+        assert!(!link.is_symlink());
+        assert!(std::path::Path::new(policy::APP).is_dir());
     }
     let settings = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns("com.apple.systempreferences"));
     assert!(

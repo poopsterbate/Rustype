@@ -239,10 +239,16 @@ extern "C" fn changed(_: Ptr, _: Ptr, _: usize, _: Ptr, _: *const u32, _: *const
     queue::background(180, move || check(seq, 0))
 }
 pub fn start(watch: bool) -> Option<()> {
-    BUNDLE.set(text(obj!(bundle(), bundlePath))).ok()?;
-    if watch && base() != APP {
+    let path = text(obj!(bundle(), bundlePath));
+    // Resolve the per-account link once, then load only from the protected
+    // installation. Keep the system path checks for every live update.
+    if watch
+        && Path::new(&path) != Path::new(APP)
+        && fs::canonicalize(&path).ok()?.as_path() != Path::new(APP)
+    {
         return None;
     }
+    BUNDLE.set(if watch { APP.to_owned() } else { path }).ok()?;
     let active = Module::load(disk()?, false)?;
     *LOADED.lock().unwrap() = version(&active.version)?;
     crate::live::publish(active);
@@ -252,7 +258,7 @@ pub fn start(watch: bool) -> Option<()> {
                 null_mut(),
                 changed,
                 null_mut(),
-                array(&[ns("/Library/Input Methods")]),
+                array(&[ns("/Library/Application Support/Rustype")]),
                 u64::MAX,
                 0.15,
                 0,
