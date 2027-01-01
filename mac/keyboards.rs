@@ -149,10 +149,9 @@ pub fn enable() -> bool {
     if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
         return false;
     }
-    let registered = sources(Some(INPUT));
-    if !items(registered.0).into_iter().any(ours) {
+    {
         let status = unsafe { TISRegisterInputSource(url) };
-        if status != 0 {
+        eprintln!("register status {status}"); if status != 0 {
             eprintln!("Rustype: TISRegisterInputSource returned {status}");
         }
     }
@@ -171,7 +170,7 @@ pub fn enable() -> bool {
     for item in items(list.0).into_iter().filter(|&item| ours(item)) {
         if !flag(item, unsafe { kTISPropertyInputSourceIsEnabled }) {
             let status = unsafe { TISEnableInputSource(item) };
-            if status != 0 {
+            eprintln!("register status {status}"); if status != 0 {
                 eprintln!("Rustype: TISEnableInputSource returned {status}");
             }
         }
