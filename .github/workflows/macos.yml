@@ -24,29 +24,54 @@ jobs:
           sw_vers
           uname -m
           test ! -e "/Library/Input Methods/Rustype.app"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Rustype.pkg" https://github.com/poopsterbate/Rustype/releases/download/v1.5.3/Rustype.pkg
-          echo "0cb95904b532a4ae499dbb51c8e40b01ca310b397ea89fa801a85179c6066937  $RUNNER_TEMP/Rustype.pkg" | shasum -a 256 -c -
-          sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
-          codesign --verify --deep --strict "/Library/Input Methods/Rustype.app"
-          mkdir -p dist
-          cp "$RUNNER_TEMP/Rustype.pkg" dist/Rustype.pkg
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Rustype.pkg" https://github.com/poopsterbate/Rustype/releases/download/v1.5.4/Rustype.pkg
+          echo "3950d6fb47982048d13d48161053d6c71bc4dcdd8b15e6f0bd4b6a9e210dd1ab  $RUNNER_TEMP/Rustype.pkg" | shasum -a 256 -c -
+          app="/Library/Input Methods/Rustype.app"
           csrutil status
-          cargo build --release --locked -p rustype-mac --bin rustype-settings
-          app='/Applications/Rustype Settings.app'
-          sudo install -o root -g wheel -m 755 target/release/rustype-settings "$app/Contents/MacOS/Rustype Settings"
-          sudo codesign -f -s - "$app"
-          mkdir -p "$RUNNER_TEMP/hooks"
-          rustc --edition=2024 mac/postinstall.rs -o "$RUNNER_TEMP/hooks/postinstall"
-          pkgbuild --nopayload --scripts "$RUNNER_TEMP/hooks" --identifier io.github.poopsterbate.Rustype.Test --version 1.5.4 "$RUNNER_TEMP/fixture.pkg"
-          productbuild --package "$RUNNER_TEMP/fixture.pkg" "$RUNNER_TEMP/update.pkg"
-          stage=$(sudo mktemp -d /private/var/tmp/rustype.XXXXXX)
-          sudo cp "$RUNNER_TEMP/update.pkg" "$stage/Rustype.pkg"
-          defaults write io.github.poopsterbate.Rustype Started -int 1
-          sudo /usr/sbin/installer -pkg "$stage/Rustype.pkg" -target /
-          sleep 12
-          sudo grep -i 'Rustype probe' /var/log/install.log | tail -5 || true
-          pgrep -lf "Rustype Settings" || true
-          cat /tmp/probe-*.log || true
-          defaults read io.github.poopsterbate.Rustype LastKeyboardPrompt
+          spctl --status || true
+          cat > "$RUNNER_TEMP/lookup.swift" <<'END'
+          import AppKit
+          import Carbon
+          import ApplicationServices
+          let app = NSApplication.shared
+          let path = URL(fileURLWithPath:"/Library/Input Methods/Rustype.app", isDirectory:true)
+          let phase = CommandLine.arguments[1]
+          let id = "io.github.poopsterbate.inputmethod.Rustype"
+          func get(_ ref:TISInputSource,_ key:CFString) -> String {
+              guard let p = TISGetInputSourceProperty(ref,key) else { return "-" }
+              return String(describing:Unmanaged<AnyObject>.fromOpaque(p).takeUnretainedValue())
+          }
+          func check(_ label:String){
+              let list=TISCreateInputSourceList(nil,true).takeRetainedValue() as! [TISInputSource]
+              let sources=list.filter { get($0,kTISPropertyBundleID)==id }
+              print("Discovery",label,"all",list.count,"matches",sources.count,"AX",AXIsProcessTrusted(),"LS",NSWorkspace.shared.urlForApplication(withBundleIdentifier:id)?.path ?? "-")
+              for s in sources {
+                  print("Source",get(s,kTISPropertyInputSourceID),get(s,kTISPropertyLocalizedName),"canEnable",get(s,kTISPropertyInputSourceIsEnableCapable),"enabled",get(s,kTISPropertyInputSourceIsEnabled),"canSelect",get(s,kTISPropertyInputSourceIsSelectCapable),"languages",get(s,kTISPropertyInputSourceLanguages).replacingOccurrences(of:"\n",with:""))
+              }
+          }
+          check(phase)
+          if phase == "register" {
+              print("TIS registration",TISRegisterInputSource(path as CFURL))
+              check("after registration")
+          }
+          END
+          xcrun swiftc "$RUNNER_TEMP/lookup.swift" -o "$RUNNER_TEMP/lookup"
+          probe="$RUNNER_TEMP/lookup"
+          "$probe" before
+          sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
+          codesign --verify --deep --strict "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Signature|TeamIdentifier)'
+          "$probe" cold
+          spctl -a -t exec -vv "$app" || true
+          "$probe" register
+          "$probe" fresh
+          open -g "$app"
+          sleep 2
+          "$probe" afterLaunch
+          open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
+          sleep 4
+          "$probe" settingsOpen
+          osascript -e 'tell application "System Events" to get UI elements enabled' || true
+          if test "$(osascript -e 'tell application "System Events" to get UI elements enabled')" = true; then
+            osascript -e 'tell application "System Events" to tell process "System Settings" to get name of every button of entire contents of window 1' || true
+          fi
