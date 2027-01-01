@@ -193,7 +193,7 @@ fn main() {
     );
     slices(
         cpio(&scripts)["./postinstall"],
-        &["/bin/launchctl", "--first-install"],
+        &["/bin/launchctl", "--post-install", "COMMAND_LINE_INSTALL"],
     );
     println!("Universal executable postinstall hook passed");
     let data = inflate(
@@ -283,6 +283,15 @@ fn main() {
             );
         } else {
             assert_eq!(file("Resources/publisher.der").1, key);
+            slices(
+                file(&format!("MacOS/{exe}")),
+                &[
+                    "_TISRegisterInputSource",
+                    "_TISEnableInputSource",
+                    "_TISDisableInputSource",
+                    "Uninstall Rustype",
+                ],
+            );
             let mark = file("Resources/About.png").1;
             assert_eq!(&mark[..8], b"\x89PNG\r\n\x1a\n");
             assert_eq!((be(mark, 16), be(mark, 20)), (128, 128));

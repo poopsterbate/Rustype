@@ -817,6 +817,7 @@ impl Settings {
         );
         self.command("Licenses", rect(155., 538., 136., 38.), Plain, Licenses);
         self.command("Quick setup", rect(302., 538., 131., 38.), Plain, Quick);
+        set!(self.command("Uninstall",rect(444.,538.,102.,38.),Link,Uninstall),setEnabled:Bool::new(!self.busy.get() && !self.fetching.get()));
     }
     fn setup(&self) {
         let p = self.body.get();

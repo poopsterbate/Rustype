@@ -2,6 +2,7 @@ use crate::{
     cocoa::*,
     fields::FIELDS,
     keyboards,
+    maintenance::{self, Launch, Removal},
     pages::languages,
     policy::{self, Release},
     prefs::*,
@@ -29,6 +30,7 @@ pub enum Action {
     Previous,
     Next,
     Quick,
+    Uninstall,
     Done,
     KeyboardSettings,
     Project,
@@ -64,6 +66,7 @@ pub struct Settings {
     watch: Hold,
     sheet: Hold,
     bytes: release::Progress,
+    registration: Hold,
 }
 thread_local! {static APP:std::cell::OnceCell<Settings>=const{std::cell::OnceCell::new()};}
 pub fn with(f: impl FnOnce(&Settings)) {
@@ -88,6 +91,36 @@ fn confirm(title: &str, message: &str, button: &str) -> bool {
     let _ = obj!(a,addButtonWithTitle:label(button));
     int!(a, runModal) == 1001
 }
+fn uninstall_script() -> Id {
+    let command = maintenance::CLEANUP
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\" & linefeed & \"");
+    let code = format!(
+        r#"try
+do shell script ("{command}") with administrator privileges
+return "removed"
+on error number -128
+return "cancelled"
+end try"#
+    );
+    new!(NSAppleScript,initWithSource:ns(&code))
+}
+fn remove_files() -> Removal {
+    let script = uninstall_script();
+    if script.is_null() {
+        return Removal::Failed;
+    }
+    let reply = obj!(script,executeAndReturnError:null_mut::<Id>());
+    if reply.is_null() {
+        return Removal::Failed;
+    }
+    match text(obj!(reply, stringValue)).as_str() {
+        "removed" => Removal::Removed,
+        "cancelled" => Removal::Cancelled,
+        _ => Removal::Failed,
+    }
+}
 pub fn processes() -> Vec<Id> {
     let all = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns(policy::INPUT));
     items(all)
@@ -111,6 +144,41 @@ impl Settings {
         self.selected.set(keyboards::selected());
         self.step.set(0);
         self.quick.set(true);
+    }
+    fn show(&self) {
+        self.draw();
+        set!(self.window, center);
+        set!(self.window,makeKeyAndOrderFront:NIL);
+        set!(application(),activateIgnoringOtherApps:YES);
+    }
+    fn start_setup(&self) {
+        self.registration.cancel();
+        self.prepare();
+        self.show();
+        queue::main_thread(|| with(|s| s.register(false, 0)));
+    }
+    // A newly copied input method may take a moment to appear in TIS.
+    // Keep AppKit responsive, and never select a keyboard on a silent repair.
+    fn register(&self, repair: bool, attempt: usize) {
+        let enabled = keyboards::enable();
+        if !enabled && let Some(&delay) = [0.25, 0.75, 1.5, 3.0].get(attempt) {
+            self.registration.set(timer(delay, false, move |_| {
+                with(|s| s.register(repair, attempt + 1))
+            }));
+            return;
+        }
+        if repair {
+            if enabled {
+                set!(application(),terminate:NIL);
+            } else {
+                self.prepare();
+                self.show();
+            }
+        } else if self.quick.get() && self.step.get() == 0 && yes!(self.window, isVisible) {
+            self.selected.set(enabled && keyboards::select());
+            self.draw();
+            let _ = yes!(self.window,makeFirstResponder:self.practice.get());
+        }
     }
     fn pack_changed(&self, id: &str, added: bool) {
         put(&format!("Pack.{id}"), added as isize);
@@ -207,6 +275,55 @@ impl Settings {
         self.status.replace(msg.into());
         self.draw()
     }
+    fn uninstall(&self) {
+        if self.busy.get()
+            || self.fetching.get()
+            || !confirm(
+                "Uninstall Rustype",
+                "Remove Rustype and its updater for everyone on this Mac? Finish typing first. Rustype will switch keyboards if needed. Preferences and learned words will be kept.",
+                "Uninstall",
+            )
+        {
+            return;
+        }
+        self.registration.cancel();
+        let selected = keyboards::selected();
+        let enabled = selected || keyboards::enabled();
+        let result = maintenance::uninstall(
+            keyboards::switch_away,
+            keyboards::disable,
+            remove_files,
+            || {
+                !enabled
+                    || (Path::new(policy::APP).exists()
+                        && keyboards::enable()
+                        && (!selected || keyboards::select()))
+            },
+        );
+        match result {
+            Removal::SwitchFailed => say(
+                "Uninstall Rustype",
+                "Switch to ABC or another keyboard, then try again. No files were removed.",
+            ),
+            Removal::Cancelled => {}
+            Removal::Failed => say(
+                "Couldn’t finish uninstalling Rustype",
+                "Try again with administrator access. If Rustype is missing, reinstall the package and try again.",
+            ),
+            Removal::Removed => {
+                for process in processes() {
+                    let _ = yes!(process, terminate);
+                }
+                remove("Started");
+                sync();
+                say(
+                    "Rustype has been removed",
+                    "Your preferences and learned words are still on this Mac. If Rustype remains in the input menu, sign out and back in.",
+                );
+                set!(application(),terminate:NIL);
+            }
+        }
+    }
     pub fn click(&self, action: Action) {
         use Action::*;
         self.picking.set(false);
@@ -281,7 +398,8 @@ impl Settings {
             Keyboard(id) => return self.keyboard(&id),
             Previous => self.step.set((self.step.get() - 1).max(0)),
             Next => self.step.set((self.step.get() + 1).min(3)),
-            Quick => self.prepare(),
+            Quick => return self.start_setup(),
+            Uninstall => return self.uninstall(),
             Done => {
                 self.practice.set(NIL);
                 self.keyboards.borrow_mut().clear();
@@ -518,28 +636,23 @@ fn transfer(lib: &str, path: &str, op: u32, values: &mut [i32]) -> bool {
 unsafe extern "C" {}
 extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
     with(|s| {
-        if !on("Started") {
-            s.prepare()
-        }
-        s.draw();
-        set!(s.window, center);
-        set!(s.window,makeKeyAndOrderFront:NIL);
-        set!(application(),activateIgnoringOtherApps:YES);
-        if s.quick.get() {
-            queue::main_thread(|| {
-                with(|s| {
-                    if s.quick.get() && s.step.get() == 0 && yes!(s.window, isVisible) {
-                        s.selected.set(keyboards::select());
-                        s.draw();
-                        let _ = yes!(s.window,makeFirstResponder:s.practice.get());
-                    }
-                })
-            })
+        let post_install = std::env::args().nth(1).as_deref() == Some("--post-install");
+        match maintenance::launch(on("Started"), post_install) {
+            Launch::Setup => s.start_setup(),
+            Launch::Repair => queue::main_thread(|| with(|s| s.register(true, 0))),
+            Launch::Settings => s.show(),
         }
     })
 }
 extern "C-unwind" fn terminate(_: Id, _: Sel, _: Id) -> Bool {
     YES
+}
+extern "C-unwind" fn uninstall(_: Id, _: Sel, _: Id) {
+    with(|s| {
+        if yes!(s.window, isVisible) && obj!(s.window, attachedSheet).is_null() {
+            s.uninstall()
+        }
+    })
 }
 extern "C-unwind" fn choose(_: Id, _: Sel, sender: Id) {
     let Some(b) = (unsafe { state::<style::Button>(sender) }) else {
@@ -599,9 +712,6 @@ extern "C-unwind" fn resign(o: Id, cmd: Sel) {
 }
 pub fn run() -> i32 {
     let arg = std::env::args().nth(1).unwrap_or_default();
-    if arg == "--first-install" && on("Started") {
-        return 0;
-    }
     let app = application();
     style::register();
     let mut window = ClassBuilder::new(c"PickerWindow", class!(NSWindow)).unwrap();
@@ -615,6 +725,7 @@ pub fn run() -> i32 {
     method!(b,applicationDidFinishLaunching:Id=>launched);
     method!(b,applicationShouldTerminateAfterLastWindowClosed:Id=>terminate);
     method!(b,click:Id=>choose);
+    method!(b,uninstallRustype:Id=>uninstall);
     method!(b,applyColor:Id=>apply);
     method!(b,selectLocale:Id=>locale);
     let owner = auto(obj!(b.register(), new));
@@ -625,6 +736,9 @@ pub fn run() -> i32 {
         ..Default::default()
     };
     if arg == "--test" {
+        // Validate the administrator prompt script without executing it.
+        let script = uninstall_script();
+        assert!(!script.is_null() && yes!(script,compileAndReturnError:null_mut::<Id>()));
         return crate::previews::verify(&s);
     }
     APP.with(|cell| {
@@ -635,6 +749,9 @@ pub fn run() -> i32 {
     let sub = new!(NSMenu);
     let item = obj!(menu,addItemWithTitle:ns("Rustype"),action:None::<Sel>,keyEquivalent:ns(""));
     set!(item,setSubmenu:sub);
+    let remove = obj!(sub,addItemWithTitle:label("Uninstall Rustype"),action:sel!(uninstallRustype:),keyEquivalent:ns(""));
+    set!(remove,setTarget:owner);
+    set!(sub,addItem:obj!(class!(NSMenuItem),separatorItem));
     let _ = obj!(sub,addItemWithTitle:label("Close"),action:sel!(terminate:),keyEquivalent:ns("q"));
     set!(app,setMainMenu:menu);
     set!(app, run);

@@ -271,7 +271,9 @@ pub fn package(work: &Path) -> io::Result<&'static str> {
         "-p",
         "rustype-mac",
         "--test",
-        "mac-policy"
+        "mac-policy",
+        "--bin",
+        "rustype-settings"
     );
     artwork(work)?;
     let payload = work.join("payload");

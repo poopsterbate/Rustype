@@ -18,6 +18,7 @@ unsafe extern "C" {
     fn TISGetInputSourceProperty(item: Id, key: Id) -> Id;
     fn TISCreateInputSourceList(filter: Id, all: bool) -> Id;
     fn TISCopyCurrentKeyboardInputSource() -> Id;
+    fn TISCopyCurrentASCIICapableKeyboardLayoutInputSource() -> Id;
     fn TISRegisterInputSource(url: Id) -> i32;
     fn TISEnableInputSource(item: Id) -> i32;
     fn TISDisableInputSource(item: Id) -> i32;
@@ -71,35 +72,79 @@ fn flag(item: Id, key: Id) -> bool {
     let p = unsafe { TISGetInputSourceProperty(item, key) };
     !p.is_null() && yes!(p, boolValue)
 }
-pub fn select() -> bool {
-    if selected() {
+fn ours(item: Id) -> bool {
+    unsafe {
+        text(TISGetInputSourceProperty(item, kTISPropertyInputSourceID)) == INPUT
+            && text(TISGetInputSourceProperty(item, kTISPropertyBundleID)) == INPUT
+    }
+}
+
+// Always re-query TIS after a change. The list owns the returned objects.
+pub fn enabled() -> bool {
+    let list = sources(None);
+    items(list.0).into_iter().any(ours)
+}
+pub fn enable() -> bool {
+    if enabled() {
         return true;
     }
-    if items(sources(Some(INPUT)).0).is_empty() {
+    let registered = sources(Some(INPUT));
+    if !items(registered.0).into_iter().any(ours) {
         let url = file_url(APP);
         let bundle = obj!(class!(NSBundle),bundleWithURL:url);
         if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
             return false;
         }
-        unsafe {
-            TISRegisterInputSource(url);
+        let status = unsafe { TISRegisterInputSource(url) };
+        if status != 0 {
+            eprintln!("Rustype: TISRegisterInputSource returned {status}");
         }
     }
-    unsafe {
-        let list = sources(Some(INPUT));
-        for item in items(list.0) {
-            if text(TISGetInputSourceProperty(item, kTISPropertyBundleID)) != INPUT {
-                continue;
-            }
-            if !flag(item, kTISPropertyInputSourceIsEnabled) && TISEnableInputSource(item) != 0 {
-                continue;
-            }
-            if TISSelectInputSource(item) == 0 {
-                return selected();
+    let list = sources(Some(INPUT));
+    for item in items(list.0).into_iter().filter(|&item| ours(item)) {
+        if !flag(item, unsafe { kTISPropertyInputSourceIsEnabled }) {
+            let status = unsafe { TISEnableInputSource(item) };
+            if status != 0 {
+                eprintln!("Rustype: TISEnableInputSource returned {status}");
             }
         }
     }
-    false
+    enabled()
+}
+pub fn select() -> bool {
+    let list = sources(None);
+    selected()
+        || items(list.0)
+            .into_iter()
+            .any(|item| ours(item) && unsafe { TISSelectInputSource(item) == 0 } && selected())
+}
+
+pub fn switch_away() -> bool {
+    if !selected() {
+        return can_reload();
+    }
+    let layout = SourceList(unsafe { TISCopyCurrentASCIICapableKeyboardLayoutInputSource() });
+    !layout.0.is_null()
+        && flag(layout.0, unsafe { kTISPropertyInputSourceIsEnabled })
+        && unsafe { TISSelectInputSource(layout.0) == 0 }
+        && can_reload()
+}
+
+pub fn disable() -> bool {
+    if !can_reload() {
+        return false;
+    }
+    let list = sources(None);
+    if list.0.is_null() {
+        return false;
+    }
+    for item in items(list.0).into_iter().filter(|&item| ours(item)) {
+        if unsafe { TISDisableInputSource(item) } != 0 {
+            return false;
+        }
+    }
+    let remaining = sources(None);
+    !remaining.0.is_null() && !items(remaining.0).into_iter().any(ours) && can_reload()
 }
 fn eligible(item: Id) -> Option<(String, String)> {
     unsafe {

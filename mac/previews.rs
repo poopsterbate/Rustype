@@ -104,7 +104,7 @@ fn setup(s: &Settings) {
     s.tab.set(3);
     s.draw();
     let b = buttons(s);
-    for a in [Project, Licenses] {
+    for a in [Project, Licenses, Quick, Uninstall] {
         assert!(b.iter().any(|(_, v)| *v == a))
     }
     let mut icon = false;

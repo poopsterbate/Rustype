@@ -8,6 +8,8 @@ mod cocoa;
 mod fields;
 #[cfg(target_os = "macos")]
 mod keyboards;
+#[cfg(any(test, target_os = "macos"))]
+mod maintenance;
 #[cfg(target_os = "macos")]
 #[allow(dead_code)]
 #[path = "../native/pages.rs"]

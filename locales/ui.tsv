@@ -3,6 +3,11 @@ System	跟随系统	跟隨系統
 Setup	安装	安裝
 Rustype Setup	安装 Rustype	安裝 Rustype
 Uninstall Rustype	卸载 Rustype	解除安裝 Rustype
+Remove Rustype and its updater for everyone on this Mac? Finish typing first. Rustype will switch keyboards if needed. Preferences and learned words will be kept.	要为这台 Mac 上的所有用户卸载 Rustype 和更新程序吗？请先完成输入。必要时会自动切换输入法。偏好设置和选词记录会保留。	要為這台 Mac 上的所有使用者解除安裝 Rustype 和更新程式嗎？請先完成輸入。必要時會自動切換輸入法。偏好設定和選字記錄會保留。
+Switch to ABC or another keyboard, then try again. No files were removed.	请切换到 ABC 或其他输入法后重试。未移除任何文件。	請切換到 ABC 或其他輸入法後再試一次。未移除任何檔案。
+Couldn’t finish uninstalling Rustype	未能完成卸载	未能完成解除安裝
+Try again with administrator access. If Rustype is missing, reinstall the package and try again.	请使用管理员权限重试。若找不到 Rustype，请重新安装后再试。	請使用管理員權限再試一次。若找不到 Rustype，請重新安裝後再試。
+Your preferences and learned words are still on this Mac. If Rustype remains in the input menu, sign out and back in.	偏好设置和选词记录仍保存在此 Mac 上。若输入法菜单中仍有 Rustype，请注销后重新登录。	偏好設定和選字記錄仍保留在此 Mac 上。若輸入法選單中仍有 Rustype，請登出後重新登入。
 Remove Rustype from Windows?	要从 Windows 卸载 Rustype 吗？	要從 Windows 解除安裝 Rustype 嗎？
 Finish typing before you continue. Your preferences and learned words will be kept.	请先完成当前输入。卸载后会保留偏好设置和选词记录。	請先完成目前的輸入。解除安裝後會保留偏好設定和選字記錄。
 Uninstall	卸载	解除安裝
