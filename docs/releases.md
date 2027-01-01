@@ -116,7 +116,7 @@ A signature does not replace checking the source of the initial installer.
 
 ## Automatic updates
 
-Publish the four verified assets together. Both schedulers use the official
+Publish the six verified assets together. All three platforms use the official
 release feed. A Windows custom mirror applies to manual checks. A scheduled
 check runs every 15 minutes while the machine is available, verifies the
 signature and strictly newer version, then checks the package length and

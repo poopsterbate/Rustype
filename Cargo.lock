@@ -556,7 +556,7 @@ dependencies = [
 
 [[package]]
 name = "rustype"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "memmap2",
  "png",
@@ -568,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "rustype-desktop"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "base64",
  "crc32fast",
@@ -589,7 +589,7 @@ dependencies = [
 
 [[package]]
 name = "rustype-mac"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "base64",
  "block2",

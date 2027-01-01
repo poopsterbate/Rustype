@@ -1,7 +1,7 @@
 ![Rustype · 离线拼音输入法 · West Lake, Hangzhou](docs/rustype.jpg)
 
 <p align="center">
-  <strong>Offline Pinyin for Simplified &amp; Traditional Chinese · 离线全拼，简繁切换</strong><br>
+  <strong>100% Rust · Offline Pinyin for Simplified &amp; Traditional Chinese · 离线全拼，简繁切换</strong><br>
   Windows · <strong>10.1 µs</strong> per key / 每键中位耗时 · <strong>3.1 MiB</strong> private memory / 私有内存<br>
   <a href="docs/guide.md#english">User guide</a> · <a href="docs/guide.md#简体中文">使用指南</a> · <a href="#benchmarks--性能实测">Benchmarks / 实测</a> · <a href="PRIVACY.md">Privacy / 隐私</a> · <a href="https://github.com/poopsterbate/Rustype/releases/latest">Release notes / 更新日志</a>
 </p>
@@ -11,12 +11,14 @@
 | [↓ Windows · .exe](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe) | [↓ macOS · .pkg](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg) | [↓ Linux · .deb](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype-Linux.deb) |
 | :---: | :---: | :---: |
 | 10 (1607+) / 11 · x64 | 13+ · Apple silicon / Intel | Debian / Ubuntu · x64 · IBus |
-| **22.9 MB** · [Setup](docs/guide.md#windows) / [安装](docs/guide.md#windows-安装) | **22.4 MB** · [Setup](docs/guide.md#macos) / [安装](docs/guide.md#macos-安装) | **15.4 MB** · [Setup](docs/linux.md) / [安装](docs/linux.md#中文说明) |
+| **22.9 MB** · [Setup](docs/guide.md#windows) / [安装](docs/guide.md#windows-安装) | **22.7 MB** · [Setup](docs/guide.md#macos) / [安装](docs/guide.md#macos-安装) | **15.5 MB** · [Setup](docs/linux.md) / [安装](docs/linux.md#中文说明) |
 
 <a name="macos"></a><a name="macos-安装"></a>[Apple can’t verify the installer?](docs/guide.md#macos) · [提示「未打开 Rustype.pkg」？](docs/guide.md#macos-安装)
 
 </div>
 
+- [**Build from source**](docs/guide.md#build--构建) · The input engine, desktop apps, installer hooks and release tools are written in Rust.
+- [**从源码构建**](docs/guide.md#build--构建) · 从输入引擎、桌面应用到安装钩子和发布工具，全部用 Rust 编写。
 - **Offline** · Typing, learning and lookups stay on your device. No account or telemetry.
 - **离线输入** · 打字、选词学习和查词都在本机完成，无需账号，不收集使用数据。
 - [Network / 联网说明](PRIVACY.md) · GitHub · Auto-updates (on by default) and pack downloads. 自动更新（默认开启）及语言包下载。
