@@ -202,7 +202,7 @@ impl Settings {
     }
     // Wait for the enabled list, never repeat a permission prompt or write.
     fn check_input(&self, repair: bool, attempt: usize) {
-        let enabled = keyboards::enabled();
+        let enabled = keyboards::enabled(); eprintln!("Settings checking repair={repair} attempt={attempt}, enabled={enabled}");
         if !enabled && let Some(&delay) = [0.25, 0.75, 1.5, 3.0].get(attempt) {
             self.registration.set(timer(delay, false, move |_| {
                 with(|s| s.check_input(repair, attempt + 1))
@@ -369,7 +369,7 @@ impl Settings {
                 sync();
                 say(
                     "Rustype has been removed",
-                    "Your preferences and learned words are still on this Mac. If Rustype remains in the input menu, sign out and back in.",
+                    "Your preferences and learned words are still on this Mac.",
                 );
                 set!(application(),terminate:NIL);
             }
@@ -695,7 +695,7 @@ unsafe extern "C" {}
 extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
     with(|s| {
         let arg = std::env::args().nth(1).unwrap_or_default();
-        if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
+        eprintln!("Settings launched {arg}"); if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
             let repair = arg == "--check-repair";
             if !repair {
                 s.prepare();

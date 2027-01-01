@@ -22,12 +22,53 @@ fn main() {
             cocoa::autoreleasepool(|_| verify(&phase));
         } else {
             for cycle in 1..=2 {
+                if cycle == 2 {
+                    // A same-version reinstall may still have a running host.
+                    assert!(
+                        std::process::Command::new("/usr/bin/sudo")
+                            .args(["/usr/sbin/installer", "-pkg"])
+                            .arg(
+                                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                                    .join("../dist/Rustype.pkg")
+                            )
+                            .args(["-target", "/"])
+                            .status()
+                            .unwrap()
+                            .success()
+                    );
+                }
                 for phase in ["add", "check", "removed"] {
                     let status = std::process::Command::new(std::env::current_exe().unwrap())
                         .args(["--installed", phase])
                         .status()
                         .unwrap();
                     assert!(status.success(), "cycle {cycle}, {phase}");
+                    if phase == "add" {
+                        // Exercise the packaged Settings verification path too.
+                        // A missing entry would leave a retry dialog open.
+                        for args in [["read","com.apple.inputsources","AppleEnabledThirdPartyInputSources"]] {
+                            let _=std::process::Command::new("/usr/bin/defaults").args(args).status();
+                        }
+                        let mut settings = std::process::Command::new("/usr/bin/open")
+                            .args([
+                                "-n",
+                                "-W", "--stderr", "/tmp/rustype-test-settings.log",
+                                "/Applications/Rustype Settings.app",
+                                "--args",
+                                "--check-repair",
+                            ])
+                            .spawn()
+                            .unwrap();
+                        for _ in 0..100 {
+                            if settings.try_wait().unwrap().is_some() {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(150));
+                        }
+                        println!("settings returned {:?}",settings.try_wait().unwrap());
+                        let _=std::process::Command::new("/bin/cat").arg("/tmp/rustype-test-settings.log").status();
+                        let _=std::process::Command::new("/usr/bin/pgrep").args(["-l","Rustype"]).status();
+                    }
                 }
                 println!(
                     "Input menu cycle {cycle} passed: enabled once, selected, nihao + Space → 你好, removed."
@@ -68,6 +109,7 @@ fn verify(phase: &str) {
     set!(app,activateIgnoringOtherApps:YES);
     pump(1.);
     let file = std::path::PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("input-ids");
+    println!("phase {phase} TIS ids {:?}",keyboards::ids());
     if phase == "add" {
         assert!(!keyboards::enabled());
         let before = std::iter::once(keyboards::current().0)
