@@ -27,11 +27,14 @@ let enabled = inspect(false)
 for id in ["com.apple.systempreferences","io.github.poopsterbate.Rustype.Settings",identifier] {
     print("\(id) running=\(NSRunningApplication.runningApplications(withBundleIdentifier:id).count)")
 }
-if phase == "enable" && enabled.isEmpty && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" {
-    let url = URL(fileURLWithPath:"/Library/Input Methods/Rustype.app",isDirectory:true)
-    print("TISRegisterInputSource", TISRegisterInputSource(url as CFURL))
-    for s in inspect(true) where property(s,kTISPropertyBundleID) == identifier {
-        print("TISEnableInputSource", TISEnableInputSource(s))
+if ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" {
+    if phase == "register" {
+        let url = URL(fileURLWithPath:"/Library/Input Methods/Rustype.app",isDirectory:true)
+        print("TISRegisterInputSource", TISRegisterInputSource(url as CFURL))
     }
-    _ = inspect(false)
+    if phase == "enable" && enabled.isEmpty {
+        for s in before where property(s,kTISPropertyBundleID) == identifier {
+            print("TISEnableInputSource", TISEnableInputSource(s))
+        }
+    }
 }

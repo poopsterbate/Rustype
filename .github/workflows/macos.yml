@@ -30,11 +30,9 @@ jobs:
           codesign --verify --deep --strict "/Library/Input Methods/Rustype.app"
           probe="$RUNNER_TEMP/probe"
           xcrun swiftc tests/support/input-status.swift -o "$probe"
-          "$probe" before
-          open -n --stdout "$RUNNER_TEMP/out" --stderr "$RUNNER_TEMP/err" "/Applications/Rustype Settings.app" --args --post-install
-          sleep 9
-          "$probe" quick-setup
-          grep -iE "TIS|Rustype:|error" "$RUNNER_TEMP/err" || true
+          "$probe" register
+          sleep 4
           "$probe" enable
-          sleep 3
+          sleep 6
           "$probe" final
+          /usr/bin/log show --style compact --last 25s --info --predicate '(process == "probe" OR process == "System Settings" OR process == "TextInputMenuAgent") AND (eventMessage CONTAINS[c] "Rustype" OR eventMessage CONTAINS[c] "TISEnable" OR eventMessage CONTAINS[c] "input source")' | tail -n 30
