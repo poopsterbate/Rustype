@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   diagnose:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -31,12 +31,15 @@ jobs:
           probe="$RUNNER_TEMP/probe"
           xcrun swiftc tests/support/input-status.swift -o "$probe"
           "$probe" register
-          sleep 3
+          sleep 2
           "$probe" before
-          open -n --stdout "$RUNNER_TEMP/out" --stderr "$RUNNER_TEMP/err" "/Applications/Rustype Settings.app" --args --post-install
-          sleep 9
-          "$probe" quick-setup
-          grep -iE "TIS|Rustype:|error" "$RUNNER_TEMP/err" || true
-          "$probe" enable
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          # Input source preference fixture in the ephemeral runner profile only.
+          # Do not restart any agents or change other keyboards.
+          if ! defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources 2>/dev/null | grep -qi Rustype; then
+            defaults write com.apple.inputsources AppleEnabledThirdPartyInputSources -array-add '<dict><key>Bundle ID</key><string>io.github.poopsterbate.inputmethod.Rustype</string><key>InputSourceKind</key><string>Keyboard Input Method</string></dict>'
+          fi
           sleep 3
+          "$probe" fixture
+          sleep 5
           "$probe" final
