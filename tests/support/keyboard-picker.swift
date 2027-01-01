@@ -65,7 +65,7 @@ guard let sheet=list.last(where:{role($0)=="AXSheet"}) else {fatalError("no Add 
 let elements=scan(sheet)
 let names=elements.filter{role($0)=="AXStaticText" && label($0).hasPrefix("_NS:30|")}
 fflush(stdout)
-guard names.count==1,label(names[0]).contains("Rustype") else {fatalError("Rustype missing from actual search results")}
+guard names.count==1,label(names[0]).contains("Rustype") else {print("Missing keyboard");exit(2)}
 let cell=value(names[0],"AXParent") as! AXUIElement
 let row=value(cell,"AXParent") as! AXUIElement
 if role(row)=="AXRow" { _=AXUIElementSetAttributeValue(row,"AXSelected" as CFString,kCFBooleanTrue) }
