@@ -11,6 +11,9 @@ fn main() -> std::io::Result<()> {
         path::Path,
     };
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["--ci-install"] {
+        return windows_checks::install_test::run();
+    }
     if args == ["--package"] {
         return windows_checks::package();
     }

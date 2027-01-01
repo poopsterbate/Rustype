@@ -1,4 +1,6 @@
-//! Exercise the packaged binaries without installing or changing keyboard state.
+//! Verify packaged binaries. Only the guarded CI test installs the keyboard.
+#[path = "windows_install_test.rs"]
+pub mod install_test;
 use rustype_desktop::{
     check,
     crypto::digest,
@@ -29,7 +31,7 @@ impl Drop for Probe {
     }
 }
 impl Probe {
-    fn start(exe: &str, argument: &str) -> io::Result<Self> {
+    fn start(exe: impl AsRef<std::ffi::OsStr>, argument: &str) -> io::Result<Self> {
         Ok(Self(Command::new(exe).arg(argument).spawn()?))
     }
     fn wait(mut self, seconds: u64) -> io::Result<()> {

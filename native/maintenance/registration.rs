@@ -17,9 +17,8 @@ use windows::{
 };
 use windows_sys::Win32::{
     Foundation::*,
-    Security::{Authorization::ConvertSidToStringSidW, *},
     System::{
-        Registry::*, SystemInformation::GetSystemTimeAsFileTime, Threading::*,
+        Registry::*, SystemInformation::GetSystemTimeAsFileTime, Threading::CREATE_NO_WINDOW,
         Time::FileTimeToSystemTime,
     },
     UI::Shell::FOLDERID_CommonPrograms,
@@ -105,34 +104,6 @@ fn link(root: &Path, program: &str) -> io::Result<()> {
     }
     Ok(())
 }
-fn sid() -> io::Result<String> {
-    unsafe {
-        let mut token = null_mut();
-        check(OpenProcessToken(
-            GetCurrentProcess(),
-            TOKEN_QUERY,
-            &mut token,
-        ))?;
-        let mut buf = [0usize; 128];
-        let result = check(GetTokenInformation(
-            token,
-            TokenUser,
-            buf.as_mut_ptr().cast(),
-            size_of_val(&buf) as _,
-            &mut 0,
-        ));
-        CloseHandle(token);
-        result?;
-        let mut p = null_mut();
-        check(ConvertSidToStringSidW(
-            (*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid,
-            &mut p,
-        ))?;
-        let text = PCWSTR(p).to_string();
-        LocalFree(p.cast());
-        text.map_err(io::Error::other)
-    }
-}
 fn first_run() -> io::Result<String> {
     let mut t = SYSTEMTIME::default();
     unsafe {
@@ -155,7 +126,7 @@ fn xml(text: &str) -> String {
         .replace('>', "&gt;")
 }
 fn task(root: &Path, program: &str, remove: bool) -> io::Result<()> {
-    let user = sid()?;
+    let user = rustype_desktop::current_user_sid()?;
     let name = BSTR::from(format!("Rustype Updates {user}"));
     let empty = VARIANT::default();
     unsafe {

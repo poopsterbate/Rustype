@@ -86,3 +86,38 @@ pub fn elevate(path: &std::path::Path, args: &str) -> io::Result<()> {
         )
     }
 }
+
+pub fn current_user_sid() -> io::Result<String> {
+    use windows::core::PCWSTR;
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, LocalFree},
+        Security::{Authorization::ConvertSidToStringSidW, *},
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    };
+    unsafe {
+        let mut token = null_mut();
+        check(OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_QUERY,
+            &mut token,
+        ))?;
+        let mut buf = [0usize; 128];
+        let result = check(GetTokenInformation(
+            token,
+            TokenUser,
+            buf.as_mut_ptr().cast(),
+            size_of_val(&buf) as _,
+            &mut 0,
+        ));
+        CloseHandle(token);
+        result?;
+        let mut p = null_mut();
+        check(ConvertSidToStringSidW(
+            (*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid,
+            &mut p,
+        ))?;
+        let text = PCWSTR(p).to_string();
+        LocalFree(p.cast());
+        text.map_err(io::Error::other)
+    }
+}
