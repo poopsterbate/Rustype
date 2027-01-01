@@ -46,10 +46,26 @@ fn main() {
                     if phase == "add" {
                         // Exercise the packaged Settings verification path too.
                         // A missing entry would leave a retry dialog open.
-                        for args in [["read","com.apple.inputsources","AppleEnabledThirdPartyInputSources"]] {
-                            let _=std::process::Command::new("/usr/bin/defaults").args(args).status();
+                        let mut settings = std::process::Command::new("/usr/bin/open")
+                            .args([
+                                "-n",
+                                "-W",
+                                "/Applications/Rustype Settings.app",
+                                "--args",
+                                "--check-repair",
+                            ])
+                            .spawn()
+                            .unwrap();
+                        for _ in 0..100 {
+                            if settings.try_wait().unwrap().is_some() {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(150));
                         }
-                        let _=std::process::Command::new("/usr/bin/pgrep").args(["-l","Rustype"]).status();
+                        assert!(
+                            settings.try_wait().unwrap().is_some_and(|s| s.success()),
+                            "Settings failed to verify the input menu"
+                        );
                     }
                 }
                 println!(
@@ -91,7 +107,6 @@ fn verify(phase: &str) {
     set!(app,activateIgnoringOtherApps:YES);
     pump(1.);
     let file = std::path::PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("input-ids");
-    println!("phase {phase} TIS ids {:?}",keyboards::ids());
     if phase == "add" {
         assert!(!keyboards::enabled());
         let before = std::iter::once(keyboards::current().0)
@@ -121,35 +136,25 @@ fn verify(phase: &str) {
         assert!(keyboards::enable());
         assert_eq!(original, keyboards::current().0);
         assert_eq!(ids.iter().filter(|id| *id == policy::INPUT).count(), 1);
-        assert!(std::process::Command::new("/usr/bin/open").args(["-g","--stderr","/tmp/host-errors",policy::APP]).status().unwrap().success());
-        pump(1.5);
+        let hosts = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns(policy::INPUT));
+        assert!(
+            !items(hosts).is_empty(),
+            "Settings did not launch the input server"
+        );
         assert!(keyboards::select());
         pump(3.);
         assert!(keyboards::selected());
         // Deliver hardware-key-backed events only to our own NSTextView.
         // NSEvent.keyEvent with synthetic characters skips input methods.
-        println!("active {}, key {}, responder {}, source {}",yes!(app,isActive),yes!(window,isKeyWindow),obj!(window,firstResponder)==field,text(obj!(obj!(field,inputContext),selectedKeyboardInputSource)));
-        let _=std::process::Command::new("/usr/bin/pgrep").args(["-l","Rustype"]).status();
-        for style in 0..5 {
         set!(field,setString:ns(""));
         for key in [45, 34, 4, 0, 31, 49] {
             let event = unsafe { CGEventCreateKeyboardEvent(NIL, key, true) };
             assert!(!event.is_null());
-            let ev=obj!(class!(NSEvent),eventWithCGEvent:event);
-            match style {
-              0 => set!(app,sendEvent:ev),
-              1 => set!(window,sendEvent:ev),
-              2 => set!(field,keyDown:ev),
-              3 => set!(field,interpretKeyEvents:array(&[ev])),
-              _ => {let _=yes!(obj!(field,inputContext),handleEvent:ev);}
-            }
+            set!(app,sendEvent:obj!(class!(NSEvent),eventWithCGEvent:event));
             unsafe { CFRelease(event) }
             pump(0.2);
         }
         pump(1.);
-        println!("mode {style} field {:?} marked {}",text(obj!(field,string)),yes!(field,hasMarkedText));
-        if text(obj!(field,string))=="你好" {break}
-        }
         assert_eq!(text(obj!(field, string)), "你好");
         assert!(!yes!(field, hasMarkedText));
         assert!(keyboards::switch_away());

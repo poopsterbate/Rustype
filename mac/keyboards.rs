@@ -130,7 +130,7 @@ fn add_input_method() -> bool {
     ]));
     unsafe {
         CFPreferencesSetAppValue(key, array(&entries), domain);
-        if !CFPreferencesAppSynchronize(domain) {
+        eprintln!("probe write"); if !CFPreferencesAppSynchronize(domain) {
             return false;
         }
     }
@@ -149,28 +149,26 @@ pub fn enable() -> bool {
     if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
         return false;
     }
-    {
-        let status = unsafe { TISRegisterInputSource(url) };
-        eprintln!("register status {status}"); if status != 0 {
-            eprintln!("Rustype: TISRegisterInputSource returned {status}");
-        }
+    // A same-version reinstall can leave a disabled record for the old
+    // bundle in TIS. Register the installed URL even when that ID is known.
+    let status = unsafe { TISRegisterInputSource(url) };
+    eprintln!("probe TIS status {status}"); if status != 0 {
+        eprintln!("Rustype: TISRegisterInputSource returned {status}");
     }
     let info = obj!(class!(NSProcessInfo), processInfo);
-    if send!(
+    let version = send!(
         objc2_foundation::NSOperatingSystemVersion,
         info,
         operatingSystemVersion
-    )
-    .majorVersion
-        >= 15
-    {
+    );
+    if version.majorVersion >= 15 {
         return add_input_method();
     }
     let list = sources(Some(INPUT));
     for item in items(list.0).into_iter().filter(|&item| ours(item)) {
         if !flag(item, unsafe { kTISPropertyInputSourceIsEnabled }) {
             let status = unsafe { TISEnableInputSource(item) };
-            eprintln!("register status {status}"); if status != 0 {
+            eprintln!("probe TIS status {status}"); if status != 0 {
                 eprintln!("Rustype: TISEnableInputSource returned {status}");
             }
         }

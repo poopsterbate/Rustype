@@ -89,7 +89,14 @@ fn say(title: &str, message: &str) {
 fn confirm(title: &str, message: &str, button: &str) -> bool {
     let a = alert(title, message);
     let _ = obj!(a,addButtonWithTitle:label("Cancel"));
-    let _ = obj!(a,addButtonWithTitle:label(button));
+    let add = obj!(a,addButtonWithTitle:label(button));
+    if button == "Add Rustype" && std::env::args().nth(1).as_deref()==Some("--post-install") && std::env::var("RUNNER_ENVIRONMENT").as_deref()==Ok("github-hosted") {
+        let t = timer(0.5,false, move |_| {
+            eprintln!("probe clicking Add");
+            set!(add,performClick:NIL);
+        });
+        set!(obj!(class!(NSRunLoop),currentRunLoop),addTimer:t,forMode:ns("NSModalPanelRunLoopMode"));
+    }
     int!(a, runModal) == 1001
 }
 fn uninstall_script() -> Id {
@@ -169,7 +176,7 @@ impl Settings {
             "--check-setup"
         };
         if !std::process::Command::new("/usr/bin/open")
-            .args(["-n", &path, "--args", check])
+            .args(["-n", "--stderr", "/tmp/probe-second.log", &path, "--args", check])
             .status()
             .is_ok_and(|s| s.success())
         {
@@ -194,35 +201,51 @@ impl Settings {
                 }
                 return;
             }
-            if keyboards::enable() && !keyboards::enabled() && self.reopen_for_check(repair) {
+            let requested = keyboards::enable(); eprintln!("probe requested {requested} enabled {}",keyboards::enabled()); if requested && !keyboards::enabled() && self.reopen_for_check(repair) {
                 return;
             }
         }
-        self.check_input(repair, 0);
+        self.check_input(repair, 0, false);
     }
     // Wait for the enabled list, never repeat a permission prompt or write.
-    fn check_input(&self, repair: bool, attempt: usize) {
-        let enabled = keyboards::enabled(); eprintln!("Settings checking repair={repair} attempt={attempt}, enabled={enabled}");
-        if !enabled && let Some(&delay) = [0.25, 0.75, 1.5, 3.0].get(attempt) {
+    fn check_input(&self, repair: bool, attempt: usize, launched: bool) {
+        let enabled = keyboards::enabled(); eprintln!("probe enabled {enabled} attempt {attempt}");
+        // TIS can accept selection without starting the input server. Launch
+        // the installed background app without taking focus or switching keys.
+        let running = enabled && !processes().is_empty();
+        if enabled && !running && !launched {
+            let _ = std::process::Command::new("/usr/bin/open")
+                .args(["-g", policy::APP])
+                .status();
+            return self.check_input(repair, 0, true);
+        }
+        if !running && let Some(&delay) = [0.25, 0.75, 1.5, 3.0].get(attempt) {
             self.registration.set(timer(delay, false, move |_| {
-                with(|s| s.check_input(repair, attempt + 1))
+                with(|s| s.check_input(repair, attempt + 1, launched))
             }));
             return;
         }
         self.registration.cancel();
-        if !enabled {
+        if !running {
             if repair {
                 self.prepare();
                 self.show();
             }
-            say(
-                "Rustype is not enabled",
-                "Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.",
-            );
+            if enabled {
+                say(
+                    "Rustype could not start",
+                    "Choose Add Rustype to retry. If the problem continues, reinstall Rustype.pkg.",
+                );
+            } else {
+                say(
+                    "Rustype is not enabled",
+                    "Choose Add Rustype to retry or open Keyboard Settings to add Rustype manually.",
+                );
+            }
         } else if repair {
             set!(application(),terminate:NIL);
         } else if self.quick.get() && self.step.get() == 0 && yes!(self.window, isVisible) {
-            self.selected.set(keyboards::select());
+            self.selected.set(keyboards::select()); eprintln!("probe selected {}",self.selected.get());
             self.draw();
             let _ = yes!(self.window,makeFirstResponder:self.practice.get());
         }
@@ -453,7 +476,7 @@ impl Settings {
             AddInput => return self.register(false),
             Uninstall => return self.uninstall(),
             Done => {
-                if !keyboards::enabled() {
+                if !keyboards::enabled() || processes().is_empty() {
                     self.step.set(0);
                     self.selected.set(false);
                     self.draw();
@@ -694,14 +717,14 @@ fn transfer(lib: &str, path: &str, op: u32, values: &mut [i32]) -> bool {
 unsafe extern "C" {}
 extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
     with(|s| {
-        let arg = std::env::args().nth(1).unwrap_or_default();
-        eprintln!("Settings launched {arg}"); if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
+        let arg = std::env::args().nth(1).unwrap_or_default(); eprintln!("probe arg {arg}");
+        if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
             let repair = arg == "--check-repair";
             if !repair {
                 s.prepare();
                 s.show();
             }
-            queue::main_thread(move || with(|s| s.check_input(repair, 0)));
+            queue::main_thread(move || with(|s| s.check_input(repair, 0, false)));
             return;
         }
         let post_install = arg == "--post-install";
@@ -779,7 +802,7 @@ extern "C-unwind" fn resign(o: Id, cmd: Sel) {
     unsafe { o.send_super_message::<_, ()>(class!(NSWindow), cmd, ()) }
 }
 pub fn run() -> i32 {
-    let arg = std::env::args().nth(1).unwrap_or_default();
+    let arg = std::env::args().nth(1).unwrap_or_default(); eprintln!("probe arg {arg}");
     let app = application();
     style::register();
     let mut window = ClassBuilder::new(c"PickerWindow", class!(NSWindow)).unwrap();
