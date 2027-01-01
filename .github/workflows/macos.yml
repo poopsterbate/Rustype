@@ -53,10 +53,6 @@ jobs:
               print("LaunchServices", LSRegisterURL(path as CFURL, true))
               print("TIS registration",TISRegisterInputSource(path as CFURL))
           }
-          if phase == "pair" {
-              let other=path.deletingLastPathComponent().appendingPathComponent("RustypeTraditional.app")
-              print("Register second:",TISRegisterInputSource(other as CFURL))
-          }
           check(phase)
           if phase == "register" {
               print("TIS registration",TISRegisterInputSource(path as CFURL))
@@ -67,24 +63,26 @@ jobs:
           probe="$RUNNER_TEMP/lookup"
           "$probe" before
           sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/Rustype.pkg" -target /
+          sudo python3 - "$app" <<'END'
+          import sys, pathlib, plistlib
+          app=pathlib.Path(sys.argv[1])
+          f=app/'Contents/Info.plist'
+          d=plistlib.loads(f.read_bytes())
+          mid=d['CFBundleIdentifier']+'.Hans'
+          m=dict(TISInputSourceID=mid,TISIntendedLanguage='zh-Hans',tsInputModeCharacterRepertoireKey=['Hans','Hant'],tsInputModeDefaultStateKey=True,tsInputModeIsVisibleKey=True,tsInputModePrimaryInScriptKey=True,tsInputModeScriptKey='smUnicodeScript',tsInputModeMenuIconFileKey='Menu.tiff',tsInputModePaletteIconFileKey='Menu.tiff',tsInputModeAlternateMenuIconFileKey='Menu.tiff')
+          d['ComponentInputModeDict']=dict(tsInputModeListKey={mid:m},tsVisibleInputModeOrderedArrayKey=[mid])
+          trad=d['CFBundleIdentifier']+'.Hant'
+          d['ComponentInputModeDict']['tsInputModeListKey'][trad]=dict(m,TISInputSourceID=trad,TISIntendedLanguage='zh-Hant',tsInputModeDefaultStateKey=False)
+          d['ComponentInputModeDict']['tsVisibleInputModeOrderedArrayKey'].append(trad)
+          d.update(LSUIElement=True,LSBackgroundOnly=False,tsInputMethodCharacterRepertoireKey=['Hans','Hant'])
+          f.write_bytes(plistlib.dumps(d))
+          for file in (app/'Contents/Resources').glob('*.lproj/InfoPlist.strings'):
+              with file.open('a') as t: t.write('"'+mid+'" = "Rustype 全拼";\n')
+          END
+              with file.open('a') as t: t.write('"'+trad+'" = "Rustype 繁體";\n')
+          sudo codesign --force --sign - "$app"
           codesign --verify --deep --strict "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Signature|TeamIdentifier)'
-          ls -ld "$HOME/Library/Input Methods" || true
-          sudo python3 - "$app" <<'END'
-          import sys, pathlib, plistlib, shutil
-          app=pathlib.Path(sys.argv[1])
-          other=app.parent/'RustypeTraditional.app'
-          shutil.copytree(app,other)
-          f=other/'Contents/Info.plist'
-          d=plistlib.loads(f.read_bytes())
-          bid=d['CFBundleIdentifier']+'Traditional'
-          d.update(CFBundleIdentifier=bid,CFBundleName='RustypeTraditional',CFBundleDisplayName='RustypeTraditional',TISInputSourceID=bid,InputMethodConnectionName=bid+'_Connection',TISIntendedLanguage='zh-Hant')
-          f.write_bytes(plistlib.dumps(d))
-          for file in (other/'Contents/Resources').glob('*.lproj/InfoPlist.strings'):
-              file.write_text('"CFBundleDisplayName" = "Rustype Traditional";\n"CFBundleName" = "Rustype Traditional";\n')
-          END
-          sudo codesign --force --sign - '/Library/Input Methods/RustypeTraditional.app'
-          "$probe" pair
           "$probe" cold
           "$probe" refresh
           spctl -a -t exec -vv "$app" || true
@@ -102,4 +100,4 @@ jobs:
           sleep 2
           "$probe" afterAdd
           defaults read com.apple.inputsources AppleEnabledThirdPartyInputSources || true
-          "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings" --input-enabled
+          "$probe" afterAdd | grep -F 'Rustype.Hans ' | grep 'enabled 1'
