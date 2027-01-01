@@ -10,8 +10,14 @@ for package in packages:
         continue
     directory = Path(package["manifest_path"]).parent
     files = {file.name.lower():file for file in directory.iterdir() if file.is_file()}
+    # The objc2 workspace publishes its MIT terms in the upstream root,
+    # outside of the individual crates in the registry.
+    if package["repository"] == "https://github.com/madsmtm/objc2" and "MIT" in package["license"]:
+        text = Path("scripts/objc2-license.txt").read_text(encoding="utf8").strip()
+        texts.setdefault(text, []).append(package["name"]+" "+package["version"])
+        continue
     names = [next(files[n] for n in ("license-mit","license-mit.md","license","license.md") if n in files)]
-    if "Unicode-3.0" in package["license"]:
+    if "Unicode-3.0" in package["license"] and package["license"] != "Unicode-3.0":
         names.append(files["license-unicode"])
     for file in names:
         text = "\n".join(line.rstrip() for line in file.read_text(encoding="utf8").strip().splitlines())

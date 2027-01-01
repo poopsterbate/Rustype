@@ -3,7 +3,6 @@
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    Add-Type -AssemblyName System.IO.Compression
     $expected=@('Rustype-x64.dll','Rustype-x86.dll','RustypeEngine-x64.dll','RustypeEngine-x86.dll',
         'Rustype.dat','RustypeSettings.exe','RustypeMaintenance.exe','Rustype.ico','Setup.ps1','LICENSE','NOTICE.txt','PRIVACY.md','ENGLISH.md',
         'CC-BY-SA-4.0.txt','EMOJI.md','UNICODE-LICENSE.txt','TWEMOJI-LICENSE.txt')
@@ -17,16 +16,14 @@ try {
         $keys[$row[0]]=$true
     }
     $setup="$PWD\dist\RustypeSetup.exe"
-    $app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$PWD\dist\RustypeMaintenance.exe"))
-    $removal=$app.GetType('Rustype.Removal',$true)
-    if(!$removal.GetMethod('Confirm') -or !$removal.GetMethod('Complete')){throw 'Missing uninstall dialogs'}
-    $table=$app.GetManifestResourceStream('ui.tsv')
-    try {
-        if((Get-FileHash -InputStream $table).Hash -ne (Get-FileHash 'locales\ui.tsv').Hash){throw 'Incorrect translations'}
-    }finally{$table.Dispose()}
+    $app="$PWD\dist\RustypeMaintenance.exe"
+    $info=(Get-Item -LiteralPath $app).VersionInfo
+    if($info.FileDescription -ne 'Rustype Maintenance'){throw 'Missing native maintenance helper'}
+    $table=(& $app --test | Out-String).Trim()
+    if($LASTEXITCODE -or $table -ne (Get-FileHash 'locales\ui.tsv').Hash){throw 'Maintenance self-test or translations failed'}
     foreach($file in 'RustypeSettings.exe','RustypeSetup.exe'){
         $path="$PWD\dist\$file"
-        if($app.GetName().Version.ToString() -ne (Get-Item $path).VersionInfo.FileVersion){throw 'Desktop version mismatch'}
+        if($info.FileVersion -ne (Get-Item $path).VersionInfo.FileVersion){throw 'Desktop version mismatch'}
         $p=Start-Process -FilePath $path -ArgumentList '--check' -WindowStyle Hidden -PassThru
         if(!$p.WaitForExit(30000) -or $p.ExitCode){throw "Native UI check failed for $file ($($p.ExitCode))"}
     }

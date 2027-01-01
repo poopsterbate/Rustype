@@ -1,48 +1,15 @@
 //! Quick setup only. Keep the list read-only until a user confirms one row.
 //! A removed entry stays in this session so the same user can add it back.
+use rustype_desktop::tip::*;
 use windows::{
-    Win32::{System::Com::*, UI::TextServices::*},
+    Win32::UI::TextServices::*,
     core::{GUID, Interface, Result},
 };
-use windows_sys::{
-    Win32::{Foundation::FreeLibrary, System::LibraryLoader::*},
-    core::w,
-};
-
-const ZH: u16 = 0x0804;
-const RUSTYPE: GUID = GUID::from_u128(0x128f0dd7_bec5_4ac0_8916_7e66d4ada36c);
-const PINYIN: GUID = GUID::from_u128(0xf40b4a10_7f29_4844_b6d3_865692494d9e);
-const MICROSOFT: GUID = GUID::from_u128(0x81d4e9c9_1d3b_41bc_9e6c_4b40bf79e35e);
-const MS_PINYIN: GUID = GUID::from_u128(0xfa550b04_5ad7_411f_a5ac_ca038ec515d7);
-
 pub(super) struct Choice {
     class: GUID,
     id: GUID,
     pub name: String,
     pub removed: bool,
-}
-
-fn profiles<T>(run: impl FnOnce(&ITfInputProcessorProfileMgr) -> Result<T>) -> Result<T> {
-    struct Apartment;
-    impl Drop for Apartment {
-        fn drop(&mut self) {
-            unsafe { CoUninitialize() }
-        }
-    }
-    unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
-        let _apt = Apartment;
-        let mgr = CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?;
-        run(&mgr)
-    }
-}
-fn active(mgr: &ITfInputProcessorProfileMgr) -> bool {
-    let mut p = TF_INPUTPROCESSORPROFILE::default();
-    unsafe { mgr.GetActiveProfile(&GUID_TFCAT_TIP_KEYBOARD, &mut p) }.is_ok()
-        && p.dwProfileType == TF_PROFILETYPE_INPUTPROCESSOR
-        && p.langid == ZH
-        && p.clsid == RUSTYPE
-        && p.guidProfile == PINYIN
 }
 
 /// Only called after an interactive first installation, never during OTA.
@@ -146,25 +113,7 @@ impl Choice {
             if listed == self.removed || (!self.removed && !active(mgr)) {
                 return Ok(false);
             }
-            // InstallLayoutOrTip has no import library. Restrict lookup to System32.
-            unsafe {
-                let dll = LoadLibraryExW(
-                    w!("input.dll"),
-                    std::ptr::null_mut(),
-                    LOAD_LIBRARY_SEARCH_SYSTEM32,
-                );
-                if dll.is_null() {
-                    return Ok(false);
-                }
-                let ok =
-                    GetProcAddress(dll, c"InstallLayoutOrTip".as_ptr().cast()).is_some_and(|f| {
-                        type Install = unsafe extern "system" fn(*const u16, u32) -> i32;
-                        let install: Install = std::mem::transmute(f);
-                        install(super::wide(&self.tip()).as_ptr(), u32::from(!self.removed)) != 0
-                    });
-                FreeLibrary(dll);
-                Ok(ok)
-            }
+            Ok(change(&self.tip(), !self.removed))
         })
         .unwrap_or(false);
         if ok {

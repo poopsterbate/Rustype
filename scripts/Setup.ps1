@@ -10,32 +10,27 @@ function Test-RustypePath([string]$path) {
         throw "Unexpected reparse point at $path"
     }
 }
-# Keep dialogs in the original desktop session. Loading the installed UI from
-# bytes lets the removal step delete both this script and the Settings binary.
-$removal=$null
+# The original desktop process owns both dialogs. It requests elevation
+# for this installed script only after the explicit Uninstall action.
 if($Uninstall -and $ConfirmRemove){
     Test-RustypePath $root
+    Test-RustypePath $program
     Test-RustypePath $maintenance
-    if([IO.File]::Exists($maintenance)){
-        try {
-            Add-Type -AssemblyName PresentationFramework
-            $removal=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($maintenance)).GetType('Rustype.Removal')
-        } catch {Write-Warning 'Could not load Rustype Settings.'}
+    if([IO.File]::Exists($program) -and [IO.File]::Exists($maintenance) -and
+        (Get-Item -LiteralPath $maintenance).VersionInfo.FileDescription -eq 'Rustype Maintenance'){
+        $ui=Start-Process -FilePath $program -ArgumentList '--uninstall' -PassThru -Wait
+        if($ui.ExitCode){throw 'Could not open Rustype removal.'}
+        return
     }
-    if($removal){
-        if(!$removal::Confirm()){return}
-    } else {
-        # A damaged or older installation can still be removed.
-        Add-Type -AssemblyName System.Windows.Forms
-        if([Windows.Forms.MessageBox]::Show('Remove Rustype from Windows? Learned words and preferences will be kept.','Uninstall Rustype','YesNo','Question','Button2') -ne 'Yes'){return}
-    }
+    # A damaged or older installation can still be removed.
+    Add-Type -AssemblyName System.Windows.Forms
+    if([Windows.Forms.MessageBox]::Show('Remove Rustype from Windows? Learned words and preferences will be kept.','Uninstall Rustype','YesNo','Question','Button2') -ne 'Yes'){return}
 }
 if(!(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
     $params='-NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'"'
     if ($Uninstall) {$params+=' -Uninstall'}
     $elevated=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -WindowStyle Hidden -Verb RunAs -ArgumentList $params -Wait -PassThru
     if($elevated.ExitCode){throw 'Setup failed. Run Setup.ps1 in an elevated PowerShell for details.'}
-    if($removal){$removal::Complete()}
     return
 }
 $loaderFiles=@('Rustype-x86.dll','Rustype-x64.dll','Rustype.ico')
@@ -47,60 +42,13 @@ $shortcut=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Rustype Se
 $removeKey='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Rustype'
 $installedScript=Join-Path $root 'Setup.ps1'
 $clsid='{128F0DD7-BEC5-4AC0-8916-7E66D4ADA36C}'
-$tip="0x0804:$clsid{F40B4A10-7F29-4844-B6D3-865692494D9E}"
-if(!('Rustype.Installer' -as [type])){
-    Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-namespace Rustype {
-    public static class Installer {
-        [StructLayout(LayoutKind.Sequential)]
-        struct Profile {
-            public uint Type;
-            public ushort Language;
-            public Guid Class,Id,Category;
-            public IntPtr Substitute;
-            public uint Capabilities;
-            public IntPtr Layout;
-            public uint Flags;
-        }
-        [ComImport,Guid("71c6e74c-0f28-11d8-a82a-00065b84435c"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface ProfileManager {
-            [PreserveSig] int Activate(uint type,ushort lang,ref Guid cls,ref Guid id,IntPtr layout,uint flags);
-            [PreserveSig] int Deactivate(uint type,ushort lang,ref Guid cls,ref Guid id,IntPtr layout,uint flags);
-            [PreserveSig] int GetProfile(uint type,ushort lang,ref Guid cls,ref Guid id,IntPtr layout,out Profile profile);
-            void EnumProfiles();
-            [PreserveSig] int ReleaseInputProcessor(ref Guid cls,uint flags);
-            void RegisterProfile(); void UnregisterProfile();
-            [PreserveSig] int Active(ref Guid category,out Profile profile);
-        }
-        // Remove active key sinks before unregistering the profile. Only
-        // select Microsoft Pinyin if Rustype was active and Pinyin is enabled.
-        public static int Detach() {
-            var manager=(ProfileManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED")));
-            Guid category=new Guid("34745C63-B2F0-4784-8B67-5E12C8701A31");
-            Guid cls=new Guid("128F0DD7-BEC5-4AC0-8916-7E66D4ADA36C"), id=new Guid("F40B4A10-7F29-4844-B6D3-865692494D9E");
-            Guid ms=new Guid("81D4E9C9-1D3B-41BC-9E6C-4B40BF79E35E"), py=new Guid("FA550B04-5AD7-411F-A5AC-CA038EC515D7");
-            const uint session=0x20000000, enabled=2;
-            Profile active,other;
-            if(manager.Active(ref category,out active)==0 && active.Class==cls && active.Id==id &&
-               manager.GetProfile(1,0x0804,ref ms,ref py,IntPtr.Zero,out other)==0 && (other.Flags&enabled)!=0)
-                manager.Activate(1,0x0804,ref ms,ref py,IntPtr.Zero,session);
-            manager.Deactivate(1,0x0804,ref cls,ref id,IntPtr.Zero,session);
-            return manager.ReleaseInputProcessor(ref cls,0);
-        }
-        [DllImport("input.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        public static extern bool InstallLayoutOrTip(string layout,uint flags);
-        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true, ExactSpelling=true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        public static extern bool MoveFileExW(string source,string destination,uint flags);
-        [DllImport("kernel32.dll",EntryPoint="MoveFileExW",CharSet=CharSet.Unicode,SetLastError=true,ExactSpelling=true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        public static extern bool DeleteOnRestart(string source,IntPtr destination,uint flags);
-    }
-}
-'@
+$adapter=Join-Path $PSScriptRoot 'RustypeMaintenance.exe'
+Test-RustypePath $adapter
+function Invoke-RustypeMaintenance([string]$operation,[string]$name='') {
+    $arguments=@($operation)
+    if($name){$arguments+=$name}
+    $process=Start-Process -FilePath $adapter -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+    if($process.ExitCode){throw "Rustype maintenance failed ($operation)."}
 }
 function Invoke-RustypeRegistration([string]$arch,[string]$dll,[bool]$remove) {
     $system=if($arch -eq 'x86'){'SysWOW64'}else{'System32'}
@@ -138,9 +86,7 @@ function Set-RustypeMarker([string]$content) {
     try {
         [IO.File]::WriteAllText($temp,$content,[Text.Encoding]::ASCII)
         # Same-directory rename with REPLACE_EXISTING and WRITE_THROUGH.
-        if(![Rustype.Installer]::MoveFileExW($temp,$marker,9)){
-            throw [ComponentModel.Win32Exception]::new([Runtime.InteropServices.Marshal]::GetLastWin32Error())
-        }
+        Invoke-RustypeMaintenance '--commit-marker' ([IO.Path]::GetFileName($temp))
     } finally {
         if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}
     }
@@ -176,7 +122,7 @@ function Install-RustypeDesktop {
     $link.WorkingDirectory=$root
     $link.Description='Adjust Rustype appearance, typing and updates'
     $link.Save()
-    $version=[Reflection.AssemblyName]::GetAssemblyName($maintenance).Version.ToString(3)
+    $version=([version](Get-Item -LiteralPath $maintenance).VersionInfo.FileVersion).ToString(3)
     $uninstall='"'+$env:SystemRoot+'\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$installedScript+'" -Uninstall -ConfirmRemove'
     New-Item -Path $removeKey -Force | Out-Null
     $props=@{ DisplayName='Rustype'; DisplayVersion=$version; Publisher='Rustype'; DisplayIcon=$program; InstallLocation=$root; UninstallString=$uninstall }
@@ -266,7 +212,8 @@ function Remove-RustypeComponent([string]$file) {
         $retired=Join-Path $root ('retired-'+[guid]::NewGuid().ToString('N')+'.old')
         try {
             [IO.File]::Move($file,$retired)
-            if(![Rustype.Installer]::DeleteOnRestart($retired,[IntPtr]::Zero,4)){throw 'Could not schedule deferred cleanup.'}
+            if($file -eq $adapter){$adapter=$retired}
+            Invoke-RustypeMaintenance '--retire' ([IO.Path]::GetFileName($retired))
             Write-Output "Windows will remove the cached copy of $([IO.Path]::GetFileName($file)) at the next restart."
         } catch {Write-Warning "Windows is still holding a Rustype file. $($_.Exception.Message)"}
     }
@@ -277,10 +224,10 @@ Test-RustypePath $marker
 $previous=@{}
 foreach($arch in 'x86','x64') {$previous[$arch]=Get-RustypeDll $arch}
 if($Uninstall) {
-    try {if([Rustype.Installer]::Detach() -lt 0){Write-Warning 'Windows could not release all Rustype input sessions.'}}
+    try {Invoke-RustypeMaintenance '--detach'}
     catch {Write-Warning "Windows could not release Rustype. $($_.Exception.Message)"}
     if($previous.x86 -or $previous.x64) {
-        if(![Rustype.Installer]::InstallLayoutOrTip($tip,1)){Write-Warning 'The input profile was not enabled.'}
+        try {Invoke-RustypeMaintenance '--disable-tip'} catch {Write-Warning 'Could not disable the Rustype input profile.'}
         foreach($arch in 'x86','x64') {
             if($previous[$arch]){Invoke-RustypeRegistration $arch $previous[$arch] $true}
         }
@@ -292,7 +239,6 @@ if($Uninstall) {
         if(Test-Path 'HKCU:\Software\Rustype'){Remove-ItemProperty -LiteralPath 'HKCU:\Software\Rustype' -Name Daily -ErrorAction SilentlyContinue}
         if([IO.File]::Exists($shortcut)){Remove-Item -LiteralPath $shortcut -Force -ErrorAction Continue}
         Remove-RustypeComponent $program
-        Remove-RustypeComponent $maintenance
         Remove-RustypeComponent $installedScript
         foreach($backup in (Get-ChildItem -LiteralPath $root -File -Filter '*.old' | Where-Object { $_.Name -match '^[0-9a-f]{32}\.old$' })){
             Remove-RustypeComponent $backup.FullName
@@ -307,10 +253,10 @@ if($Uninstall) {
             }
             if(!(Get-ChildItem -LiteralPath $folder.FullName -Force)){Remove-Item -LiteralPath $folder.FullName}
         }
+        Remove-RustypeComponent $maintenance
         if(!(Get-ChildItem -LiteralPath $root -Force)){Remove-Item -LiteralPath $root}
     }
     Write-Output 'Rustype removed. Learned choices were kept.'
-    if($removal){$removal::Complete()}
     return
 }
 $hostBuild='h'+(Get-FileHash "$PSScriptRoot\Rustype-x64.dll").Hash.Substring(0,8)+(Get-FileHash "$PSScriptRoot\Rustype-x86.dll").Hash.Substring(0,8)
@@ -335,7 +281,7 @@ try {
         if((Get-RustypeDll $arch) -ne "$dir\Rustype-$arch.dll"){throw "Missing $arch registration"}
     }
     # Add only this TIP. Do not request system or user defaults or replace keyboards.
-    if($attempted.Count -and ![Rustype.Installer]::InstallLayoutOrTip($tip,0)) {throw 'Unable to enable Rustype for the current account.'}
+    if($attempted.Count){Invoke-RustypeMaintenance '--enable-tip'}
     if([IO.File]::Exists((Join-Path $PSScriptRoot 'RustypeSettings.exe'))){Install-RustypeDesktop}
 } catch {
     if($last -ne $build){

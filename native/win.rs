@@ -33,84 +33,11 @@ use windows_sys::{
 };
 type Color = u32;
 const TITLE: &str = "Rustype Settings";
-const PATH: &str = r"Software\Rustype";
-const DEFAULTS: &[(&str, i32)] = &[
-    ("Theme", 0),
-    ("Traditional", 0),
-    ("Scale", 100),
-    ("Spacing", 1),
-    ("Accent", -1),
-    ("IdleSeconds", 3),
-    ("SwitchKey", 16),
-    ("SwitchPopup", 1),
-    ("ModeButton", 0),
-    ("Completions", 1),
-    ("AutoEnglish", 1),
-    ("Emoji", 1),
-    ("HoverMs", 700),
-    ("TranslateOnPause", 1),
-    ("SuggestionDelayMs", 0),
-];
+use rustype_desktop::{
+    profile::{DEFAULTS, feed, get, machine, put, user},
+    wide,
+};
 const SITE: &str = "https://github.com/poopsterbate/Rustype";
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain([0]).collect()
-}
-fn read(root: HKEY, path: &str, key: &str, default: i32) -> i32 {
-    let mut value = 0i32;
-    if unsafe {
-        RegGetValueW(
-            root,
-            wide(path).as_ptr(),
-            wide(key).as_ptr(),
-            RRF_RT_REG_DWORD,
-            null_mut(),
-            (&mut value as *mut i32).cast(),
-            &mut 4,
-        )
-    } == 0
-    {
-        value
-    } else {
-        default
-    }
-}
-fn get(key: &str, default: i32) -> i32 {
-    read(HKEY_CURRENT_USER, PATH, key, default)
-}
-fn put(key: &str, value: i32) -> bool {
-    unsafe {
-        RegSetKeyValueW(
-            HKEY_CURRENT_USER,
-            wide(PATH).as_ptr(),
-            wide(key).as_ptr(),
-            REG_DWORD,
-            (&value as *const i32).cast(),
-            4,
-        ) == 0
-    }
-}
-fn feed() -> String {
-    let mut buf = [0u16; 1024];
-    let mut n = 2048;
-    if unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            wide(PATH).as_ptr(),
-            w!("Source"),
-            RRF_RT_REG_SZ,
-            null_mut(),
-            buf.as_mut_ptr().cast(),
-            &mut n,
-        )
-    } == 0
-    {
-        String::from_utf16_lossy(&buf[..(n as usize / 2).saturating_sub(1)])
-    } else {
-        option_env!("RUSTYPE_FEED")
-            .unwrap_or("poopsterbate/Rustype")
-            .to_string()
-    }
-}
 unsafe extern "system" fn notify(hwnd: HWND, _: LPARAM) -> i32 {
     let mut name = [0; 128];
     let n = GetClassNameW(hwnd, name.as_mut_ptr(), 128);
@@ -207,6 +134,8 @@ enum Event {
     Pick,
     Reset,
     Launch,
+    Uninstall,
+    RestartExplorer,
     Exit,
     Back,
     Next,
@@ -259,6 +188,8 @@ impl Palette {
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Task {
+    UninstallApp,
+    Restart,
     Install,
     Check,
     Update,
@@ -272,6 +203,7 @@ struct App {
     height: i32,
     setup: bool,
     quick: bool,
+    removal: Option<Removal>,
     page: i32,
     scroll: i32,
     end: i32,
@@ -309,6 +241,7 @@ impl App {
             height: 656,
             setup,
             quick: false,
+            removal: None,
             page: 0,
             scroll: 0,
             end: 0,
@@ -393,7 +326,12 @@ impl App {
             _ => self.system,
         };
         self.strings.clear();
-        if id >= 4 && !self.setup {
+        let id = if self.removal.is_some() && id >= 4 {
+            if self.system <= 3 { self.system } else { 1 }
+        } else {
+            id
+        };
+        if id >= 4 && !self.setup && self.removal.is_none() {
             if let Some(data) = pages::languages::installed()
                 .iter()
                 .find(|p| p.mode() == id)
@@ -417,8 +355,7 @@ impl App {
             1 => false,
             2 => true,
             _ => {
-                read(
-                    HKEY_CURRENT_USER,
+                user(
                     r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
                     "AppsUseLightTheme",
                     1,
@@ -435,7 +372,9 @@ impl App {
                 DwmSetWindowAttribute(self.hwnd, 20, (&(night as i32) as *const i32).cast(), 4);
                 SetWindowTextW(
                     self.hwnd,
-                    wide(self.t(if self.setup {
+                    wide(self.t(if self.removal.is_some() {
+                        "Uninstall Rustype"
+                    } else if self.setup {
                         "Rustype Setup"
                     } else if self.quick {
                         "Rustype · Quick setup"
@@ -558,6 +497,8 @@ impl App {
 mod draw;
 mod events;
 mod keyboards;
+mod removal;
+use removal::Removal;
 #[cfg(test)]
 mod tests;
 pub use events::run;

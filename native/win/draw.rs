@@ -1148,6 +1148,65 @@ impl Canvas<'_> {
             );
         }
     }
+    fn uninstall(&mut self, step: Removal) {
+        let p = self.app.colors;
+        let confirm = step == Removal::Confirm;
+        let busy = self.app.work.is_some();
+        let y = self.app.height - 60;
+        self.mark(25, 23, 36);
+        self.label(
+            75,
+            22,
+            415,
+            38,
+            if confirm {
+                "Remove Rustype from Windows?"
+            } else {
+                "Rustype has been removed"
+            },
+            21,
+            true,
+            p.ink,
+            false,
+        );
+        self.label(26,74,462,53,if confirm{"Finish typing before you continue. Your preferences and learned words will be kept."}else{"Your preferences and learned words are still on this PC."},14,false,p.muted,false);
+        if confirm {
+            self.button(272, y, 100, 36, "Cancel", Exit, true, false);
+            self.button(382, y, 104, 36, "Uninstall", Uninstall, false, true);
+        } else {
+            let (title, detail) = if step == Removal::Failed {
+                (
+                    "Windows Explorer could not restart",
+                    "Save your work and sign out of Windows, then sign back in. If the taskbar is missing, press Ctrl + Shift + Esc and run explorer.exe from Task Manager.",
+                )
+            } else {
+                (
+                    if busy {
+                        "Restarting Windows Explorer…"
+                    } else {
+                        "If suggestions are missing"
+                    },
+                    "Restarting Windows Explorer may bring back your keyboard suggestions. The taskbar will briefly disappear. Folder windows may close and file transfers may be interrupted.",
+                )
+            };
+            self.panel(25, 116, 462, 125, 10, p.card, p.edge);
+            self.label(41, 127, 430, 24, title, 14, true, p.ink, false);
+            self.label(41, 156, 430, 79, detail, 14, false, p.muted, false);
+            self.button(382, y, 104, 36, "Finish", Exit, false, true);
+            if step == Removal::Complete && !busy {
+                self.button(
+                    204,
+                    y,
+                    166,
+                    36,
+                    "Restart Explorer",
+                    RestartExplorer,
+                    false,
+                    false,
+                );
+            }
+        }
+    }
     pub fn render(&mut self) {
         self.app.buttons.clear();
         self.app.end = 0;
@@ -1161,7 +1220,9 @@ impl Canvas<'_> {
             p.paper,
             p.paper,
         );
-        if self.app.setup || self.app.quick {
+        if let Some(step) = self.app.removal {
+            self.uninstall(step);
+        } else if self.app.setup || self.app.quick {
             self.welcome();
             if let Some(index) = self.app.confirming {
                 self.confirm_keyboard(index);

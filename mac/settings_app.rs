@@ -1,0 +1,642 @@
+use crate::{
+    cocoa::*,
+    fields::FIELDS,
+    keyboards,
+    pages::languages,
+    policy::{self, Release},
+    prefs::*,
+    queue, release, style,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    sync::atomic::Ordering,
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Page(i32),
+    Set(String, isize),
+    Color(i32),
+    CustomColor,
+    Reset,
+    Pick,
+    CancelPick,
+    DefaultKey,
+    RemovePack(String),
+    AddPack,
+    Keyboard(String),
+    Previous,
+    Next,
+    Quick,
+    Done,
+    KeyboardSettings,
+    Project,
+    Licenses,
+    Backup(u32),
+    Automatic,
+    Reload,
+    Update,
+}
+#[derive(Default)]
+pub struct Settings {
+    pub owner: Id,
+    pub window: Id,
+    pub body: Cell<Id>,
+    pub root: Cell<Id>,
+    pub scroll: Cell<Id>,
+    pub tab: Cell<i32>,
+    pub page: Cell<i32>,
+    pub step: Cell<i32>,
+    pub quick: Cell<bool>,
+    pub selected: Cell<bool>,
+    pub keyboards: RefCell<BTreeMap<String, String>>,
+    pub removed: RefCell<BTreeSet<String>>,
+    pub practice: Hold,
+    pub picking: Cell<bool>,
+    pub fetching: Cell<bool>,
+    pub busy: Cell<bool>,
+    pub failure: Cell<bool>,
+    pub success: Cell<bool>,
+    pub status: RefCell<String>,
+    pub expected: RefCell<Option<Release>>,
+    pub progress: Cell<Id>,
+    watch: Hold,
+    sheet: Hold,
+    bytes: release::Progress,
+}
+thread_local! {static APP:std::cell::OnceCell<Settings>=const{std::cell::OnceCell::new()};}
+pub fn with(f: impl FnOnce(&Settings)) {
+    APP.with(|a| {
+        if let Some(app) = a.get() {
+            f(app)
+        }
+    })
+}
+fn alert(title: &str, message: &str) -> Id {
+    let a = new!(NSAlert);
+    set!(a,setMessageText:label(title));
+    set!(a,setInformativeText:label(message));
+    a
+}
+fn say(title: &str, message: &str) {
+    let _ = int!(alert(title, message), runModal);
+}
+fn confirm(title: &str, message: &str, button: &str) -> bool {
+    let a = alert(title, message);
+    let _ = obj!(a,addButtonWithTitle:label("Cancel"));
+    let _ = obj!(a,addButtonWithTitle:label(button));
+    int!(a, runModal) == 1001
+}
+pub fn processes() -> Vec<Id> {
+    let all = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns(policy::INPUT));
+    items(all)
+        .into_iter()
+        .filter(|&p| {
+            let url = obj!(p, executableURL);
+            !yes!(p, isTerminated)
+                && !url.is_null()
+                && text(obj!(url, path)) == format!("{}/Contents/MacOS/Rustype", policy::APP)
+        })
+        .collect()
+}
+impl Settings {
+    fn changed(&self) {
+        notify();
+        self.draw()
+    }
+    fn prepare(&self) {
+        self.keyboards.replace(keyboards::others());
+        self.removed.borrow_mut().clear();
+        self.selected.set(keyboards::selected());
+        self.step.set(0);
+        self.quick.set(true);
+    }
+    fn pack_changed(&self, id: &str, added: bool) {
+        put(&format!("Pack.{id}"), added as isize);
+        let code = id.as_bytes();
+        if !added
+            && get("Language") == 4 + (code[0] - b'a') as isize * 26 + (code[1] - b'a') as isize
+        {
+            remove("Language")
+        }
+        put("PackGeneration", get("PackGeneration").wrapping_add(1));
+        self.changed()
+    }
+    fn add_pack(&self) {
+        if self.fetching.get() {
+            return;
+        }
+        let ask = alert(
+            "Add from GitHub",
+            "Paste a public GitHub repository link. Only install packs from authors you trust.",
+        );
+        let field = new!(NSTextField,initWithFrame:rect(0.,0.,336.,26.));
+        set!(field,setPlaceholderString:ns("https://github.com/owner/repository"));
+        set!(ask,setAccessoryView:field);
+        set!(obj!(ask,window),setInitialFirstResponder:field);
+        let _ = obj!(ask,addButtonWithTitle:label("Next"));
+        let _ = obj!(ask,addButtonWithTitle:label("Cancel"));
+        if int!(ask, runModal) != 1000 {
+            return;
+        }
+        let repo = text(obj!(field, stringValue));
+        self.fetching.set(true);
+        self.draw();
+        queue::background(0, move || {
+            let data = languages::download(&repo);
+            queue::main_thread(move || {
+                with(|s| {
+                    s.fetching.set(false);
+                    s.draw();
+                    if let Ok(data) = data
+                        && let Some((code, name)) = languages::header(&data)
+                    {
+                        if !confirm(name, &format!("{code}\nGitHub · {repo}"), "Install") {
+                            return;
+                        }
+                        if languages::install(&data).is_ok() {
+                            s.pack_changed(code, true);
+                            return;
+                        }
+                    }
+                    say(
+                        "Could not add this pack. Check the link and the latest release.",
+                        "",
+                    )
+                })
+            })
+        })
+    }
+    fn keyboard(&self, id: &str) {
+        let Some(name) = self.keyboards.borrow().get(id).cloned() else {
+            return;
+        };
+        let restore = self.removed.borrow().contains(id);
+        if !restore
+            && !confirm(
+                &format!("{} · {name}", tr("Remove keyboard")),
+                "Remove this input source? Its app stays installed. You can add it back in Keyboard Settings.",
+                "Remove",
+            )
+        {
+            return;
+        }
+        if !keyboards::change(id, restore) {
+            say(
+                "Keyboard unchanged",
+                "Select Rustype first, then try again or open Keyboard Settings.",
+            );
+            return;
+        }
+        if restore {
+            self.removed.borrow_mut().remove(id);
+        } else {
+            self.removed.borrow_mut().insert(id.into());
+        }
+        self.draw()
+    }
+    fn reload(&self) {
+        let msg = if !keyboards::can_reload() {
+            "Switch to a different keyboard first, then click Reload input method."
+        } else if processes().into_iter().all(|p| yes!(p, terminate)) {
+            "Select Rustype again in the input menu to use the installed version."
+        } else {
+            "Quit Rustype in Activity Monitor, then select it in the input menu."
+        };
+        self.status.replace(msg.into());
+        self.draw()
+    }
+    pub fn click(&self, action: Action) {
+        use Action::*;
+        self.picking.set(false);
+        match action {
+            Page(n) => self.tab.set(n),
+            Set(k, v) => {
+                if k == "Translations" {
+                    if v == 0 {
+                        put("HoverMs", 0)
+                    } else {
+                        if hover() == 0 {
+                            put("HoverMs", 700)
+                        }
+                        put("TranslateOnPause", (v == 2) as isize)
+                    }
+                } else {
+                    put(&k, v)
+                }
+                notify()
+            }
+            Color(v) => {
+                save_accent(if v < 0 { NIL } else { rgb(v as u32) });
+                notify()
+            }
+            CustomColor => {
+                let p = obj!(class!(NSColorPanel), sharedColorPanel);
+                set!(p,setTarget:NIL);
+                set!(p,setColor:accent());
+                set!(p,setShowsAlpha:NO);
+                set!(p,setTarget:self.owner);
+                set!(p,setAction:sel!(applyColor:));
+                set!(p,makeKeyAndOrderFront:NIL);
+                return;
+            }
+            Reset => {
+                if !confirm(
+                    "Restore defaults",
+                    "Reset appearance and typing preferences? Your learned words and update settings will stay in place.",
+                    "Reset",
+                ) {
+                    return;
+                }
+                for p in languages::installed() {
+                    remove(&p.key())
+                }
+                for (k, _, _) in FIELDS {
+                    if k != "Language" {
+                        remove(k)
+                    }
+                }
+                remove("SwitchKey");
+                remove("SwitchLabel");
+                notify()
+            }
+            Pick => self.picking.set(true),
+            CancelPick => {}
+            DefaultKey => {
+                remove("SwitchKey");
+                remove("SwitchLabel");
+                notify()
+            }
+            RemovePack(id) => {
+                if let Some(p) = languages::installed().iter().find(|p| p.id == id)
+                    && confirm("Remove language pack?", p.name, "Remove")
+                    && languages::remove(&id).is_ok()
+                {
+                    self.pack_changed(&id, false)
+                }
+                return;
+            }
+            AddPack => return self.add_pack(),
+            Keyboard(id) => return self.keyboard(&id),
+            Previous => self.step.set((self.step.get() - 1).max(0)),
+            Next => self.step.set((self.step.get() + 1).min(3)),
+            Quick => self.prepare(),
+            Done => {
+                self.practice.set(NIL);
+                self.keyboards.borrow_mut().clear();
+                self.removed.borrow_mut().clear();
+                put("Started", 1);
+                self.quick.set(false);
+                notify()
+            }
+            KeyboardSettings => {
+                open(
+                    obj!(class!(NSURL),URLWithString:ns("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")),
+                );
+                return;
+            }
+            Project | Licenses => {
+                let suffix = if action == Licenses {
+                    "/blob/main/README.md#data-and-licenses--%E6%95%B0%E6%8D%AE%E4%B8%8E%E8%AE%B8%E5%8F%AF"
+                } else {
+                    ""
+                };
+                let url = format!("https://github.com/poopsterbate/Rustype{suffix}");
+                if !open(obj!(class!(NSURL),URLWithString:ns(&url))) {
+                    say("Couldn’t open the link", &url)
+                }
+                return;
+            }
+            Backup(op) => return self.backup(op),
+            Automatic => {
+                let op = if Path::new(release::PAUSE).exists() {
+                    "/bin/rm -f"
+                } else {
+                    "/usr/bin/touch"
+                };
+                let code = format!(
+                    "do shell script \"{op} '{}'\" with administrator privileges",
+                    release::PAUSE
+                );
+                let script = new!(NSAppleScript,initWithSource:ns(&code));
+                let _ = obj!(script,executeAndReturnError:null_mut::<Id>());
+            }
+            Reload => return self.reload(),
+            Update => return self.update(),
+        }
+        self.draw();
+    }
+    fn backup(&self, op: u32) {
+        let words = op < 2;
+        let read = op % 2 == 1;
+        let ext = if words { "rtwords" } else { "rtprefs" };
+        let panel = if read {
+            obj!(class!(NSOpenPanel), openPanel)
+        } else {
+            obj!(class!(NSSavePanel), savePanel)
+        };
+        let ty = obj!(class!(UTType),typeWithFilenameExtension:ns(ext));
+        if !ty.is_null() {
+            set!(panel,setAllowedContentTypes:array(&[ty]))
+        }
+        if !read {
+            set!(panel,setNameFieldStringValue:ns(if words{"Rustype-words.rtwords"}else{"Rustype-settings.rtprefs"}))
+        }
+        if int!(panel, runModal) != 1 {
+            return;
+        }
+        let url = obj!(panel, URL);
+        if url.is_null() || !yes!(url, isFileURL) {
+            return;
+        }
+        if read
+            && !confirm(
+                "Import",
+                if words {
+                    "Merge this dictionary? Existing words are kept."
+                } else {
+                    "Replace appearance and typing preferences with this backup?"
+                },
+                "Import",
+            )
+        {
+            return;
+        }
+        let path = text(obj!(url, path));
+        let lib = format!(
+            "{}/Contents/Frameworks/RustypeEngine-{}.dylib",
+            policy::APP,
+            version()
+        );
+        let mut keys: Vec<_> = FIELDS.iter().map(|(k, _, _)| k.to_string()).collect();
+        keys.extend(languages::installed().iter().map(|p| p.key()));
+        let mut values: Vec<_> = keys
+            .iter()
+            .map(|k| {
+                if k == "Accent" {
+                    accent_code()
+                } else {
+                    get(k) as i32
+                }
+            })
+            .collect();
+        let progress = alert("Backup", "");
+        set!(obj!(progress,addButtonWithTitle:label(if read{"Import"}else{"Export"})),setEnabled:NO);
+        let sheet = obj!(progress, window);
+        set!(progress,beginSheetModalForWindow:self.window,completionHandler:NIL);
+        self.sheet.set(sheet);
+        queue::background(0, move || {
+            let ok = transfer(&lib, &path, op, &mut values);
+            queue::main_thread(move || {
+                with(|s| {
+                    set!(s.window,endSheet:s.sheet.get());
+                    s.sheet.set(NIL);
+                    if ok && op == 3 {
+                        for (k, v) in keys.iter().zip(values) {
+                            if k == "Accent" {
+                                save_accent(if v < 0 { NIL } else { rgb(v as u32) })
+                            } else {
+                                put(k, v as isize)
+                            }
+                        }
+                        s.changed()
+                    }
+                    say(
+                        "Backup",
+                        if !ok {
+                            "Transfer failed. Check the file, folder and installed version, then try again."
+                        } else if read {
+                            "Import complete."
+                        } else {
+                            "Export complete."
+                        },
+                    )
+                })
+            })
+        })
+    }
+    pub fn received(&self) -> f64 {
+        self.bytes.load(Ordering::Relaxed) as f64
+    }
+    fn update(&self) {
+        if self.busy.replace(true) {
+            return;
+        }
+        let next = self.expected.borrow().clone();
+        self.failure.set(false);
+        self.success.set(false);
+        self.status.replace(
+            if next.is_some() {
+                "Downloading…"
+            } else {
+                "Checking for updates…"
+            }
+            .into(),
+        );
+        self.bytes.store(0, Ordering::Relaxed);
+        let progress = self.bytes.clone();
+        if next.is_some() {
+            self.watch.set(timer(0.2, true, |_| {
+                with(|s| {
+                    if !s.progress.get().is_null() {
+                        set!(s.progress.get(),setDoubleValue:s.received())
+                    }
+                })
+            }))
+        }
+        self.draw();
+        let pin = resource("publisher", "der");
+        let current = version();
+        queue::background(0, move || {
+            let result = if let Some(item) = next {
+                release::download(&item, &progress, false).map(|p| (None, Some(p)))
+            } else {
+                release::check(&pin, &current).map(|n| (n, None))
+            };
+            queue::main_thread(move || {
+                with(|s| {
+                    s.watch.cancel();
+                    s.busy.set(false);
+                    s.expected.take();
+                    let message = match result {
+                        Err(e) => {
+                            s.failure.set(true);
+                            e.into()
+                        }
+                        Ok((Some(next), _)) => {
+                            let message =
+                                tr("Version {0} is available.").replace("{0}", &next.version);
+                            s.expected.replace(Some(next));
+                            message
+                        }
+                        Ok((_, Some(package))) => {
+                            if open(file_url(&package.0.to_string_lossy())) {
+                                // Installer opens asynchronously and owns the file from here.
+                                std::mem::forget(package);
+                                s.success.set(true);
+                                "Download verified. Follow the installer. Finish your word to switch engines.".into()
+                            } else {
+                                s.failure.set(true);
+                                "Update failed".into()
+                            }
+                        }
+                        Ok((None, None)) => {
+                            s.success.set(true);
+                            "You're up to date.".into()
+                        }
+                    };
+                    s.status.replace(message);
+                    s.draw()
+                })
+            })
+        })
+    }
+}
+fn transfer(lib: &str, path: &str, op: u32, values: &mut [i32]) -> bool {
+    let (Ok(lib), Ok(path)) = (CString::new(lib), CString::new(path)) else {
+        return false;
+    };
+    unsafe {
+        let handle = libc::dlopen(lib.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL | 0x100);
+        if handle.is_null() {
+            return false;
+        }
+        let address = libc::dlsym(handle, c"rt_transfer".as_ptr());
+        let result = if address.is_null() {
+            false
+        } else {
+            let run: unsafe extern "C" fn(*const c_char, u32, *mut i32, usize) -> i32 =
+                std::mem::transmute(address);
+            run(path.as_ptr(), op, values.as_mut_ptr(), values.len()) == 1
+        };
+        libc::dlclose(handle);
+        result
+    }
+}
+#[link(name = "UniformTypeIdentifiers", kind = "framework")]
+unsafe extern "C" {}
+extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
+    with(|s| {
+        if !on("Started") {
+            s.prepare()
+        }
+        s.draw();
+        set!(s.window, center);
+        set!(s.window,makeKeyAndOrderFront:NIL);
+        set!(application(),activateIgnoringOtherApps:YES);
+        if s.quick.get() {
+            queue::main_thread(|| {
+                with(|s| {
+                    if s.quick.get() && s.step.get() == 0 && yes!(s.window, isVisible) {
+                        s.selected.set(keyboards::select());
+                        s.draw();
+                        let _ = yes!(s.window,makeFirstResponder:s.practice.get());
+                    }
+                })
+            })
+        }
+    })
+}
+extern "C-unwind" fn terminate(_: Id, _: Sel, _: Id) -> Bool {
+    YES
+}
+extern "C-unwind" fn choose(_: Id, _: Sel, sender: Id) {
+    let Some(b) = (unsafe { state::<style::Button>(sender) }) else {
+        return;
+    };
+    let action = b.action.clone();
+    with(|s| s.click(action))
+}
+extern "C-unwind" fn apply(_: Id, _: Sel, sender: Id) {
+    save_accent(obj!(sender, color));
+    with(Settings::changed)
+}
+extern "C-unwind" fn locale(_: Id, _: Sel, sender: Id) {
+    put("Language", int!(obj!(sender, selectedItem), tag));
+    with(Settings::changed)
+}
+extern "C-unwind" fn event(o: Id, cmd: Sel, e: Id) {
+    let mut handled = false;
+    with(|s| {
+        if !s.picking.get() {
+            return;
+        }
+        let kind = send!(usize, e, type);
+        if !matches!(kind, 10 | 12) {
+            return;
+        }
+        handled = true;
+        let code = send!(u16, e, keyCode);
+        if (kind == 10 && yes!(e, isARepeat))
+            || (kind == 12
+                && code != 57
+                && send!(usize, e, modifierFlags) & policy::modifier(code) == 0)
+        {
+            return;
+        }
+        let chars = if kind == 10 {
+            text(obj!(e, charactersIgnoringModifiers))
+        } else {
+            String::new()
+        };
+        s.picking.set(false);
+        put("SwitchKey", policy::single(code) as _);
+        set!(prefs(),setObject:ns(&policy::key_name(code,&chars)),forKey:ns("SwitchLabel"));
+        s.changed()
+    });
+    if !handled {
+        unsafe { o.send_super_message::<_, ()>(class!(NSWindow), cmd, (e,)) }
+    }
+}
+extern "C-unwind" fn resign(o: Id, cmd: Sel) {
+    with(|s| {
+        if s.picking.replace(false) {
+            s.draw()
+        }
+    });
+    unsafe { o.send_super_message::<_, ()>(class!(NSWindow), cmd, ()) }
+}
+pub fn run() -> i32 {
+    let arg = std::env::args().nth(1).unwrap_or_default();
+    if arg == "--first-install" && on("Started") {
+        return 0;
+    }
+    let app = application();
+    style::register();
+    let mut window = ClassBuilder::new(c"PickerWindow", class!(NSWindow)).unwrap();
+    method!(window,sendEvent:Id=>event);
+    method!(window, resignKeyWindow, resign);
+    let window = auto(
+        obj!(obj!(window.register(),alloc),initWithContentRect:rect(0.,0.,548.,470.),styleMask:7usize,backing:2usize,defer:NO),
+    );
+    set!(window,setReleasedWhenClosed:NO);
+    let mut b = ClassBuilder::new(c"RustypeSettingsDelegate", class!(NSObject)).unwrap();
+    method!(b,applicationDidFinishLaunching:Id=>launched);
+    method!(b,applicationShouldTerminateAfterLastWindowClosed:Id=>terminate);
+    method!(b,click:Id=>choose);
+    method!(b,applyColor:Id=>apply);
+    method!(b,selectLocale:Id=>locale);
+    let owner = auto(obj!(b.register(), new));
+    let s = Settings {
+        owner,
+        window,
+        page: Cell::new(-2),
+        ..Default::default()
+    };
+    if arg == "--test" {
+        return crate::previews::verify(&s);
+    }
+    APP.with(|cell| {
+        let _ = cell.set(s);
+    });
+    set!(app,setDelegate:owner);
+    let menu = new!(NSMenu);
+    let sub = new!(NSMenu);
+    let item = obj!(menu,addItemWithTitle:ns("Rustype"),action:None::<Sel>,keyEquivalent:ns(""));
+    set!(item,setSubmenu:sub);
+    let _ = obj!(sub,addItemWithTitle:label("Close"),action:sel!(terminate:),keyEquivalent:ns("q"));
+    set!(app,setMainMenu:menu);
+    set!(app, run);
+    0
+}

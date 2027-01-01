@@ -116,9 +116,8 @@ the page and scroll, or drag along the right edge.
 
 Rustype supports **x64 Windows 10 (version 1607 or newer) and Windows 11**.
 [Earlier Windows versions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi) lack APIs that the input method requires.
-Setup and Settings need [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/versions-and-dependencies).
-Windows 10 version 1903 and later and Windows 11 include it. If needed,
-install the framework first. Optional GitHub pack downloads use the system copy of curl. No separate DirectX,
+Setup uses Windows PowerShell 5.1 for keyboard registration. The desktop utilities
+run as native Windows applications. Optional GitHub pack downloads use the system copy of curl. No separate DirectX,
 Visual C++, Rust or SQLite installation is necessary.
 
 1. [Download Rustype for Windows](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe).
@@ -397,7 +396,7 @@ Windows 设置中的滚动条跟随当前主题和强调色。可以用滚轮或
 
 ### Windows 安装
 
-支持 **x64 版 Windows 10（1607 或更高版本）和 Windows 11**。[旧版 Windows 缺少必要的系统接口](https://learn.microsoft.com/zh-cn/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi)，安装运行库也无法兼容。安装程序和设置需要 [.NET Framework 4.8 或更高版本](https://learn.microsoft.com/zh-cn/dotnet/framework/install/versions-and-dependencies)。Windows 10 1903 及以后的版本和 Windows 11 已自带。如缺少该组件，请先安装。可选的 GitHub 语言包下载使用系统自带的 curl。无需另装 DirectX、Visual C++ 运行库、Rust 或 SQLite。
+支持 **x64 版 Windows 10（1607 或更高版本）和 Windows 11**。[旧版 Windows 缺少必要的系统接口](https://learn.microsoft.com/zh-cn/windows/win32/api/winuser/nf-winuser-systemparametersinfofordpi)，安装运行库也无法兼容。安装程序通过 Windows PowerShell 5.1 注册输入法。桌面工具均为原生 Windows 应用。可选的 GitHub 语言包下载使用系统自带的 curl。无需另装 DirectX、Visual C++ 运行库、Rust 或 SQLite。
 
 1. [下载 Rustype Windows 版](https://github.com/poopsterbate/Rustype/releases/latest/download/RustypeSetup.exe)，运行 `RustypeSetup.exe`，点击「安装」，按提示授予管理员权限。
 2. 安装完成后，同一窗口会进入快速设置。首次安装会尝试切换到 Rustype。在试打框输入 `nihao`，按空格即可打出「你好」。如果没有切换，请按 **Win + 空格** 选择 **Rustype 全拼**。安装不会更改 Windows 默认输入法，后台更新也不会切换键盘。
@@ -504,13 +503,14 @@ Rustype 优先匹配全拼。二至六字的常用词和学过的词组可以尝
 
 ## Build / 构建
 
-Rust runs the input engine, TSF loader, Windows setup and Settings windows, Mac app entry points and shared settings controls. Windows still uses .NET for maintenance, system dialogs and signed updates. macOS uses AppKit and InputMethodKit through native adapters. Build on x64 Windows with Rust MSVC (x64 and x86),
-Visual Studio 2022 C++ Build Tools, Windows SDK and .NET Framework 4.8.
-The small native setup launcher checks Windows and .NET before loading
-the embedded Windows interface. Use `tests/WindowsPackage.ps1` to verify it
-without installing or changing keyboards.
+Rust runs the input engine, TSF loader, Windows setup, Settings, maintenance,
+signed updates, the macOS input server and candidate panel, and the shared settings controls.
+Windows PowerShell 5.1 runs the registration script. The Mac apps call AppKit and
+InputMethodKit from Rust through objc2. Build on x64 Windows with Rust MSVC (x64 and x86),
+Visual Studio 2022 C++ Build Tools and the Windows SDK. Use
+`tests/WindowsPackage.ps1` to verify the installer without installing or changing keyboards.
 
-输入引擎、Windows 加载器、安装与设置窗口、Mac 应用入口及共用控件逻辑用 Rust 编写。Windows 维护程序仍使用 .NET，Mac 通过原生适配层调用 AppKit 和 InputMethodKit。原生启动程序在加载界面前检查系统版本和 .NET 环境。请在 x64 Windows 上安装 Rust MSVC 的 x64 和 x86 目标、Visual Studio 2022 C++ 生成工具、Windows SDK 和 .NET Framework 4.8，在项目根目录执行以下命令。
+输入引擎、Windows 加载器、安装和设置界面、维护工具、签名更新、Mac 输入法服务、候选框及共用控件逻辑用 Rust 编写。Windows PowerShell 5.1 运行注册脚本。Mac 通过 Rust 的 objc2 绑定调用 AppKit 和 InputMethodKit。请在 x64 Windows 上安装 Rust MSVC 的 x64 和 x86 目标、Visual Studio 2022 C++ 生成工具和 Windows SDK，在项目根目录执行以下命令。
 
 ```powershell
 cargo test --workspace --locked --release --lib -- --include-ignored

@@ -7,7 +7,9 @@ const SHOW: u32 = WM_APP + 120;
 thread_local! {static CURRENT:RefCell<Option<App>>=const{RefCell::new(None)};}
 impl App {
     unsafe fn fit(&mut self) {
-        (self.width, self.height) = if self.setup {
+        (self.width, self.height) = if let Some(step) = self.removal {
+            (512, if step == Removal::Confirm { 202 } else { 324 })
+        } else if self.setup {
             (618, 436)
         } else if self.quick {
             (534, 555)
@@ -153,6 +155,21 @@ impl App {
         self.work = None;
         KillTimer(self.hwnd, 1);
         match (task, result) {
+            (Task::UninstallApp, Ok(_)) => {
+                self.removal = Some(Removal::Complete);
+                self.navigate(0);
+                self.focus = Some(0);
+                self.fit();
+            }
+            (Task::UninstallApp, Err(_)) => self.message("Setup couldn’t finish"),
+            (Task::Restart, Ok(_)) => {
+                PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
+            }
+            (Task::Restart, Err(_)) => {
+                self.removal = Some(Removal::Failed);
+                self.buttons.clear();
+                self.focus = Some(0);
+            }
             (Task::Install, Ok(state)) => {
                 self.setup = false;
                 if self.fresh || get("Theme", -1) < 0 {
@@ -341,6 +358,13 @@ impl App {
             Exit => {
                 PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
             }
+            Uninstall if self.removal == Some(Removal::Confirm) => {
+                self.spawn(Task::UninstallApp, removal::uninstall)
+            }
+            RestartExplorer if self.removal == Some(Removal::Complete) => {
+                self.spawn(Task::Restart, removal::restart)
+            }
+            Uninstall | RestartExplorer => return,
             Launch => {
                 let first = self.fresh;
                 self.spawn(Task::Install, move || {
@@ -621,7 +645,7 @@ impl App {
                 self.invalidate();
             }
             SHOW => {
-                if w == 1 && !self.quick && !self.setup {
+                if w == 1 && !self.quick && !self.setup && self.removal.is_none() {
                     self.navigate(2)
                 }
                 if self.testing {
@@ -697,23 +721,14 @@ pub fn run() -> i32 {
             && String::from_utf16_lossy(&build[..(len as usize / 2).saturating_sub(1)])
                 .parse::<u32>()
                 .is_ok_and(|build| build >= 14393)
-            && read(
-                HKEY_LOCAL_MACHINE,
-                r"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full",
-                "Release",
-                0,
-            ) >= 528040
-            && read(
-                HKEY_LOCAL_MACHINE,
+            && machine(
                 r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
                 "CurrentMajorVersionNumber",
                 0,
             ) >= 10;
         if !supported {
             if arg != "--quiet" {
-                App::new(true, false).message(
-                    "Windows 10 version 1607 or newer and .NET Framework 4.8 are required.",
-                )
+                App::new(true, false).message("Windows 10 version 1607 or newer is required.")
             }
             return 1;
         }
@@ -723,6 +738,7 @@ pub fn run() -> i32 {
             return if setup::install().is_ok() { 0 } else { 1 };
         }
         "--probe" | "--probe-second" | "--probe-updates" | "--probe-end" if !setup => {}
+        "--uninstall" if !setup && args.len() == 1 => {}
         "--automatic" if !setup => {
             return if helper(&["--automatic"]).is_ok() {
                 0
@@ -733,6 +749,7 @@ pub fn run() -> i32 {
         "" | "--check" | "--preview" | "--settings" | "--updates" => {}
         _ => return 1,
     }
+    let removing = arg == "--uninstall";
     let probe = arg.starts_with("--probe");
     let testing = matches!(arg, "--check" | "--preview");
     if testing && setup && setup::unpack(setup::payload().unwrap(), |_, _| Ok(())).is_err() {
@@ -740,7 +757,9 @@ pub fn run() -> i32 {
     }
     unsafe {
         let instance = GetModuleHandleW(null());
-        let class = if probe {
+        let class = if removing {
+            w!("Rustype.Uninstall.1")
+        } else if probe {
             w!("Rustype.Test.Singleton")
         } else if testing {
             w!("Rustype.Test.1")
@@ -751,7 +770,9 @@ pub fn run() -> i32 {
             let mutex = CreateMutexW(
                 null(),
                 0,
-                if probe {
+                if removing {
+                    w!("Local\\Rustype.Uninstall.1")
+                } else if probe {
                     w!("Local\\Rustype.Test.Singleton")
                 } else {
                     w!("Local\\Rustype.Settings.UI.2")
@@ -814,6 +835,10 @@ pub fn run() -> i32 {
             return 6;
         }
         let mut app = App::new(setup, testing || probe);
+        if removing {
+            app.removal = Some(Removal::Confirm);
+            app.focus = Some(0);
+        }
         app.hwnd = hwnd;
         app.icon = icon;
         app.page = if arg == "--updates" { 2 } else { 0 };
@@ -830,16 +855,23 @@ pub fn run() -> i32 {
                 app.prefs.insert("Language", lang);
                 for mode in 1..=2 {
                     app.prefs.insert("Theme", mode);
-                    for page in 0..if setup { 1 } else { 12 } {
+                    for page in 0..if setup { 1 } else { 15 } {
+                        app.removal = match page {
+                            12 => Some(Removal::Confirm),
+                            13 => Some(Removal::Complete),
+                            14 => Some(Removal::Failed),
+                            _ => None,
+                        };
                         app.quick = matches!(page, 5..=7 | 9..=11);
                         app.page = match page {
+                            12..=14 => 0,
                             8 => 5,
                             9..=11 => 3,
                             _ => page % 5,
                         };
                         app.keyboards.clear();
                         app.confirming = (page == 10).then_some(0);
-                        if page >= 9 {
+                        if (9..=11).contains(&page) {
                             let mut profile = keyboards::Choice::microsoft();
                             profile.removed = page == 11;
                             app.keyboards.push(profile);
@@ -852,6 +884,17 @@ pub fn run() -> i32 {
                             ))
                         });
                         app.paint(dc, path.as_deref());
+                        if app.removal.is_some() {
+                            let events = app.buttons.iter().map(|b| b.event).collect::<Vec<_>>();
+                            let expected: &[Event] = match page {
+                                12 => &[Exit, Uninstall],
+                                13 => &[Exit, RestartExplorer],
+                                _ => &[Exit],
+                            };
+                            if events != expected {
+                                return 5;
+                            }
+                        }
                         if page == 10
                             && !matches!(
                                 app.buttons.as_slice(),
@@ -931,4 +974,76 @@ pub fn run() -> i32 {
         }
     }
     0
+}
+
+#[test]
+fn removal_actions_on_hidden_window() {
+    // Use a private static window and substitute workers. Neither the installed
+    // script nor Restart Manager may run during a test.
+    unsafe {
+        let hwnd = CreateWindowExW(
+            0,
+            w!("STATIC"),
+            null(),
+            WS_POPUP,
+            0,
+            0,
+            1,
+            1,
+            null_mut(),
+            null_mut(),
+            GetModuleHandleW(null()),
+            null(),
+        );
+        assert!(!hwnd.is_null());
+        let closed = || PeekMessageW(&mut MSG::default(), hwnd, WM_CLOSE, WM_CLOSE, PM_REMOVE) != 0;
+        let wait = |app: &mut App| {
+            for _ in 0..200 {
+                app.complete();
+                if app.work.is_none() {
+                    return;
+                }
+                Sleep(5);
+            }
+            panic!("Removal worker timed out")
+        };
+        let mut app = App::new(false, false);
+        app.hwnd = hwnd;
+        let dc = GetDC(hwnd);
+        for lang in 1..=3 {
+            app.prefs.insert("Language", lang);
+            app.removal = Some(Removal::Confirm);
+            app.focus = Some(0);
+            app.fit();
+            app.paint(dc, None);
+            assert!(app.buttons[0].event == Exit && app.buttons[1].event == Uninstall);
+            app.key(VK_RETURN);
+            assert!(closed() && app.work.is_none());
+            app.spawn(Task::UninstallApp, || Ok(String::new()));
+            wait(&mut app);
+            assert_eq!(app.removal, Some(Removal::Complete));
+            app.paint(dc, None);
+            assert!(
+                app.focus == Some(0)
+                    && app.buttons[0].event == Exit
+                    && app.buttons[1].event == RestartExplorer
+            );
+            app.key(VK_RETURN);
+            assert!(closed() && app.work.is_none());
+            app.spawn(Task::Restart, || Ok(String::new()));
+            wait(&mut app);
+            assert!(closed());
+            app.spawn(Task::Restart, || Err(()));
+            wait(&mut app);
+            assert!(!closed() && app.removal == Some(Removal::Failed));
+            app.paint(dc, None);
+            assert!(app.buttons.len() == 1 && app.buttons[0].event == Exit);
+            app.key(VK_ESCAPE);
+            assert!(closed());
+        }
+        app.clear_fonts();
+        DeleteObject(app.brush);
+        ReleaseDC(hwnd, dc);
+        DestroyWindow(hwnd);
+    }
 }

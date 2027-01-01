@@ -3,8 +3,11 @@
 Release builds include a separate installer and signed update manifest for each platform. GitHub
 provides the corresponding source archive for the tag. The private signing
 key is never part of the repository, installer or GitHub Actions.
+The Windows-only Rust publisher uses the existing account-bound DPAPI key
+and checks it against `desktop/publisher.xml` before signing. The release
+tests use a disposable key for the signing round trip.
 
-1. Update the package version in Cargo.toml and Cargo.lock. Use a new three-part
+1. Update the version in Cargo.toml, native/Cargo.toml, mac/Cargo.toml and Cargo.lock. Use a new three-part
    version for each release. Keep the original loader binaries in dist between
    routine builds. Use `-Loader` for a deliberate loader or picker icon change.
    Both icon builders use the stroke coordinates in `scripts/mark.txt`.

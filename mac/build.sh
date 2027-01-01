@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=13.0
 version=$(awk -F'"' '/^version = /{print $2;exit}' Cargo.toml)
+cargo test --locked -p rustype-mac --test mac-policy
 mkdir -p dist
 work=$(mktemp -d "$PWD/target-mac.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -19,16 +20,19 @@ iconutil -c icns "$work/Rustype.iconset" -o "$work/Rustype.icns"
 python3 mac/bundles.py "$work" "$version"
 mkdir -p "$ime/Contents/Frameworks"
 engine="$ime/Contents/Frameworks/RustypeEngine-$version.dylib"
-ui=$(shasum -a 256 mac/Input.m mac/Live.h mac/Common.h mac/Rustype.h locales/ui.tsv native/languages.rs | shasum -a 256 | cut -c 1-24)
+ui=$(shasum -a 256 mac/{abi,behavior,cocoa,policy,prefs,strip,typing,typing_test}.rs mac/{Cargo.toml,build.rs} Cargo.lock locales/ui.tsv native/{languages,pages}.rs | shasum -a 256 | cut -c 1-24)
 typing="$ime/Contents/Frameworks/RustypeTyping-$ui.dylib"
 plutil -insert RustypeTypingVersion -string "$ui" "$ime/Contents/Info.plist"
 link_typing() {
-    clang -dynamiclib mac/Input.m -DStrip="RTStrip_$1" -DRTBehavior="RTBehavior_$1" \
-        -install_name "@rpath/RustypeTyping-$1.dylib" -framework InputMethodKit \
-        -framework Carbon -framework QuartzCore "${options[@]}" -o "$2"
+    RUSTYPE_TYPING_ID="$1" cargo rustc --release --locked -p rustype-mac --target "$target" --lib -- \
+        -C "link-arg=-Wl,-headerpad_max_install_names"
+    cp "target/$target/release/librustype_typing.dylib" "$2"
+    install_name_tool -id "@rpath/RustypeTyping-$1.dylib" "$2"
 }
 link_engine() {
-    clang -arch "$arch" -Os -dynamiclib mac/Exports.c "$lib" -DRT_VERSION="\"$1\"" \
+    RT_VERSION="$1" rustc --edition 2024 --target "$target" --crate-type lib --emit=obj \
+        -C panic=abort -C opt-level=s mac/exports.rs -o "$work/exports-$arch.o"
+    clang -arch "$arch" -Os -dynamiclib "$work/exports-$arch.o" "$lib" \
         -Wl,-dead_strip,-exported_symbol,_RustypeEngineV1,-exported_symbol,_rt_translation,-exported_symbol,_rt_translate_words,-exported_symbol,_rt_meanings,-exported_symbol,_rt_transfer -install_name "@rpath/RustypeEngine-$1.dylib" \
         -liconv -lz -lsqlite3 -framework CoreFoundation -framework SystemConfiguration -framework Security -o "$2"
 }
@@ -53,20 +57,16 @@ else:
 PY
 )
     if [[ "$arch" == arm64 ]]; then cp "$pack" "$ime/Contents/Resources/Rustype.dat"; else cmp "$pack" "$ime/Contents/Resources/Rustype.dat"; fi
-    options=(-arch "$arch" -Os -fobjc-arc -fblocks -framework Cocoa -framework Security -Wl,-dead_strip)
     link_engine "$version" "$work/engine-$arch"
     link_typing "$ui" "$work/typing-$arch"
     if [[ "$arch" == "$(uname -m)" && "${RUSTYPE_TEST_INSTALL:-}" == 1 ]]; then
         link_engine 0.0.1 "$work/fixture.dylib"
         link_typing 000000000000000000000001 "$work/fixture-typing.dylib"
     fi
-    for controller in server settings; do
-        rustc --edition 2024 --crate-type staticlib -C panic=abort -C opt-level=z --target "$target" \
-            --cfg "$controller" mac/app.rs -o "$work/$controller-$arch.a"
-    done
-    clang mac/Server.m mac/Live.m "$work/server-$arch.a" -framework InputMethodKit -framework CoreServices "${options[@]}" -o "$work/input-$arch"
-    clang mac/Background.m -DRT_VERSION="\"$version\"" -arch "$arch" -Os -fobjc-arc -framework Foundation -framework Security -o "$work/auto-$arch"
-    clang mac/Settings.m "$work/settings-$arch.a" -framework UniformTypeIdentifiers -framework Carbon -framework QuartzCore "${options[@]}" -o "$work/settings-$arch"
+    cargo build --release --locked -p rustype-mac --target "$target" --bins
+    cp "target/$target/release/rustype-server" "$work/input-$arch"
+    cp "target/$target/release/rustype-settings" "$work/settings-$arch"
+    cp "target/$target/release/rustype-updater" "$work/auto-$arch"
 done
 auto="$work/payload/Library/Application Support/Rustype/Updater"
 lipo -create "$work/auto-arm64" "$work/auto-x86_64" -output "$auto"

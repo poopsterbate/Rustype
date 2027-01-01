@@ -1,0 +1,34 @@
+[package]
+name = "rustype-mac"
+version = "1.5.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "rustype_typing"
+path = "typing.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "rustype-server"
+path = "server.rs"
+
+[[bin]]
+name = "rustype-settings"
+path = "settings.rs"
+
+[[bin]]
+name = "rustype-updater"
+path = "updater.rs"
+
+[target.'cfg(target_os="macos")'.dependencies]
+objc2 = { version = "0.6", features = ["exception"] }
+objc2-foundation = {version="0.3", default-features=false, features=["std","NSGeometry","NSRange","objc2-core-foundation"]}
+block2 = "0.6"
+libc = "0.2"
+base64 = "0.22"
+
+[[test]]
+name = "mac-policy"
+path = "policy.rs"

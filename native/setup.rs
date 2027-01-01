@@ -3,7 +3,6 @@
 use std::{
     fs, io,
     os::windows::{fs::MetadataExt, process::CommandExt},
-    path::PathBuf,
     process::Command,
     ptr::null_mut,
 };
@@ -11,7 +10,7 @@ use windows_sys::Win32::Storage::Compression::*;
 use windows_sys::{
     Win32::{
         Foundation::*,
-        System::{Com::*, LibraryLoader::*, Threading::*},
+        System::{LibraryLoader::*, Threading::*},
         UI::Shell::*,
     },
     core::w,
@@ -80,21 +79,7 @@ pub fn unpack(
     }
     Ok(())
 }
-pub fn root() -> io::Result<PathBuf> {
-    unsafe {
-        let mut p = null_mut();
-        if SHGetKnownFolderPath(&FOLDERID_ProgramFiles, 0, null_mut(), &mut p) < 0 {
-            return Err(bad());
-        }
-        let mut n = 0;
-        while *p.add(n) != 0 {
-            n += 1
-        }
-        let path = String::from_utf16(std::slice::from_raw_parts(p, n));
-        CoTaskMemFree(p.cast());
-        Ok(PathBuf::from(path.map_err(|_| bad())?).join("Rustype"))
-    }
-}
+pub use rustype_desktop::root;
 pub fn install() -> io::Result<()> {
     use std::io::Write;
     if unsafe { IsUserAnAdmin() } == 0 {
@@ -123,18 +108,7 @@ pub fn install() -> io::Result<()> {
         unpack(payload().ok_or_else(bad)?, |name, bytes| {
             fs::File::create_new(stage.join(name))?.write_all(bytes)
         })?;
-        let mut system = [0u16; 32768];
-        let n = unsafe {
-            windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
-                system.as_mut_ptr(),
-                system.len() as _,
-            )
-        } as usize;
-        if n == 0 || n >= system.len() {
-            return Err(bad());
-        }
-        let ps = PathBuf::from(String::from_utf16(&system[..n]).map_err(|_| bad())?)
-            .join(r"WindowsPowerShell\v1.0");
+        let ps = rustype_desktop::system()?.join(r"WindowsPowerShell\v1.0");
         let status = Command::new(ps.join("powershell.exe"))
             .current_dir(&stage)
             .env("PSModulePath", ps.join("Modules"))
@@ -160,34 +134,10 @@ pub fn install() -> io::Result<()> {
     result
 }
 pub fn elevate() -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    let exe: Vec<_> = std::env::current_exe()?
-        .as_os_str()
-        .encode_wide()
-        .chain([0])
-        .collect();
-    unsafe {
-        if IsUserAnAdmin() != 0 {
-            return install();
-        }
-        let mut req: SHELLEXECUTEINFOW = std::mem::zeroed();
-        req.cbSize = std::mem::size_of_val(&req) as _;
-        req.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-        req.lpVerb = w!("runas");
-        req.lpFile = exe.as_ptr();
-        req.lpParameters = w!("--quiet");
-        if ShellExecuteExW(&mut req) == 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let mut status = 1;
-        WaitForSingleObject(req.hProcess, INFINITE);
-        GetExitCodeProcess(req.hProcess, &mut status);
-        CloseHandle(req.hProcess);
-        if status != 0 {
-            return Err(bad());
-        }
+    if unsafe { IsUserAnAdmin() } != 0 {
+        return install();
     }
-    Ok(())
+    rustype_desktop::elevate(&std::env::current_exe()?, "--quiet")
 }
 #[test]
 fn rejects_invalid_archive() {
