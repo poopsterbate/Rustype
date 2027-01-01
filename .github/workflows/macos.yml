@@ -34,7 +34,11 @@ jobs:
           xcrun swiftc tests/support/input-status.swift -o "$probe"
           codesign --force -s - "$RUNNER_TEMP/Client.app"
           "$probe" before
-          "$probe" add
+          "$probe" add &
+          client=$!
+          sleep 3
+          "$probe" activate
+          wait "$client"
           "$probe" fixture
           "$probe" final
           test -f "$RUNNER_TEMP/previous.json.typing"

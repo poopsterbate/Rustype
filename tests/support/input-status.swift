@@ -117,8 +117,15 @@ if phase == "add" || phase == "disable" {
         print("TISSelectInputSource ascii", TISSelectInputSource(TISCopyCurrentASCIICapableKeyboardLayoutInputSource().takeRetainedValue()))
         print("TISDisableInputSource", TISDisableInputSource(enabled.first!))
     }
-    for i in 0..<10 {
+        for i in 0..<22 {
+        if i == 2 && phase == "add" {
+            print("posting",kTISNotifyEnabledKeyboardInputSourcesChanged!)
+            DistributedNotificationCenter.default().postNotificationName(Notification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String), object:nil,userInfo:nil,deliverImmediately:true)
+        }
         print("poll",i,available().contains(identifier))
         RunLoop.current.run(until: Date(timeIntervalSinceNow:0.25))
     }
+}
+if phase == "activate" && ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" {
+    if let s = enabled.first { print("TISSelectInputSource",TISSelectInputSource(s)) }
 }
