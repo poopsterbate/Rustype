@@ -43,6 +43,7 @@ unsafe extern "C" {
     fn CFPreferencesCopyAppValue(key: Id, domain: Id) -> Id;
     fn CFPreferencesSetAppValue(key: Id, value: Id, domain: Id);
     static kTISNotifyEnabledKeyboardInputSourcesChanged: Id;
+    static kTISPropertyIconImageURL: Id;
 }
 struct SourceList(Id);
 impl Drop for SourceList {
@@ -493,6 +494,11 @@ pub fn verify_apple_pinyin() {
     );
     const WUBI: &str = "com.apple.inputmethod.SCIM.WBX";
     assert!(selected());
+    let source = SourceList(unsafe { TISCopyCurrentKeyboardInputSource() });
+    assert!(!source.0.is_null());
+    let icon = unsafe { TISGetInputSourceProperty(source.0, kTISPropertyIconImageURL) };
+    assert!(!icon.is_null());
+    assert_eq!(text(obj!(icon, lastPathComponent)), "RustypeColor.tiff");
     assert_eq!(fresh_state(SCIM), Some(ABSENT));
     assert!(apple_pinyin_missing());
     assert!(change(PINYIN, true), "add Apple Pinyin");

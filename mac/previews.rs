@@ -209,11 +209,16 @@ pub fn verify(s: &Settings) -> i32 {
     s.busy.set(true);
     s.expected.replace(Some(Release {
         size: 100,
-        version: String::new(),
+        version: env!("RT_VERSION").into(),
         hash: String::new(),
     }));
     s.draw();
     assert!(!s.progress.get().is_null() && !yes!(s.progress.get(), isIndeterminate));
+    // An offer left open while Installer finishes must never download again.
+    s.busy.set(false);
+    s.click(Update);
+    assert!(s.expected.borrow().is_none() && s.success.get() && !s.busy.get());
+    assert_eq!(&*s.status.borrow(), "You're up to date.");
     println!("Settings, quick setup and delay controls passed in all three built-in languages.");
     0
 }

@@ -481,6 +481,9 @@ impl Settings {
         );
         let _ = obj!(dialog,addButtonWithTitle:label("Keep both"));
         let _ = obj!(dialog,addButtonWithTitle:label("Remove Apple Pinyin"));
+        // System Settings can reclaim focus while its Allow sheet dismisses.
+        // Keep this choice visible just like the initial Add prompt.
+        set!(obj!(dialog,window),setLevel:3isize);
         if int!(dialog, runModal) == 1001
             && !(keyboards::fresh_input_check("--input-enabled")
                 && keyboards::select()
