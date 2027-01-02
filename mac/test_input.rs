@@ -95,9 +95,18 @@ fn check_settings(mode: &str) {
 #[cfg(target_os = "macos")]
 fn verify(phase: &str) {
     use cocoa::*;
+    // NSEvent expects an opaque CGEventRef, not an Objective-C object.
+    #[repr(C)]
+    struct CGEvent {
+        _opaque: [u8; 0],
+    }
+    unsafe impl objc2::encode::RefEncode for CGEvent {
+        const ENCODING_REF: objc2::encode::Encoding =
+            objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("__CGEvent", &[]));
+    }
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
-        fn CGEventCreateKeyboardEvent(source: Id, key: u16, down: bool) -> Id;
+        fn CGEventCreateKeyboardEvent(source: Id, key: u16, down: bool) -> *mut CGEvent;
         fn CFRelease(value: Id);
     }
     let app = application();
@@ -204,7 +213,7 @@ fn verify(phase: &str) {
             let event = unsafe { CGEventCreateKeyboardEvent(NIL, key, true) };
             assert!(!event.is_null());
             set!(app,sendEvent:obj!(class!(NSEvent),eventWithCGEvent:event));
-            unsafe { CFRelease(event) }
+            unsafe { CFRelease(event.cast()) }
             pump(0.2);
         }
         pump(1.);

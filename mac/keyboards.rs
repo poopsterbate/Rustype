@@ -203,8 +203,10 @@ pub fn remove_user_entry() {
 }
 
 pub fn ensure_user_entry() -> Option<PathBuf> {
-    let bundle = obj!(class!(NSBundle),bundleWithURL:file_url(APP));
-    if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
+    // NSBundle caches the first URL it sees. Opening the backing app here
+    // can make TIS discard the user's Input Methods URL even with noErr.
+    if plist(&format!("{APP}/Contents/Info.plist"), "CFBundleIdentifier").as_deref() != Some(INPUT)
+    {
         return None;
     }
     let entry = user_entry()?;
@@ -222,11 +224,6 @@ pub fn register() -> bool {
     let Some(path) = entry.to_str() else {
         return false;
     };
-    // A directory scan may have already registered the link as a keyboard.
-    // Registering it again as an application can invalidate that record.
-    if discovered() {
-        return true;
-    }
     // Launch Services expects the actual bundle, while Text Input Sources
     // needs the entry in this user's Input Methods directory.
     let url = obj!(class!(NSURL),fileURLWithPath:ns(path),isDirectory:YES);
