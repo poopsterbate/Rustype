@@ -28,7 +28,7 @@ jobs:
           uname -m
           test ! -e "$HOME/Library/Input Methods/Rustype.app"
           for i in {1..52}; do
-            run="$(gh run list --workflow macos.yml --branch release/1.5.7 --commit 67dff7f13464e9c73a3c8abfda24c9f761d6c656 --status success --json databaseId --jq 'map(select(.databaseId == 53255062309)) | .[0].databaseId // empty' || true)"
+            run="$(gh run list --workflow macos.yml --branch release/1.5.7 --commit d49b7f87f9482c8814f14c91bdf4f9e97446a1cf --status success --json databaseId --jq 'map(select(.databaseId == 53256233194)) | .[0].databaseId // empty' || true)"
             test -n "$run" && break
             sleep 10
           done
@@ -49,13 +49,6 @@ jobs:
               for (NSString *key in @[@"com.apple.inputmethod.SCIM",pinyin]) {
                 NSArray *list=(NSArray*)TISCreateInputSourceList((CFDictionaryRef)@{(NSString*)kTISPropertyInputSourceID:key},true);
                 if (!list.count || TISEnableInputSource((TISInputSourceRef)list[0])!=0) return 2;
-              }
-              return 0;
-            }
-            if([cmd isEqual:@"agent"]) {
-              for (NSRunningApplication *a in [[NSWorkspace sharedWorkspace] runningApplications]) {
-                if ([a.bundleIdentifier.lowercaseString containsString:@"textinput"] || [a.bundleIdentifier.lowercaseString containsString:@"menuextra"])NSLog(@"Input app %@ %@ %d",a.bundleIdentifier,a.bundleURL,a.processIdentifier);
-                if ([a.bundleIdentifier.lowercaseString isEqual:@"com.apple.textinputmenuagent"] && [a.bundleURL.path hasPrefix:@"/System/Library/"]) NSLog(@"Graceful menu refresh requested %d",[a terminate]);
               }
               return 0;
             }
@@ -99,6 +92,7 @@ jobs:
           sleep 3
           oldpid=$(pgrep -f '^/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings' | head -1)
           test -n "$oldpid"
+          before=$(pgrep -x TextInputMenuAgent)
           /usr/sbin/screencapture -x "$RUNNER_TEMP/first.png"
           sudo /usr/sbin/installer -pkg "$PWD/Rustype.pkg" -target /
           open -n "$settings" --args --post-install
@@ -109,14 +103,14 @@ jobs:
           "$RUNNER_TEMP/probe" keep
           sleep 2
           /usr/sbin/screencapture -x "$RUNNER_TEMP/pending.png"
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          pgrep -lf TextInputMenu || true
-          "$RUNNER_TEMP/probe" agent
-          sleep 6
-          pgrep -lf TextInputMenu || true
-          /usr/sbin/screencapture -x "$RUNNER_TEMP/pinyin.png"
-          "$RUNNER_TEMP/probe" keep
+          after=$(pgrep -x TextInputMenuAgent)
+          echo "Verified menu changed $before -> $after"
+          test "$before" != "$after"
+          test "$(defaults read io.github.poopsterbate.Rustype ColorMenuRefreshed)" = 1
           open "$settings"
+          sleep 2
+          test "$(pgrep -x TextInputMenuAgent)" = "$after"
+          echo 'Verified no repeated menu reload on reopening Settings.'
           sleep 3
           cat > "$RUNNER_TEMP/version.swift" <<'END'
           import AppKit
