@@ -52,11 +52,13 @@ jobs:
               }
               return 0;
             }
-            if([cmd isEqual:@"notify"]){
-              [[NSDistributedNotificationCenter defaultCenter]postNotificationName:(NSString*)kTISNotifyEnabledKeyboardInputSourcesChanged object:nil userInfo:nil deliverImmediately:YES];
+            if([cmd isEqual:@"agent"]) {
+              for (NSRunningApplication *a in [[NSWorkspace sharedWorkspace] runningApplications]) {
+                if ([a.bundleIdentifier.lowercaseString containsString:@"textinput"] || [a.bundleIdentifier.lowercaseString containsString:@"menuextra"])NSLog(@"Input app %@ %@ %d",a.bundleIdentifier,a.bundleURL,a.processIdentifier);
+                if ([a.bundleIdentifier.lowercaseString isEqual:@"com.apple.textinputmenuagent"] && [a.bundleURL.path hasPrefix:@"/System/Library/"]) NSLog(@"Graceful menu refresh requested %d",[a terminate]);
+              }
               return 0;
             }
-            if([cmd isEqual:@"abc"])return TISSelectInputSource(TISCopyCurrentASCIICapableKeyboardLayoutInputSource());
             NSArray *active=(NSArray*)TISCreateInputSourceList(NULL,false);
             int count=0,apple=0;
             for (id object in active) {
@@ -65,8 +67,6 @@ jobs:
               if([pinyin isEqual:key])apple++;
               if([ime isEqual:key]) {
                 count++;
-                if ([cmd isEqual:@"select"]) return TISSelectInputSource(src);
-                if ([cmd isEqual:@"register"]) return TISRegisterInputSource((CFURLRef)[NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Input Methods/Rustype.app"] isDirectory:YES]);
                 NSURL *url=(NSURL*)TISGetInputSourceProperty(src,kTISPropertyIconImageURL);
                 NSLog(@"Input menu icon URL %@",url);
                 if ([cmd isEqual:@"old"]) return [url.lastPathComponent isEqual:@"Menu.tiff"] && TISSelectInputSource(src)==noErr ? 0:4;
@@ -109,11 +109,13 @@ jobs:
           "$RUNNER_TEMP/probe" keep
           sleep 2
           /usr/sbin/screencapture -x "$RUNNER_TEMP/pending.png"
-          for name in notify select abc select register notify; do
-            "$RUNNER_TEMP/probe" "$name" || true
-            sleep 3
-            /usr/sbin/screencapture -x "$RUNNER_TEMP/method-$name-$(date +%s).png"
-          done
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          pgrep -lf TextInputMenu || true
+          "$RUNNER_TEMP/probe" agent
+          sleep 6
+          pgrep -lf TextInputMenu || true
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/pinyin.png"
+          "$RUNNER_TEMP/probe" keep
           open "$settings"
           sleep 3
           cat > "$RUNNER_TEMP/version.swift" <<'END'
@@ -157,7 +159,6 @@ jobs:
           path: |
             ${{ runner.temp }}/desktop.png
             ${{ runner.temp }}/pinyin.png
-            ${{ runner.temp }}/method-*.png
             ${{ runner.temp }}/first.png
             ${{ runner.temp }}/pending.png
           retention-days: 1
