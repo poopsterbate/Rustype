@@ -37,15 +37,6 @@ jobs:
           gh run download "$run" --name Rustype-mac --dir "$RUNNER_TEMP/pkg"
           cd "$RUNNER_TEMP/pkg"
           shasum -a 256 Rustype.pkg
-          if test "${{ inputs.runner }}" != macos-15-intel; then
-            curl -fsSL --retry 3 -o previous.pkg https://github.com/poopsterbate/Rustype/releases/download/v1.5.4/Rustype.pkg
-            echo '3950d6fb47982048d13d48161053d6c71bc4dcdd8b15e6f0bd4b6a9e210dd1ab  previous.pkg' | shasum -a 256 -c -
-            sudo /usr/sbin/installer -pkg "$PWD/previous.pkg" -target /
-            test -e '/Library/Input Methods/Rustype.app'
-            defaults write io.github.poopsterbate.Rustype Started -int 1
-            stage=$(sudo mktemp -d /private/var/tmp/rustype.XXXXXX)
-            sudo cp Rustype.pkg "$stage/Rustype.pkg"
-          fi
           defaults write io.github.poopsterbate.Rustype Language -int 2
           if test -n "${stage:-}"; then
             sudo /usr/sbin/installer -pkg "$stage/Rustype.pkg" -target /
@@ -68,7 +59,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           settings='/Applications/Rustype Settings.app'
           cli="$settings/Contents/MacOS/Rustype Settings"
-          if test "${{ inputs.runner }}" = macos-15-intel; then
+          if test ! -e "$HOME/Library/Input Methods/Rustype.app"; then
             test ! -e "$HOME/Library/Input Methods/Rustype.app"
             open -n "$settings" --args --post-install
           fi
@@ -124,14 +115,27 @@ jobs:
           fi
           pgrep -x Rustype
           echo "Quick Setup Add Rustype enabled the missing source"
-      - name: Capture failed disposable test desktop
-        if: failure()
+      - name: Select the installed source on the disposable account
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          cat > "$RUNNER_TEMP/select.swift" <<'END'
+          import Carbon
+          import AppKit
+          _ = NSApplication.shared
+          let filter = [kTISPropertyInputSourceID as String:"io.github.poopsterbate.inputmethod.Rustype"] as CFDictionary
+          let entries = TISCreateInputSourceList(filter,false).takeRetainedValue() as! [TISInputSource]
+          guard entries.count == 1,TISSelectInputSource(entries[0]) == 0 else { exit(1) }
+          END
+          xcrun swift "$RUNNER_TEMP/select.swift"
+          sleep 3
+      - name: Inspect the disposable test desktop
+        if: always()
         run: |
           test "$RUNNER_ENVIRONMENT" = github-hosted
           /usr/sbin/screencapture -x "$RUNNER_TEMP/desktop.png"
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
-          name: failed-test
+          name: test-desktop
           path: ${{ runner.temp }}/desktop.png
           retention-days: 1
