@@ -28,7 +28,7 @@ jobs:
           uname -m
           test ! -e "$HOME/Library/Input Methods/Rustype.app"
           for i in {1..52}; do
-            run="$(gh run list --workflow macos.yml --branch release/1.5.5 --commit 0b3902933349e22d103d6c93005822c85e71a640 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
+            run="$(gh run list --workflow macos.yml --branch release/1.5.5 --commit cb52fe7742244e8b37b353e5b027ca570e613fe1 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
             test -n "$run" && break
             sleep 10
           done
@@ -141,6 +141,43 @@ jobs:
           END
           xcrun swift "$RUNNER_TEMP/select.swift"
           sleep 3
+      - name: Verify the optional unchecked uninstall choice and cancel
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/menu-bar.png"
+          osascript -e 'tell application "System Settings" to quit'
+          sleep 4
+          sed '/^let windows =/,$d' "$RUNNER_TEMP/consent.swift" > "$RUNNER_TEMP/remove.swift"
+          cat >> "$RUNNER_TEMP/remove.swift" <<'END'
+          settings.activate(options:[.activateAllWindows])
+          Thread.sleep(forTimeInterval:2)
+          let bar=value(app,"AXMenuBar") as! AXUIElement
+          let menu=kids(bar)[1]
+          press(menu)
+          guard let item=scan(menu).first(where:{role($0)=="AXMenuItem" && label($0).contains("卸载 Rustype")}) else {fatalError("No Uninstall item")}
+          press(item)
+          let panels=(value(app,"AXWindows") as? [AXUIElement] ?? []).flatMap{scan($0)}
+          print("Uninstall prompt",panels.filter{role($0)=="AXCheckBox" || role($0)=="AXButton"}.map{label($0)}.prefix(14))
+          guard let cb=panels.first(where:{role($0)=="AXCheckBox" && label($0).contains("简体拼音")}),
+            let cancel=panels.first(where:{role($0)=="AXButton" && label($0).hasPrefix("取消")}),
+            (value(cb,"AXValue") as? NSNumber)?.intValue == 0 else {exit(1)}
+          press(cb)
+          guard (value(cb,"AXValue") as? NSNumber)?.intValue == 1 else {exit(1)}
+          let capture=Process()
+          capture.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
+          capture.arguments=["-x",ProcessInfo.processInfo.environment["RUNNER_TEMP"]!+"/uninstall.png"]
+          try capture.run()
+          capture.waitUntilExit()
+          press(cancel)
+          END
+          xcrun swift "$RUNNER_TEMP/remove.swift"
+          cli='/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings'
+          "$cli" --input-enabled
+          status=0
+          "$cli" --keyboard-state com.apple.inputmethod.SCIM.ITABC || status=$?
+          test "$status" = 20
+          echo 'Uninstall restore checkbox starts off, accepts selection and Cancel preserves the input list.'
       - name: Inspect the disposable test desktop
         if: always()
         run: |
@@ -150,5 +187,8 @@ jobs:
         if: always()
         with:
           name: test-desktop
-          path: ${{ runner.temp }}/desktop.png
+          path: |
+            ${{ runner.temp }}/desktop.png
+            ${{ runner.temp }}/menu-bar.png
+            ${{ runner.temp }}/uninstall.png
           retention-days: 1
