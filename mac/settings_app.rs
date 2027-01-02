@@ -191,15 +191,17 @@ impl Settings {
     // Some TIS clients retain the old list. Reopen only Rustype Settings
     // once per request. A check never silently requests new access.
     fn reopen_for_check(&self, repair: bool) -> bool {
-        sync();
-        let path = text(obj!(bundle(), bundlePath));
-        let check = if repair {
+        self.reopen(if repair {
             "--check-repair"
         } else {
             "--check-setup"
-        };
+        })
+    }
+    fn reopen(&self, mode: &str) -> bool {
+        sync();
+        let path = text(obj!(bundle(), bundlePath));
         if !std::process::Command::new("/usr/bin/open")
-            .args(["-n", &path, "--args", check])
+            .args(["-n", &path, "--args", mode])
             .status()
             .is_ok_and(|s| s.success())
         {
@@ -224,28 +226,33 @@ impl Settings {
                 }
                 return;
             }
-            // This is the user's Add action. Ask macOS directly, before any
-            // recheck. A success code may only mean the consent sheet opened.
-            let requested = keyboards::request_approval();
+            // The client that registered an upgraded bundle can still have
+            // the old system-wide URL. Request consent from a fresh client
+            // only after the per-user source is visible outside this process.
+            keyboards::register();
             self.start_host();
-            if !keyboards::enabled() {
-                if keyboards::fresh_input_check("--input-enabled") && self.reopen_for_check(repair)
-                {
-                    return;
-                }
-                if !self.quick.get() {
-                    self.prepare();
-                    self.draw();
-                    set!(self.window, orderFront:NIL);
-                }
-                self.await_approval();
-                if !requested && self.awaiting_approval.get() {
-                    self.keyboard_settings();
-                }
+            if keyboards::fresh_input_check("--input-discovered") && self.reopen("--approve-input")
+            {
                 return;
             }
+            if !self.quick.get() {
+                self.prepare();
+                self.show();
+            }
+            return self.request_input();
         }
         self.check_input(repair, 0, false);
+    }
+    fn request_input(&self) {
+        if keyboards::enabled() {
+            return self.check_input(false, 0, false);
+        }
+        self.start_host();
+        let requested = keyboards::request_approval();
+        self.await_approval();
+        if !requested && self.awaiting_approval.get() {
+            self.keyboard_settings();
+        }
     }
     fn await_approval(&self) {
         if !keyboards::fresh_input_check("--input-discovered") {
@@ -796,6 +803,12 @@ extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
         let arg = std::env::args().nth(1).unwrap_or_default();
         if arg == "--post-update" {
             queue::main_thread(|| with(Settings::after_update));
+            return;
+        }
+        if arg == "--approve-input" {
+            s.prepare();
+            s.show();
+            queue::main_thread(|| with(Settings::request_input));
             return;
         }
         if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
