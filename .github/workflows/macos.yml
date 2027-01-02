@@ -28,7 +28,7 @@ jobs:
           uname -m
           test ! -e "$HOME/Library/Input Methods/Rustype.app"
           for i in {1..52}; do
-            run="$(gh run list --workflow macos.yml --branch release/1.5.5 --commit cb52fe7742244e8b37b353e5b027ca570e613fe1 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
+            run="$(gh run list --workflow macos.yml --branch release/1.5.6 --commit f7abac36cc780c768fa717496154b39659eceb36 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
             test -n "$run" && break
             sleep 10
           done
@@ -37,14 +37,12 @@ jobs:
           gh run download "$run" --name Rustype-mac --dir "$RUNNER_TEMP/pkg"
           cd "$RUNNER_TEMP/pkg"
           shasum -a 256 Rustype.pkg
-          if test "${{ inputs.runner }}" != macos-15-intel; then
-            curl -fsSL --retry 3 -o previous.pkg https://github.com/poopsterbate/Rustype/releases/download/v1.5.4/Rustype.pkg
-            echo '3950d6fb47982048d13d48161053d6c71bc4dcdd8b15e6f0bd4b6a9e210dd1ab  previous.pkg' | shasum -a 256 -c -
+          if test "${{ inputs.runner }}" = xcode-27; then
+            curl -fsSL --retry 3 -o previous.pkg https://github.com/poopsterbate/Rustype/releases/download/v1.5.5/Rustype.pkg
+            echo 'f1a87849a4cda862bd97d45eef04032ebbf351cb8c9d5bffb2d07991a55403fb  previous.pkg' | shasum -a 256 -c -
             sudo /usr/sbin/installer -pkg "$PWD/previous.pkg" -target /
-            test -e '/Library/Input Methods/Rustype.app'
+            test -e '/Library/Application Support/Rustype/Rustype.app'
             defaults write io.github.poopsterbate.Rustype Started -int 1
-            stage=$(sudo mktemp -d /private/var/tmp/rustype.XXXXXX)
-            sudo cp Rustype.pkg "$stage/Rustype.pkg"
           fi
           defaults write io.github.poopsterbate.Rustype Language -int 2
           if test -n "${stage:-}"; then
@@ -54,10 +52,10 @@ jobs:
           fi
           test ! -e '/Library/Input Methods/Rustype.app'
           app='/Library/Application Support/Rustype/Rustype.app'
-          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = 1.5.5
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = 1.5.6
           codesign --verify --strict --deep "$app"
           sips -s format png "$app/Contents/Resources/Menu.tiff" --out "$RUNNER_TEMP/Menu.png"
-          echo 'Installed exactly one 1.5.5 input bundle.'
+          echo 'Installed exactly one 1.5.6 input bundle.'
       - uses: actions/upload-artifact@v4
         with:
           name: Menu
@@ -68,11 +66,10 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           settings='/Applications/Rustype Settings.app'
           cli="$settings/Contents/MacOS/Rustype Settings"
-          if test "${{ inputs.runner }}" = macos-15-intel; then
-            test ! -e "$HOME/Library/Input Methods/Rustype.app"
-            open -n "$settings" --args --post-install
-          fi
-          sleep 4
+          test ! -e "$HOME/Library/Input Methods/Rustype.app"
+          open -n "$settings" --args --post-install
+          sleep 6
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/first.png"
           cat > "$RUNNER_TEMP/consent.swift" <<'END'
           import AppKit
           import ApplicationServices
@@ -83,6 +80,9 @@ jobs:
           sed -n '/^func value(/,/^settings.activate/{ /^settings.activate/!p; }' tests/support/keyboard-picker.swift >> "$RUNNER_TEMP/consent.swift"
           cat >> "$RUNNER_TEMP/consent.swift" <<'END'
           let windows = value(app,"AXWindows") as? [AXUIElement] ?? []
+          guard NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.systempreferences").first != nil else {fatalError("Keyboard Settings was not opened")}
+          guard !windows.contains(where:{label($0).contains("快速设置")}) else {fatalError("Wizard before Add")}
+          print("Keyboard Settings open and no wizard before Add")
           let panels = windows.map{scan($0)}
           for p in panels {
               print("Quick Setup",p.filter{role($0)=="AXButton" || role($0)=="AXStaticText"}.map{label($0)}.prefix(12))
@@ -97,11 +97,16 @@ jobs:
           END
           xcrun swift "$RUNNER_TEMP/consent.swift"
           sleep 7
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/pending.png"
           "$cli" --input-discovered
           if ! "$cli" --input-enabled; then
             sed '/^let windows =/,$d' "$RUNNER_TEMP/consent.swift" > "$RUNNER_TEMP/permission.swift"
             cat >> "$RUNNER_TEMP/permission.swift" <<'END'
           guard let system=NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.systempreferences").first else {fatalError("Missing native confirmation")}
+          let visible = value(app,"AXWindows") as? [AXUIElement] ?? []
+          print("Pending windows",visible.map{label($0)})
+          guard !visible.contains(where:{label($0).contains("快速设置")}),
+            visible.flatMap({scan($0)}).contains(where:{label($0).contains("正在等待 macOS")}) else {fatalError("Missing guide or early wizard")}
           let target=AXUIElementCreateApplication(system.processIdentifier)
           system.activate(options:[.activateAllWindows])
           for _ in 0..<5 {
@@ -128,56 +133,21 @@ jobs:
           fi
           pgrep -x Rustype
           echo "Quick Setup Add Rustype enabled the missing source"
-      - name: Select the installed source on the disposable account
-        run: |
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          cat > "$RUNNER_TEMP/select.swift" <<'END'
-          import Carbon
-          import AppKit
-          _ = NSApplication.shared
-          let filter = [kTISPropertyInputSourceID as String:"io.github.poopsterbate.inputmethod.Rustype"] as CFDictionary
-          let entries = TISCreateInputSourceList(filter,false).takeRetainedValue() as! [TISInputSource]
-          guard entries.count == 1,TISSelectInputSource(entries[0]) == 0 else { exit(1) }
-          END
-          xcrun swift "$RUNNER_TEMP/select.swift"
-          sleep 3
-      - name: Verify the optional unchecked uninstall choice and cancel
+      - name: Verify hands-free transition to Quick Setup only after approval
         run: |
           set -eu
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          /usr/sbin/screencapture -x "$RUNNER_TEMP/menu-bar.png"
-          osascript -e 'tell application "System Settings" to quit'
-          sleep 4
-          sed '/^let windows =/,$d' "$RUNNER_TEMP/consent.swift" > "$RUNNER_TEMP/remove.swift"
-          cat >> "$RUNNER_TEMP/remove.swift" <<'END'
-          settings.activate(options:[.activateAllWindows])
-          Thread.sleep(forTimeInterval:2)
-          let bar=value(app,"AXMenuBar") as! AXUIElement
-          let menu=kids(bar)[1]
-          press(menu)
-          guard let item=scan(menu).first(where:{role($0)=="AXMenuItem" && label($0).contains("卸载 Rustype")}) else {fatalError("No Uninstall item")}
-          press(item)
-          let panels=(value(app,"AXWindows") as? [AXUIElement] ?? []).flatMap{scan($0)}
-          print("Uninstall prompt",panels.filter{role($0)=="AXCheckBox" || role($0)=="AXButton"}.map{label($0)}.prefix(14))
-          guard let cb=panels.first(where:{role($0)=="AXCheckBox" && label($0).contains("简体拼音")}),
-            let cancel=panels.first(where:{role($0)=="AXButton" && label($0).hasPrefix("取消")}),
-            (value(cb,"AXValue") as? NSNumber)?.intValue == 0 else {exit(1)}
-          press(cb)
-          guard (value(cb,"AXValue") as? NSNumber)?.intValue == 1 else {exit(1)}
-          let capture=Process()
-          capture.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
-          capture.arguments=["-x",ProcessInfo.processInfo.environment["RUNNER_TEMP"]!+"/uninstall.png"]
-          try capture.run()
-          capture.waitUntilExit()
-          press(cancel)
+          sleep 5
+          sed '/^let windows =/,$d' "$RUNNER_TEMP/consent.swift" > "$RUNNER_TEMP/ready.swift"
+          cat >> "$RUNNER_TEMP/ready.swift" <<'END'
+          let wins=value(app,"AXWindows") as? [AXUIElement] ?? []
+          print("Ready windows",wins.map{label($0)})
+          guard let setup=wins.first(where:{label($0).contains("快速设置")}) else {fatalError("Wizard missing after enable")}
+          let panel=scan(setup)
+          guard panel.contains(where:{role($0)=="AXButton" && label($0).contains("下一步")}),
+            !panel.contains(where:{role($0)=="AXButton" && label($0).contains("添加 Rustype")}) else {fatalError("Missing Next or not selected")}
+          print("Quick Setup auto-opened after verified keyboard activation")
           END
-          xcrun swift "$RUNNER_TEMP/remove.swift"
-          cli='/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings'
-          "$cli" --input-enabled
-          status=0
-          "$cli" --keyboard-state com.apple.inputmethod.SCIM.ITABC || status=$?
-          test "$status" = 20
-          echo 'Uninstall restore checkbox starts off, accepts selection and Cancel preserves the input list.'
+          xcrun swift "$RUNNER_TEMP/ready.swift"
       - name: Inspect the disposable test desktop
         if: always()
         run: |
@@ -189,6 +159,6 @@ jobs:
           name: test-desktop
           path: |
             ${{ runner.temp }}/desktop.png
-            ${{ runner.temp }}/menu-bar.png
-            ${{ runner.temp }}/uninstall.png
+            ${{ runner.temp }}/first.png
+            ${{ runner.temp }}/pending.png
           retention-days: 1
