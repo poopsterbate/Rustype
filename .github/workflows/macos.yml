@@ -28,7 +28,7 @@ jobs:
           uname -m
           test ! -e "$HOME/Library/Input Methods/Rustype.app"
           for i in {1..52}; do
-            run="$(gh run list --workflow macos.yml --branch release/1.5.6 --commit f7abac36cc780c768fa717496154b39659eceb36 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
+            run="$(gh run list --workflow macos.yml --branch release/1.5.6 --commit a9bf7d85a473feddadecd1c316d5ae596a565705 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
             test -n "$run" && break
             sleep 10
           done
