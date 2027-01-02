@@ -133,7 +133,8 @@ pub fn processes() -> Vec<Id> {
             let url = obj!(p, executableURL);
             !yes!(p, isTerminated)
                 && !url.is_null()
-                && text(obj!(url, path)) == format!("{}/Contents/MacOS/Rustype", policy::APP)
+                && std::fs::canonicalize(text(obj!(url, path)))
+                    .is_ok_and(|p| p == Path::new(policy::APP).join("Contents/MacOS/Rustype"))
         })
         .collect()
 }
@@ -166,7 +167,8 @@ impl Settings {
         let key = ns("LastKeyboardPrompt");
         let previous = text(obj!(prefs(),stringForKey:key));
         let version = env!("RT_VERSION");
-        if !maintenance::prompt_after_update(keyboards::enabled(), &previous, version) {
+        let enabled = keyboards::enabled();
+        if !maintenance::prompt_after_update(enabled, &previous, version) {
             set!(application(),terminate:NIL);
             return;
         }
@@ -214,7 +216,7 @@ impl Settings {
             }
             if !confirm(
                 "Add Rustype to the input menu?",
-                "Allow Rustype to add its Pinyin keyboard to this Mac account. Your other keyboards will stay available.",
+                "macOS may ask you to allow Rustype 全拼 in Keyboard Settings. Your other keyboards will stay available.",
                 "Add Rustype",
             ) {
                 if repair {
@@ -222,32 +224,43 @@ impl Settings {
                 }
                 return;
             }
-            // Launch Services needs the installed bundle before the system
-            // builds its list. Do this only after the user agrees.
+            // This is the user's Add action. Ask macOS directly, before any
+            // recheck. A success code may only mean the consent sheet opened.
+            let requested = keyboards::request_approval();
             self.start_host();
-            keyboards::enable();
-            // A rejected synchronization can still leave a stale TIS cache.
-            if !keyboards::enabled() && self.reopen_for_check(repair) {
+            if !keyboards::enabled() {
+                if keyboards::fresh_input_check("--input-enabled") && self.reopen_for_check(repair)
+                {
+                    return;
+                }
+                if !self.quick.get() {
+                    self.prepare();
+                    self.draw();
+                    set!(self.window, orderFront:NIL);
+                }
+                self.await_approval();
+                if !requested && self.awaiting_approval.get() {
+                    self.keyboard_settings();
+                }
                 return;
             }
         }
         self.check_input(repair, 0, false);
     }
-    fn approve_in_settings(&self) {
+    fn await_approval(&self) {
+        if !keyboards::fresh_input_check("--input-discovered") {
+            self.awaiting_approval.set(false);
+            self.draw();
+            say(
+                "Rustype is not enabled",
+                "macOS has not registered the Rustype keyboard. Choose Add Rustype to retry registration. You can finish setup without enabling it.",
+            );
+            return;
+        }
         self.awaiting_approval.set(true);
         self.selected.set(false);
         self.draw();
-        if confirm(
-            "Finish adding Rustype in macOS",
-            "Your settings are saved. In Keyboard → Text Input → Edit → +, choose Chinese, Simplified → Rustype 全拼 → Add. Then return here and click Check again.",
-            "Open Keyboard Settings",
-        ) {
-            self.start_host();
-            if !keyboards::request_approval() {
-                self.keyboard_settings();
-            }
-            self.check_approval(false);
-        }
+        self.check_approval(false);
     }
     fn check_approval(&self, explicit: bool) {
         if !self.awaiting_approval.get() || !self.quick.get() {
@@ -260,21 +273,15 @@ impl Settings {
         }
         // A fresh read-only process sees changes made in System Settings
         // even if the current process still has its original keyboard list.
-        if std::env::current_exe()
-            .and_then(|exe| {
-                std::process::Command::new(exe)
-                    .arg("--input-enabled")
-                    .status()
-            })
-            .is_ok_and(|s| s.success())
-            && self.reopen_for_check(false)
-        {
+        if keyboards::fresh_input_check("--input-enabled") && self.reopen_for_check(false) {
             return;
         }
         if explicit {
+            self.awaiting_approval.set(false);
+            self.draw();
             say(
                 "Rustype is not enabled",
-                "If Rustype is missing, quit and reopen System Settings. Choose Keyboard → Text Input → Edit → + and look under Chinese, Simplified. You can finish setup now and add the keyboard later.",
+                "If Rustype is missing from the list, quit System Settings and choose Add Rustype to retry registration. You can finish setup without enabling it.",
             );
         }
     }
@@ -306,7 +313,7 @@ impl Settings {
                     "Choose Add Rustype to retry. If the problem continues, reinstall Rustype.pkg.",
                 );
             } else {
-                self.approve_in_settings();
+                self.await_approval();
             }
         } else if repair {
             set!(application(),terminate:NIL);
@@ -426,6 +433,8 @@ impl Settings {
         self.registration.cancel();
         let selected = keyboards::selected();
         let enabled = selected || keyboards::enabled();
+        // Resolve the executable while its bundle and user link still exist.
+        let hosts = processes();
         let result = maintenance::uninstall(
             keyboards::switch_away,
             keyboards::disable,
@@ -433,7 +442,7 @@ impl Settings {
             || {
                 !enabled
                     || (Path::new(policy::APP).exists()
-                        && keyboards::enable()
+                        && keyboards::request_approval()
                         && if keyboards::enabled() {
                             !selected || keyboards::select()
                         } else {
@@ -452,7 +461,8 @@ impl Settings {
                 "Try again with administrator access. If Rustype is missing, reinstall the package and try again.",
             ),
             Removal::Removed => {
-                for process in processes() {
+                keyboards::remove_user_entry();
+                for process in hosts {
                     let _ = yes!(process, terminate);
                 }
                 remove("Started");
@@ -883,9 +893,29 @@ extern "C-unwind" fn resign(o: Id, cmd: Sel) {
 }
 pub fn run() -> i32 {
     let arg = std::env::args().nth(1).unwrap_or_default();
+    // Make the installed IME available before AppKit snapshots the user's
+    // keyboard directory. Enabling and selecting still require confirmation.
+    if matches!(
+        arg.as_str(),
+        "--post-install" | "--post-update" | "--prepare-input"
+    ) {
+        let ready = keyboards::ensure_user_entry().is_some();
+        if arg == "--prepare-input" {
+            return if ready { 0 } else { 1 };
+        }
+    }
     let app = application();
+    if arg == "--keyboard-state" {
+        return std::env::args()
+            .nth(2)
+            .and_then(|id| keyboards::keyboard_state(&id))
+            .unwrap_or(3);
+    }
     if arg == "--input-enabled" {
         return if keyboards::enabled() { 0 } else { 1 };
+    }
+    if arg == "--input-discovered" {
+        return if keyboards::discovered() { 0 } else { 1 };
     }
     style::register();
     let mut window = ClassBuilder::new(c"PickerWindow", class!(NSWindow)).unwrap();

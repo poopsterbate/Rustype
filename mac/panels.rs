@@ -893,7 +893,7 @@ impl Settings {
                 line(
                     p,
                     if self.awaiting_approval.get() {
-                        "Keyboard → Text Input → Edit → + → Chinese, Simplified → Rustype 全拼. Then click Check again."
+                        "If macOS asks to enable Rustype 全拼, choose Allow. Otherwise add it under Keyboard → Text Input → Edit → +. Then click Check again."
                     } else {
                         "Choose Add Rustype to enable and select Rustype 全拼 for this account."
                     },

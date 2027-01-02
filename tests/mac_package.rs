@@ -223,7 +223,7 @@ fn main() {
         key
     );
     for (folder, exe) in [
-        ("Library/Input Methods", "Rustype"),
+        ("Library/Application Support/Rustype", "Rustype"),
         ("Applications", "Rustype Settings"),
     ] {
         let bundle = format!("./{folder}/{exe}.app/Contents/");
@@ -238,6 +238,15 @@ fn main() {
         assert!(!file("_CodeSignature/CodeResources").1.is_empty());
         slices(file(&format!("MacOS/{exe}")), &[]);
         if exe == "Rustype" {
+            assert_eq!(value(&meta, "tsInputMethodIconFileKey"), "Menu.tiff");
+            assert_eq!(value(&meta, "tsInputMethodPaletteIconFileKey"), "Menu.tiff");
+            assert!(!file("Resources/Menu.tiff").1.is_empty());
+            assert!(meta.descendants().any(|n| {
+                n.has_tag_name("key")
+                    && n.text() == Some("tsInputMethodIsTemplate")
+                    && n.next_sibling_element()
+                        .is_some_and(|v| v.has_tag_name("false"))
+            }));
             for name in ["LICENSE", "NOTICE.txt", "PRIVACY.md"] {
                 assert!(
                     file(&format!("Resources/{name}")).1 == fs::read(name).unwrap(),

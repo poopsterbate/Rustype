@@ -28,7 +28,11 @@ cargo verify --preview
    disposable runner logged a successful live engine migration in the
    same PID. Check the log for the old and new version numbers and two
    successful input menu cycles. Both must commit 你好 in an AppKit text
-   view and remove Rustype without dropping existing keyboards. Verify that
+   view and remove Rustype without dropping existing keyboards. Confirm
+   Apple Pinyin removal and restoration both alone and alongside Wubi. The
+   AppKit typing test seeds the runner account without a permission sheet.
+   Separately exercise Quick setup → Add Rustype → Allow on a Mac.
+   Verify that
    the scheduled installer prompts for a missing keyboard and stays silent
    when the keyboard is already enabled. Download
    **Rustype-mac** from that run and place **Rustype.pkg** in **dist**.

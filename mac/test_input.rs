@@ -19,6 +19,17 @@ fn main() {
             Ok("github-hosted")
         );
         if let Some(phase) = std::env::args().nth(2) {
+            if matches!(phase.as_str(), "add" | "discover") {
+                assert!(
+                    std::process::Command::new(
+                        "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings"
+                    )
+                    .arg("--prepare-input")
+                    .status()
+                    .unwrap()
+                    .success()
+                );
+            }
             cocoa::autoreleasepool(|_| verify(&phase));
         } else {
             for cycle in 1..=2 {
@@ -84,9 +95,18 @@ fn check_settings(mode: &str) {
 #[cfg(target_os = "macos")]
 fn verify(phase: &str) {
     use cocoa::*;
+    // NSEvent expects an opaque CGEventRef, not an Objective-C object.
+    #[repr(C)]
+    struct CGEvent {
+        _opaque: [u8; 0],
+    }
+    unsafe impl objc2::encode::RefEncode for CGEvent {
+        const ENCODING_REF: objc2::encode::Encoding =
+            objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("__CGEvent", &[]));
+    }
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
-        fn CGEventCreateKeyboardEvent(source: Id, key: u16, down: bool) -> Id;
+        fn CGEventCreateKeyboardEvent(source: Id, key: u16, down: bool) -> *mut CGEvent;
         fn CFRelease(value: Id);
     }
     let app = application();
@@ -112,12 +132,40 @@ fn verify(phase: &str) {
     set!(app,activateIgnoringOtherApps:YES);
     pump(1.);
     let file = std::path::PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("input-ids");
-    if phase == "add" {
+    if phase == "add" || phase == "discover" {
         assert!(!keyboards::enabled());
         let before = std::iter::once(keyboards::current().0)
             .chain(keyboards::ids())
             .collect::<Vec<_>>();
         std::fs::write(file, before.join("\n")).unwrap();
+        assert!(
+            keyboards::register(),
+            "registration did not resolve Rustype"
+        );
+        let link = std::env::home_dir()
+            .unwrap()
+            .join("Library/Input Methods/Rustype.app");
+        assert_eq!(
+            std::fs::read_link(&link).unwrap(),
+            std::path::Path::new(policy::APP)
+        );
+        assert!(keyboards::register(), "repeated registration failed");
+        assert!(
+            std::process::Command::new(
+                "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings"
+            )
+            .arg("--input-discovered")
+            .status()
+            .unwrap()
+            .success(),
+            "fresh client could not discover the disabled keyboard"
+        );
+        assert!(!keyboards::enabled(), "registration enabled the keyboard");
+        assert_eq!(before[0], keyboards::current().0);
+        if phase == "discover" {
+            // Leave Add to the real System Settings window on a disposable Mac.
+            return;
+        }
         assert!(keyboards::enable());
         return;
     }
@@ -165,12 +213,13 @@ fn verify(phase: &str) {
             let event = unsafe { CGEventCreateKeyboardEvent(NIL, key, true) };
             assert!(!event.is_null());
             set!(app,sendEvent:obj!(class!(NSEvent),eventWithCGEvent:event));
-            unsafe { CFRelease(event) }
+            unsafe { CFRelease(event.cast()) }
             pump(0.2);
         }
         pump(1.);
         assert_eq!(text(obj!(field, string)), "你好");
         assert!(!yes!(field, hasMarkedText));
+        keyboards::verify_apple_pinyin();
         assert!(keyboards::switch_away());
         assert!(keyboards::disable());
         pump(0.5);
@@ -180,6 +229,19 @@ fn verify(phase: &str) {
             !keyboards::enabled(),
             "still enabled in fresh process after removal"
         );
+        keyboards::remove_user_entry();
+        let link = std::env::home_dir()
+            .unwrap()
+            .join("Library/Input Methods/Rustype.app");
+        assert!(!link.is_symlink());
+        assert!(std::path::Path::new(policy::APP).is_dir());
+        // A pre-existing link, even a dangling one, belongs to the user.
+        let other = link.with_file_name("Unrelated.app");
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        assert!(keyboards::ensure_user_entry().is_none());
+        keyboards::remove_user_entry();
+        assert_eq!(std::fs::read_link(&link).unwrap(), other);
+        std::fs::remove_file(link).unwrap();
     }
     let settings = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns("com.apple.systempreferences"));
     assert!(

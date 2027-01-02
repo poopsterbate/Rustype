@@ -52,7 +52,7 @@
 	<key>tsInputMethodIconFileKey</key>
 	<string>Menu.tiff</string>
 	<key>tsInputMethodIsTemplate</key>
-	<true/>
+	<false/>
 	<key>tsInputMethodPaletteIconFileKey</key>
 	<string>Menu.tiff</string>
 </dict>

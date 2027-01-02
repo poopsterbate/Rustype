@@ -8,7 +8,7 @@ pub fn verify(work: &Path, ime: &Path) -> io::Result<()> {
     ] {
         assert_eq!(env::var(name).as_deref(), Ok(value));
     }
-    let target = Path::new("/Library/Input Methods/Rustype.app");
+    let target = Path::new("/Library/Application Support/Rustype/Rustype.app");
     assert!(!target.exists() && !Path::new("/Applications/Rustype Settings.app").exists());
     let fixture = work.join("fixture/Rustype.app");
     run!("ditto", ime, &fixture);
@@ -33,6 +33,12 @@ pub fn verify(work: &Path, ime: &Path) -> io::Result<()> {
         run!("codesign", "--force", "--sign", "-", name(to));
     }
     run!("codesign", "--force", "--sign", "-", &fixture);
+    // Older packages put the IME in the global input directory. Leaving
+    // both copies can make Launch Services select the previous bundle.
+    let legacy = Path::new("/Library/Input Methods/Rustype.app");
+    assert!(!legacy.try_exists()?);
+    run!("sudo", "ditto", &fixture, legacy);
+    run!("sudo", "chown", "-R", "root:wheel", legacy);
     run!("sudo", "ditto", fixture, target);
     run!("sudo", "chown", "-R", "root:wheel", target);
     let log = work.join("live.log");
@@ -62,6 +68,7 @@ pub fn verify(work: &Path, ime: &Path) -> io::Result<()> {
         "/"
     );
     let status = process.wait()?;
+    assert!(!legacy.try_exists()?, "duplicate system-wide input method");
     let text = fs::read_to_string(log)?;
     println!("{text}");
     assert!(status.success(), "{status}");

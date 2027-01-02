@@ -55,7 +55,7 @@ pub fn assemble(work: &Path) -> io::Result<()> {
     for (is_input, folder, template) in [
         (
             true,
-            "Library/Input Methods/Rustype.app",
+            "Library/Application Support/Rustype/Rustype.app",
             include_str!("Input.plist"),
         ),
         (

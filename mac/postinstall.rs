@@ -9,6 +9,37 @@ use std::{
 const LAUNCHCTL: &str = "/bin/launchctl";
 const LABEL: &str = "io.github.poopsterbate.Rustype.Updater";
 
+// Upgrades from the system-wide layout must not leave a second IME with
+// the same identifier in Apple's search path. Only retire our old payload
+// after Installer has put the replacement in place. Never follow a link.
+fn retire_old_bundle() -> io::Result<()> {
+    use std::path::Path;
+    let old = Path::new("/Library/Input Methods/Rustype.app");
+    if !old.try_exists()? {
+        return Ok(());
+    }
+    let new = Path::new("/Library/Application Support/Rustype/Rustype.app");
+    for app in [new, old] {
+        for dir in [app.parent().unwrap(), app] {
+            let meta = fs::symlink_metadata(dir)?;
+            if !meta.is_dir() || meta.uid() != 0 {
+                return Err(io::Error::other("Unexpected Rustype installation path"));
+            }
+        }
+        let info = Command::new("/usr/bin/plutil")
+            .args(["-extract", "CFBundleIdentifier", "raw"])
+            .arg(app.join("Contents/Info.plist"))
+            .output()?;
+        if !info.status.success()
+            || info.stdout.trim_ascii() != b"io.github.poopsterbate.inputmethod.Rustype"
+            || !app.join("Contents/MacOS/Rustype").is_file()
+        {
+            return Err(io::Error::other("Unrecognized Rustype app"));
+        }
+    }
+    fs::remove_dir_all(old)
+}
+
 fn ensure_updater() -> io::Result<()> {
     // A loaded updater may itself be waiting for Installer to complete.
     if Command::new(LAUNCHCTL)
@@ -66,6 +97,7 @@ fn main() -> io::Result<()> {
     if !env::args_os().nth(3).is_some_and(|volume| volume == "/") {
         return Ok(());
     }
+    retire_old_bundle()?;
     ensure_updater()?;
     let cli = env::var_os("COMMAND_LINE_INSTALL").is_some_and(|v| !v.is_empty() && v != "0");
     let update = cli

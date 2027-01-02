@@ -119,13 +119,7 @@ fn render(size: usize, menu: bool) -> Vec<u8> {
                         let py = ((v + bump(v, u)) * n as f32 / 64.) as usize;
                         kind = mask[py * n + px];
                     }
-                    if menu && kind == 0 {
-                        continue;
-                    }
                     a += 1.;
-                    if menu {
-                        continue;
-                    }
                     let mut c = PAPER;
                     if kind != 0 {
                         let ink = if kind == 2 || (kind == 3 && u > 33. && v > 34.) {

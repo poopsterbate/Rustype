@@ -281,7 +281,7 @@ pub fn package(work: &Path) -> io::Result<&'static str> {
     );
     artwork(work)?;
     let payload = work.join("payload");
-    let ime = payload.join("Library/Input Methods/Rustype.app");
+    let ime = payload.join("Library/Application Support/Rustype/Rustype.app");
     let settings = payload.join("Applications/Rustype Settings.app");
     let frameworks = ime.join("Contents/Frameworks");
     fs::create_dir_all(&frameworks)?;

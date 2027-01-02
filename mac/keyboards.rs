@@ -4,6 +4,15 @@ use crate::{
     policy::{APP, INPUT, other_pinyin},
 };
 use std::collections::BTreeMap;
+use std::{
+    fs, io,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+};
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn LSRegisterURL(url: Id, update: bool) -> i32;
+}
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
     static kTISPropertyInputSourceCategory: Id;
@@ -24,6 +33,11 @@ unsafe extern "C" {
     fn TISDisableInputSource(item: Id) -> i32;
     fn TISSelectInputSource(item: Id) -> i32;
     fn CFRelease(obj: Id);
+}
+#[cfg(test)]
+#[allow(dead_code)]
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
     fn CFPreferencesAppSynchronize(domain: Id) -> bool;
     fn CFPreferencesAppValueIsForced(key: Id, domain: Id) -> bool;
     fn CFPreferencesCopyAppValue(key: Id, domain: Id) -> Id;
@@ -99,10 +113,15 @@ pub fn enabled() -> bool {
     items(list.0).into_iter().any(ours)
 }
 
-// Recent macOS releases return noErr from TISEnableInputSource while only
-// opening System Settings. After the user confirms, update the per-account
-// third-party list. Never touch AppleEnabledInputSources or the selected layout.
+// Seed the disposable test account for the AppKit typing test without UI.
+// The shipped Settings app always uses the native macOS permission request.
+#[cfg(test)]
+#[allow(dead_code)]
 fn add_input_method() -> bool {
+    assert_eq!(
+        std::env::var("RUNNER_ENVIRONMENT").as_deref(),
+        Ok("github-hosted")
+    );
     let domain = ns("com.apple.inputsources");
     let key = ns("AppleEnabledThirdPartyInputSources");
     if unsafe { CFPreferencesAppValueIsForced(key, domain) || !CFPreferencesAppSynchronize(domain) }
@@ -140,21 +159,106 @@ fn add_input_method() -> bool {
     true
 }
 
-fn register() -> bool {
-    let url = file_url(APP);
-    let bundle = obj!(class!(NSBundle),bundleWithURL:url);
-    if bundle.is_null() || text(obj!(bundle, bundleIdentifier)) != INPUT {
-        return false;
+// Discovery includes disabled keyboards. Only a selectable source with both
+// identifiers matching the installed IME is a useful candidate for Add.
+pub fn discovered() -> bool {
+    let list = SourceList(unsafe { TISCreateInputSourceList(NIL, true) });
+    items(list.0).into_iter().any(|item| {
+        ours(item)
+            && flag(item, unsafe { kTISPropertyInputSourceIsSelectCapable })
+            && flag(item, unsafe { kTISPropertyInputSourceIsEnableCapable })
+    })
+}
+
+// The source picker can omit a system-wide IME even when TIS lists it.
+// Keep the updater's protected bundle as the sole copy. Never overwrite a
+// user's own app, directory or link, even if its target no longer exists.
+fn user_entry() -> Option<PathBuf> {
+    let home = std::env::home_dir()?;
+    (home.is_absolute() && home != Path::new("/"))
+        .then(|| home.join("Library/Input Methods/Rustype.app"))
+}
+fn ensure_link(entry: &Path) -> io::Result<()> {
+    let dir = entry.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    if !dir.exists() {
+        fs::create_dir(dir)?;
     }
-    // A same-version reinstall can leave a disabled record for the old
-    // bundle in TIS. Register the installed URL even when that ID is known.
+    if !fs::symlink_metadata(dir)?.is_dir() {
+        return Err(io::ErrorKind::NotADirectory.into());
+    }
+    match symlink(APP, entry) {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && links_to_ime(entry) => Ok(()),
+        result => result,
+    }
+}
+fn links_to_ime(entry: &Path) -> bool {
+    fs::read_link(entry).is_ok_and(|target| target == Path::new(APP))
+}
+fn remove_link(entry: &Path) -> io::Result<()> {
+    if entry
+        .parent()
+        .is_some_and(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()))
+        && links_to_ime(entry)
+    {
+        fs::remove_file(entry)?;
+    }
+    Ok(())
+}
+pub fn remove_user_entry() {
+    if let Some(entry) = user_entry()
+        && let Err(err) = remove_link(&entry)
+    {
+        eprintln!("Rustype: could not remove input method link: {err}");
+    }
+}
+
+pub fn ensure_user_entry() -> Option<PathBuf> {
+    // NSBundle caches the first URL it sees. Opening the backing app here
+    // can make TIS discard the user's Input Methods URL even with noErr.
+    if plist(&format!("{APP}/Contents/Info.plist"), "CFBundleIdentifier").as_deref() != Some(INPUT)
+    {
+        return None;
+    }
+    let entry = user_entry()?;
+    if let Err(err) = ensure_link(&entry) {
+        eprintln!("Rustype: could not create input method link: {err}");
+        return None;
+    }
+    Some(entry)
+}
+
+pub fn register() -> bool {
+    let Some(entry) = ensure_user_entry() else {
+        return false;
+    };
+    let Some(path) = entry.to_str() else {
+        return false;
+    };
+    // Launch Services expects the actual bundle, while Text Input Sources
+    // needs the entry in this user's Input Methods directory.
+    let url = obj!(class!(NSURL),fileURLWithPath:ns(path),isDirectory:YES);
+    let ls = unsafe { LSRegisterURL(file_url(APP), true) };
+    if ls != 0 {
+        eprintln!("Rustype: LSRegisterURL returned {ls}");
+    }
     let status = unsafe { TISRegisterInputSource(url) };
     if status != 0 {
         eprintln!("Rustype: TISRegisterInputSource returned {status}");
     }
-    true
+    // A zero status can still leave this client with a stale list. Do not
+    // create a preference entry for a keyboard we cannot actually resolve.
+    discovered() || fresh_input_check("--input-discovered")
 }
 
+pub fn fresh_input_check(arg: &str) -> bool {
+    std::process::Command::new("/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings")
+        .arg(arg)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
 pub fn enable() -> bool {
     if enabled() {
         return true;
@@ -248,25 +352,139 @@ pub fn others() -> BTreeMap<String, String> {
     let list = sources(None);
     items(list.0).into_iter().filter_map(eligible).collect()
 }
+const PINYIN: &str = "com.apple.inputmethod.SCIM.ITABC";
+const SCIM: &str = "com.apple.inputmethod.SCIM";
+// Distinguish query results from a normal or failed application exit.
+const ABSENT: i32 = 20;
+const PRESENT: i32 = 21;
+const ONLY_MODE: i32 = 22;
+
+fn identifier(item: Id) -> String {
+    unsafe { text(TISGetInputSourceProperty(item, kTISPropertyInputSourceID)) }
+}
+fn apple_chinese(item: Id) -> bool {
+    unsafe { text(TISGetInputSourceProperty(item, kTISPropertyBundleID)) == SCIM }
+}
+
+// After disabling SCIM, the requesting process can still see its old modes.
+// Query the enabled list in an independent client before AND after a change.
+pub fn keyboard_state(id: &str) -> Option<i32> {
+    let list = sources(None);
+    let active = items(list.0);
+    if id.is_empty() || active.is_empty() {
+        return None;
+    }
+    if !active.iter().any(|&s| identifier(s) == id) {
+        return Some(ABSENT);
+    }
+    if id == PINYIN
+        && active
+            .iter()
+            .any(|&s| identifier(s) == SCIM && apple_chinese(s))
+        && !active.iter().any(|&s| {
+            let key = identifier(s);
+            key != SCIM
+                && key != PINYIN
+                && (apple_chinese(s) || key.starts_with("com.apple.inputmethod.SCIM."))
+        })
+    {
+        return Some(ONLY_MODE);
+    }
+    Some(PRESENT)
+}
+fn fresh_state(id: &str) -> Option<i32> {
+    let code = std::process::Command::new(
+        "/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings",
+    )
+    .args(["--keyboard-state", id])
+    .status()
+    .ok()?
+    .code()?;
+    matches!(code, ABSENT | PRESENT | ONLY_MODE).then_some(code)
+}
+fn set_enabled(item: Id, restore: bool) -> bool {
+    unsafe {
+        (if restore {
+            TISEnableInputSource(item)
+        } else {
+            TISDisableInputSource(item)
+        }) == 0
+    }
+}
 pub fn change(id: &str, restore: bool) -> bool {
     if !restore && !selected() {
         return false;
     }
     let list = sources(Some(id));
-    for item in items(list.0) {
-        if !eligible(item).is_some_and(|(key, _)| key == id) {
-            continue;
-        }
-        unsafe {
-            if flag(item, kTISPropertyInputSourceIsEnabled) == restore {
-                return true;
+    let Some(item) = items(list.0)
+        .into_iter()
+        .find(|&s| eligible(s).is_some_and(|(key, _)| key == id))
+    else {
+        return false;
+    };
+    let Some(before) = fresh_state(id) else {
+        return false;
+    };
+    if (before != ABSENT) == restore {
+        return true;
+    }
+    // macOS ignores disabling the last mode. Only touch Apple's SCIM parent
+    // when both clients agree no sibling (Wubi, Shuangpin, etc.) is enabled.
+    if id == PINYIN && apple_chinese(item) && (restore || before == ONLY_MODE) {
+        let parents = sources(Some(SCIM));
+        let Some(parent) = items(parents.0)
+            .into_iter()
+            .find(|&s| identifier(s) == SCIM && apple_chinese(s))
+        else {
+            return false;
+        };
+        if !restore {
+            if keyboard_state(id) != Some(ONLY_MODE) || !set_enabled(parent, false) {
+                return false;
             }
-            return (if restore {
-                TISEnableInputSource(item)
-            } else {
-                TISDisableInputSource(item)
-            }) == 0;
+            return fresh_state(id) == Some(ABSENT);
+        }
+        match fresh_state(SCIM) {
+            None => return false,
+            Some(ABSENT) if !set_enabled(parent, true) => return false,
+            _ => {}
+        }
+        if matches!(fresh_state(id), Some(PRESENT | ONLY_MODE)) {
+            return true;
         }
     }
-    false
+    set_enabled(item, restore) && fresh_state(id).is_some_and(|state| (state != ABSENT) == restore)
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+pub fn verify_apple_pinyin() {
+    assert_eq!(
+        std::env::var("RUNNER_ENVIRONMENT").as_deref(),
+        Ok("github-hosted")
+    );
+    const WUBI: &str = "com.apple.inputmethod.SCIM.WBX";
+    assert!(selected());
+    assert_eq!(fresh_state(SCIM), Some(ABSENT));
+    assert!(change(PINYIN, true), "add Apple Pinyin");
+    assert_eq!(fresh_state(PINYIN), Some(ONLY_MODE));
+    assert!(change(PINYIN, false), "remove sole Apple Pinyin");
+    assert_eq!(fresh_state(PINYIN), Some(ABSENT));
+    assert!(change(PINYIN, true), "restore sole Apple Pinyin");
+    assert_eq!(fresh_state(PINYIN), Some(ONLY_MODE));
+    let modes = sources(Some(WUBI));
+    let wubi = items(modes.0)
+        .into_iter()
+        .find(|&s| identifier(s) == WUBI)
+        .unwrap();
+    assert!(set_enabled(wubi, true));
+    assert_eq!(fresh_state(PINYIN), Some(PRESENT));
+    assert!(change(PINYIN, false), "remove Pinyin alongside Wubi");
+    assert_eq!(fresh_state(WUBI), Some(PRESENT));
+    assert!(change(PINYIN, true));
+    assert_eq!(fresh_state(WUBI), Some(PRESENT));
+    assert!(set_enabled(wubi, false));
+    assert!(change(PINYIN, false));
+    assert!(selected());
+    println!("Apple Pinyin removal and restore passed alone and alongside Wubi.");
 }
