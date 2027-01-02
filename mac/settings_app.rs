@@ -201,13 +201,18 @@ impl Settings {
         self.register(true);
     }
     fn keyboard_settings(&self) {
+        // Opening ?InputSources immediately puts up an editing sheet on
+        // some Macs, preventing the native Allow sheet from being shown.
         if !open(
-            obj!(class!(NSURL),URLWithString:ns("x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")),
+            obj!(class!(NSURL),URLWithString:ns("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")),
         ) {
-            open(
-                obj!(class!(NSURL),URLWithString:ns("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")),
-            );
+            self.input_list();
         }
+    }
+    fn input_list(&self) {
+        open(
+            obj!(class!(NSURL),URLWithString:ns("x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")),
+        );
     }
     fn start_host(&self) {
         if processes().is_empty() {
@@ -245,11 +250,15 @@ impl Settings {
             return self.check_input(repair, 0, false);
         }
         set!(application(),activateIgnoringOtherApps:YES);
-        if !confirm(
+        let prompt = alert(
             "Add Rustype to the input menu?",
             "Click Add Rustype, then Allow in Keyboard Settings. If no prompt appears, click Edit next to Input Sources, click +, search for Rustype and add Rustype 全拼.",
-            "Add Rustype",
-        ) {
+        );
+        let _ = obj!(prompt,addButtonWithTitle:label("Cancel"));
+        let _ = obj!(prompt,addButtonWithTitle:label("Add Rustype"));
+        // The system pane may finish opening after the alert appears.
+        set!(obj!(prompt,window),setLevel:3isize);
+        if int!(prompt, runModal) != 1001 {
             if repair {
                 set!(application(),terminate:NIL);
             } else {
@@ -291,7 +300,7 @@ impl Settings {
         self.draw();
         // Leave the middle of the screen free for the native Allow sheet.
         let screen = send!(Rect, obj!(class!(NSScreen), mainScreen), visibleFrame);
-        set!(self.window,setFrameOrigin:Point::new(screen.origin.x+12.,screen.origin.y+12.));
+        set!(self.window,setFrameTopLeftPoint:Point::new(screen.origin.x+6.,screen.origin.y+screen.size.height-14.));
         set!(self.window,orderFront:NIL);
         if self.missing_input.get() {
             set!(application(),activateIgnoringOtherApps:YES);
@@ -320,6 +329,17 @@ impl Settings {
         self.registration.cancel();
         self.registration.set(timer(0.8, true, |_| {
             with(|s| {
+                // Float next to Keyboard Settings, never over other apps.
+                let front = obj!(workspace(), frontmostApplication);
+                let active = !front.is_null()
+                    && matches!(
+                        text(obj!(front, bundleIdentifier)).as_str(),
+                        "com.apple.systempreferences" | "io.github.poopsterbate.Rustype.Settings"
+                    );
+                let level = if active { 3isize } else { 0isize };
+                if int!(s.window, level) != level {
+                    set!(s.window,setLevel:level);
+                }
                 s.checks.set(s.checks.get().saturating_add(1));
                 s.check_approval(false);
             })
@@ -643,7 +663,7 @@ impl Settings {
                 notify()
             }
             KeyboardSettings => {
-                self.keyboard_settings();
+                self.input_list();
                 return;
             }
             Project | Licenses => {

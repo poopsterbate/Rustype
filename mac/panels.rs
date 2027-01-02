@@ -423,15 +423,17 @@ impl Settings {
         );
     }
     fn keyboard_guide(&self, p: Id) {
-        mark(p, 0., 17., 34.);
+        let w = bounds(p).size.width;
+        let narrow = w < 235.;
+        mark(p, 0., 16., 30.);
         line(
             p,
             "Enable Rustype 全拼",
-            45.,
-            21.,
-            235.,
-            29.,
-            17.,
+            39.,
+            15.,
+            w - 39.,
+            42.,
+            if narrow { 14. } else { 16. },
             true,
             ink(),
         );
@@ -441,23 +443,23 @@ impl Settings {
                 "macOS hasn’t found Rustype yet. Click Retry to register the keyboard again.",
                 0.,
                 72.,
-                274.,
-                100.,
+                w,
+                126.,
                 14.,
                 false,
                 detail(),
             );
-            self.command("Retry", rect(0., 216., 274., 34.), Primary, CheckInput);
+            self.command("Retry", rect(0., 216., w, 34.), Primary, CheckInput);
             return;
         }
         line(
             p,
             "Choose Allow if macOS asks.",
             0.,
-            66.,
-            274.,
-            38.,
-            14.,
+            65.,
+            w,
+            42.,
+            13.,
             true,
             ink(),
         );
@@ -465,36 +467,32 @@ impl Settings {
             p,
             "No prompt? In Keyboard Settings, click Edit next to Input Sources. Click +, search for Rustype, select Rustype 全拼 and click Add.",
             0.,
-            99.,
-            274.,
-            82.,
+            110.,
+            w,
+            124.,
             13.,
             false,
             ink(),
         );
+        let y = if narrow { 245. } else { 198. };
         line(
             p,
             "Waiting for macOS to enable Rustype…",
             0.,
-            179.,
-            274.,
-            31.,
+            y,
+            w,
+            34.,
             12.,
             false,
             detail(),
         );
         self.command(
             "Open Keyboard Settings",
-            rect(-5., 216., 160., 34.),
+            rect(0., y + 36., w, 32.),
             Link,
             KeyboardSettings,
         );
-        self.command(
-            "Check again",
-            rect(157., 216., 117., 34.),
-            Plain,
-            CheckInput,
-        );
+        self.command("Check again", rect(0., y + 74., w, 32.), Plain, CheckInput);
     }
     pub fn draw(&self) {
         let guide = self.awaiting_approval.get();
@@ -518,17 +516,16 @@ impl Settings {
             0.
         };
         let (w, h) = if guide {
-            (314., 268.)
+            let screen = send!(Rect, obj!(class!(NSScreen), mainScreen), visibleFrame);
+            let width = ((screen.size.width - 656.) / 2.).clamp(184., 294.);
+            (width, if width < 263. { 365. } else { 318. })
         } else if quick {
             (534., 555.)
         } else {
             (780., 656.)
         };
         if self.root.get().is_null() || guide != (previous == -10) || quick != (previous < 0) {
-            let width = send!(Rect, obj!(class!(NSScreen), mainScreen), visibleFrame)
-                .size
-                .width;
-            set!(p,setLevel:if guide && width >= 1420. { 3isize } else { 0isize });
+            set!(p,setLevel:if guide { 3isize } else { 0isize });
             set!(p,setContentSize:Size::new(w,h));
             if yes!(p, isVisible) {
                 set!(p, center)
@@ -542,7 +539,7 @@ impl Settings {
         let root = panel(obj!(p, contentView), 0., 0., w, h, paper(), 0., NIL);
         self.root.set(root);
         if guide {
-            let body = panel(root, 20., 0., 274., 268., paper(), 0., NIL);
+            let body = panel(root, 14., 0., w - 28., h, paper(), 0., NIL);
             self.body.set(body);
             self.keyboard_guide(body);
             return;
