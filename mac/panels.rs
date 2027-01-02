@@ -8,6 +8,10 @@ use crate::{
     settings::{Action, Action::*, Settings, processes},
     style::{Kind::*, *},
 };
+// NSTextAlignment swaps Center and Right between Apple silicon and Intel.
+// Match the binary architecture, including Intel builds running in Rosetta.
+const CENTER: isize = if cfg!(target_arch = "aarch64") { 1 } else { 2 };
+const RIGHT: isize = if cfg!(target_arch = "aarch64") { 2 } else { 1 };
 const SWATCHES: [(&str, i32); 6] = [
     ("System", -1),
     ("Blue", 0x1476d4),
@@ -171,7 +175,7 @@ impl Settings {
             false,
             detail(),
         );
-        set!(l,setAlignment:1isize);
+        set!(l,setAlignment:RIGHT);
         button(
             parent,
             self.owner,
@@ -217,7 +221,7 @@ impl Settings {
                         _ if value == 0 => "Off".into(),
                         _ => format!("{value} {}", tr("sec")),
                     };
-                    set!(line(parent,&readout,w-133.,y+h/2.-9.,82.,20.,13.,true,ink()),setAlignment:2isize);
+                    set!(line(parent,&readout,w-133.,y+h/2.-9.,82.,20.,13.,true,ink()),setAlignment:CENTER);
                     for (d, s, x) in [(-1, "−", w - 167.), (1, "+", w - 49.)] {
                         let v = (value + d * by).clamp(min, max);
                         let b = self.command(
@@ -763,7 +767,7 @@ impl Settings {
             detail(),
         );
         panel(p, 445., 105., 81., 30., alpha(action(), 0.1), 6., NIL);
-        set!(line(p,&format!("v{}",version()),445.,112.,81.,20.,13.,true,action()),setAlignment:2isize);
+        set!(line(p,&format!("v{}",version()),445.,112.,81.,20.,13.,true,action()),setAlignment:CENTER);
         line(p, "Privacy policy", 0., 185., 500., 25., 18., true, ink());
         panel(p, 0., 220., 546., 300., surface(), 12., border());
         for (title, y) in [
@@ -859,7 +863,7 @@ impl Settings {
         line(p, titles[i], 58., 22., 370., 29., 22., true, ink());
         line(p, hints[i], 58., 52., 376., 38., 13., false, detail());
         panel(p, 433., 33., 53., 29., alpha(action(), 0.11), 6., NIL);
-        set!(line(p,&format!("{} / {steps}",i+1),433.,39.,53.,20.,13.,true,action()),setAlignment:2isize);
+        set!(line(p,&format!("{} / {steps}",i+1),433.,39.,53.,20.,13.,true,action()),setAlignment:CENTER);
         if i < 3 {
             self.controls()
         }

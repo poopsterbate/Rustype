@@ -198,10 +198,12 @@ This option also remains available for changes to the input method host.
 
 **Uninstall on Mac** — Finish typing and open **Rustype Settings → About →
 Uninstall**. During Quick setup, use **Uninstall Rustype** in the app menu.
+If Apple Pinyin is missing, you can select **Restore Apple Pinyin for this account**.
+It is unchecked by default and takes effect only after successful removal.
 Confirm and approve the macOS administrator prompt. This removes the apps and
 updater for everyone on the Mac. Your learned words and personal settings stay
-on the Mac. If prompted, switch to ABC and try again. If you previously removed
-Apple Pinyin and want it back, [add it in Keyboard Settings](https://support.apple.com/en-mo/guide/mac-help/-mchlp1406/mac).
+on the Mac. If prompted, switch to ABC and try again. You can also restore
+Apple Pinyin in [Keyboard Settings](https://support.apple.com/en-mo/guide/mac-help/-mchlp1406/mac).
 If an app still shows the old menu entry, reopen that app.
 
 ### Linux
@@ -447,7 +449,7 @@ Mac 版使用原生 InputMethodKit 和 AppKit。兼容的引擎和词库会在�
 
 **从 1.2.11 或更早版本升级？** macOS 下次启动 Rustype 时会自动启用这项功能，可以照常使用。如需立即启用，请先完成输入并切换到其他键盘，退出并重新打开「Rustype 设置 → 更新」。如果有「重新加载输入法」按钮，点击它，然后重新选择 Rustype。以后更新输入法主程序时也可以使用这个选项。
 
-**在 Mac 上卸载**时，请先完成输入，再打开 **Rustype 设置 → 关于 → 卸载**。在快速设置中也可从应用菜单选择「卸载 Rustype」。确认并通过 macOS 管理员验证后，将为这台 Mac 上的所有用户移除应用和更新程序，保留个人偏好设置和选词记录。若提示切换输入法，请选择 ABC 后重试。如需恢复之前移除的系统拼音，请在[键盘设置](https://support.apple.com/zh-cn/guide/mac-help/mchlp1406/mac)中将它加回。如果某个应用仍显示旧的菜单项，请重新打开该应用。
+**在 Mac 上卸载**时，请先完成输入，再打开 **Rustype 设置 → 关于 → 卸载**。在快速设置中也可从应用菜单选择「卸载 Rustype」。如果缺少苹果「简体拼音」，可以勾选「为当前账户恢复苹果『简体拼音』」。该选项默认关闭，仅在成功卸载后生效。确认并通过 macOS 管理员验证后，将为这台 Mac 上的所有用户移除应用和更新程序，保留个人偏好设置和选词记录。若提示切换输入法，请选择 ABC 后重试。如需恢复之前移除的系统拼音，请在[键盘设置](https://support.apple.com/zh-cn/guide/mac-help/mchlp1406/mac)中将它加回。如果某个应用仍显示旧的菜单项，请重新打开该应用。
 
 ### Linux 安装
 

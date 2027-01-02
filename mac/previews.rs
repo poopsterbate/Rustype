@@ -150,6 +150,18 @@ pub fn verify(s: &Settings) -> i32 {
                 ("IdleSeconds", 3),
             ]);
             if ms == 0 {
+                let dialog = crate::settings::uninstall_dialog(false);
+                assert!(obj!(dialog, accessoryView).is_null());
+                let dialog = crate::settings::uninstall_dialog(true);
+                let check = obj!(dialog, accessoryView);
+                assert!(!check.is_null());
+                assert_eq!(int!(check, state), 0);
+                assert_eq!(
+                    text(obj!(check, title)),
+                    tr("Restore Apple Pinyin for this account")
+                );
+                set!(check, performClick:NIL);
+                assert_eq!(int!(check, state), 1);
                 setup(s)
             }
             s.tab.set(1);

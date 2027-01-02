@@ -95,6 +95,21 @@ fn confirm(title: &str, message: &str, button: &str) -> bool {
     let _ = obj!(a,addButtonWithTitle:label(button));
     int!(a, runModal) == 1001
 }
+pub fn uninstall_dialog(offer_pinyin: bool) -> Id {
+    let a = alert(
+        "Uninstall Rustype",
+        "Remove Rustype and its updater for everyone on this Mac? Finish typing first. Rustype will switch keyboards if needed. Preferences and learned words will be kept.",
+    );
+    let _ = obj!(a,addButtonWithTitle:label("Cancel"));
+    let _ = obj!(a,addButtonWithTitle:label("Uninstall"));
+    if offer_pinyin {
+        let check = obj!(class!(NSButton),checkboxWithTitle:label("Restore Apple Pinyin for this account"),target:NIL,action:None::<Sel>);
+        set!(check,setState:0isize);
+        set!(check, sizeToFit);
+        set!(a,setAccessoryView:check);
+    }
+    a
+}
 fn uninstall_script() -> Id {
     let command = maintenance::CLEANUP
         .replace('\\', "\\\\")
@@ -427,16 +442,15 @@ impl Settings {
         self.draw()
     }
     fn uninstall(&self) {
-        if self.busy.get()
-            || self.fetching.get()
-            || !confirm(
-                "Uninstall Rustype",
-                "Remove Rustype and its updater for everyone on this Mac? Finish typing first. Rustype will switch keyboards if needed. Preferences and learned words will be kept.",
-                "Uninstall",
-            )
-        {
+        if self.busy.get() || self.fetching.get() {
             return;
         }
+        let dialog = uninstall_dialog(keyboards::apple_pinyin_missing());
+        if int!(dialog, runModal) != 1001 {
+            return;
+        }
+        let check = obj!(dialog, accessoryView);
+        let restore_pinyin = !check.is_null() && int!(check, state) == 1;
         self.registration.cancel();
         let selected = keyboards::selected();
         let enabled = selected || keyboards::enabled();
@@ -474,10 +488,14 @@ impl Settings {
                 }
                 remove("Started");
                 sync();
-                say(
-                    "Rustype has been removed",
-                    "Your preferences and learned words are still on this Mac.",
-                );
+                let message = if !restore_pinyin {
+                    "Your preferences and learned words are still on this Mac."
+                } else if keyboards::restore_after_uninstall() {
+                    "Apple Pinyin is available again. Your preferences and learned words were kept."
+                } else {
+                    "Couldn’t confirm Apple Pinyin. Add Pinyin – Simplified in Keyboard → Text Input → Edit → +."
+                };
+                say("Rustype has been removed", message);
                 set!(application(),terminate:NIL);
             }
         }

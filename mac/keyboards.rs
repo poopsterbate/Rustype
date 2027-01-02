@@ -411,6 +411,27 @@ fn set_enabled(item: Id, restore: bool) -> bool {
         }) == 0
     }
 }
+pub fn apple_pinyin_missing() -> bool {
+    fresh_state(PINYIN) == Some(ABSENT)
+}
+// Uninstall only restores the native input method after administrator
+// approval and file removal. At that point the Settings executable is gone,
+// so query TIS here instead of launching another copy of Settings.
+pub fn restore_after_uninstall() -> bool {
+    for id in [SCIM, PINYIN] {
+        let list = sources(Some(id));
+        let Some(item) = items(list.0)
+            .into_iter()
+            .find(|&s| identifier(s) == id && apple_chinese(s))
+        else {
+            return false;
+        };
+        if !set_enabled(item, true) || !matches!(keyboard_state(id), Some(PRESENT | ONLY_MODE)) {
+            return false;
+        }
+    }
+    true
+}
 pub fn change(id: &str, restore: bool) -> bool {
     if !restore && !selected() {
         return false;
@@ -466,7 +487,9 @@ pub fn verify_apple_pinyin() {
     const WUBI: &str = "com.apple.inputmethod.SCIM.WBX";
     assert!(selected());
     assert_eq!(fresh_state(SCIM), Some(ABSENT));
+    assert!(apple_pinyin_missing());
     assert!(change(PINYIN, true), "add Apple Pinyin");
+    assert!(!apple_pinyin_missing());
     assert_eq!(fresh_state(PINYIN), Some(ONLY_MODE));
     assert!(change(PINYIN, false), "remove sole Apple Pinyin");
     assert_eq!(fresh_state(PINYIN), Some(ABSENT));
@@ -485,6 +508,9 @@ pub fn verify_apple_pinyin() {
     assert_eq!(fresh_state(WUBI), Some(PRESENT));
     assert!(set_enabled(wubi, false));
     assert!(change(PINYIN, false));
+    assert!(restore_after_uninstall());
+    assert_eq!(fresh_state(PINYIN), Some(ONLY_MODE));
+    assert!(change(PINYIN, false));
     assert!(selected());
-    println!("Apple Pinyin removal and restore passed alone and alongside Wubi.");
+    println!("Apple Pinyin removal, restore alongside Wubi and uninstall restoration passed.");
 }
