@@ -37,6 +37,15 @@ jobs:
           gh run download "$run" --name Rustype-mac --dir "$RUNNER_TEMP/pkg"
           cd "$RUNNER_TEMP/pkg"
           shasum -a 256 Rustype.pkg
+          if test "${{ inputs.runner }}" != macos-15-intel; then
+            curl -fsSL --retry 3 -o previous.pkg https://github.com/poopsterbate/Rustype/releases/download/v1.5.4/Rustype.pkg
+            echo '3950d6fb47982048d13d48161053d6c71bc4dcdd8b15e6f0bd4b6a9e210dd1ab  previous.pkg' | shasum -a 256 -c -
+            sudo /usr/sbin/installer -pkg "$PWD/previous.pkg" -target /
+            test -e '/Library/Input Methods/Rustype.app'
+            defaults write io.github.poopsterbate.Rustype Started -int 1
+            stage=$(sudo mktemp -d /private/var/tmp/rustype.XXXXXX)
+            sudo cp Rustype.pkg "$stage/Rustype.pkg"
+          fi
           defaults write io.github.poopsterbate.Rustype Language -int 2
           if test -n "${stage:-}"; then
             sudo /usr/sbin/installer -pkg "$stage/Rustype.pkg" -target /
@@ -59,7 +68,7 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           settings='/Applications/Rustype Settings.app'
           cli="$settings/Contents/MacOS/Rustype Settings"
-          if test ! -e "$HOME/Library/Input Methods/Rustype.app"; then
+          if test "${{ inputs.runner }}" = macos-15-intel; then
             test ! -e "$HOME/Library/Input Methods/Rustype.app"
             open -n "$settings" --args --post-install
           fi
@@ -86,8 +95,6 @@ jobs:
           print("Missing account prompt")
           exit(1)
           END
-          open -g 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension'
-          sleep 7
           xcrun swift "$RUNNER_TEMP/consent.swift"
           sleep 7
           "$cli" --input-discovered
@@ -111,7 +118,11 @@ jobs:
           }
           exit(1)
           END
-            xcrun swift "$RUNNER_TEMP/permission.swift"
+            if ! xcrun swift "$RUNNER_TEMP/permission.swift"; then
+              echo "Testing manual Add from the Keyboard pane"
+              xcrun swiftc tests/support/keyboard-picker.swift -o "$RUNNER_TEMP/picker"
+              "$RUNNER_TEMP/picker"
+            fi
             sleep 4
             "$cli" --input-enabled
           fi
