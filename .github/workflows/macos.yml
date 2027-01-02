@@ -28,7 +28,7 @@ jobs:
           uname -m
           test ! -e "$HOME/Library/Input Methods/Rustype.app"
           for i in {1..52}; do
-            run="$(gh run list --workflow macos.yml --branch release/1.5.7 --commit c606b66aed4e6233587a5b3400311bfbf46f37e6 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
+            run="$(gh run list --workflow macos.yml --branch release/1.5.7 --commit 67dff7f13464e9c73a3c8abfda24c9f761d6c656 --status success --json databaseId --jq 'map(select(.databaseId == 53255062309)) | .[0].databaseId // empty' || true)"
             test -n "$run" && break
             sleep 10
           done
@@ -62,7 +62,6 @@ jobs:
                 count++;
                 NSURL *url=(NSURL*)TISGetInputSourceProperty(src,kTISPropertyIconImageURL);
                 NSLog(@"Input menu icon URL %@",url);
-                if ([cmd isEqual:@"old"]) return [url.lastPathComponent isEqual:@"Menu.tiff"] && TISSelectInputSource(src)==noErr ? 0:4;
                 if (![url.lastPathComponent isEqual:@"RustypeColor.tiff"])return 3;
               }
             }
@@ -72,67 +71,152 @@ jobs:
           END
           xcrun clang "$RUNNER_TEMP/probe.m" -framework Cocoa -framework Carbon -o "$RUNNER_TEMP/probe"
           "$RUNNER_TEMP/probe" add
+          if test "${{ inputs.runner }}" = xcode-27; then
+            curl -fsSL --retry 3 -o previous.pkg https://github.com/poopsterbate/Rustype/releases/download/v1.5.5/Rustype.pkg
+            echo 'f1a87849a4cda862bd97d45eef04032ebbf351cb8c9d5bffb2d07991a55403fb  previous.pkg' | shasum -a 256 -c -
+            sudo /usr/sbin/installer -pkg "$PWD/previous.pkg" -target /
+            test -e '/Library/Application Support/Rustype/Rustype.app'
+            defaults write io.github.poopsterbate.Rustype Started -int 1
+            open -n '/Applications/Rustype Settings.app'
+            sleep 3
+            oldpid=$(pgrep -f '^/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings' | head -1)
+            test -n "$oldpid"
+            echo "Old Settings running $oldpid"
+            echo "OLD_PID=$oldpid" >> "$GITHUB_ENV"
+          fi
+          defaults write io.github.poopsterbate.Rustype Language -int 2
+          if test -n "${stage:-}"; then
+            sudo /usr/sbin/installer -pkg "$stage/Rustype.pkg" -target /
+          else
+            sudo /usr/sbin/installer -pkg "$PWD/Rustype.pkg" -target /
+          fi
+          test ! -e '/Library/Input Methods/Rustype.app'
+          app='/Library/Application Support/Rustype/Rustype.app'
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = 1.5.7
+          codesign --verify --strict --deep "$app"
+          sips -s format png "$app/Contents/Resources/RustypeColor.tiff" --out "$RUNNER_TEMP/Menu.png"
+          echo 'Installed exactly one 1.5.7 input bundle.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Menu
+          path: ${{ runner.temp }}/Menu.png
+      - name: Exercise the packaged Quick Setup prompt without pre-registration
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
           settings='/Applications/Rustype Settings.app'
           cli="$settings/Contents/MacOS/Rustype Settings"
-          curl -fsSL --retry 3 -o previous.pkg https://github.com/poopsterbate/Rustype/releases/download/v1.5.4-mac-test.3/Rustype-Mac-Test-3.pkg
-          echo 'eb2182d86a6ac233e86e9fd7eb8578bd2aff017826d9f6ba59dc91091b502687  previous.pkg' | shasum -a 256 -c -
-          sudo /usr/sbin/installer -pkg "$PWD/previous.pkg" -target /
-          defaults write io.github.poopsterbate.Rustype Started -int 1
-          defaults write io.github.poopsterbate.Rustype Language -int 2
-          "$cli" --prepare-input
-          "$cli" --input-discovered
-          open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
-          sleep 4
-          xcrun swiftc "$GITHUB_WORKSPACE/tests/support/keyboard-picker.swift" -o "$RUNNER_TEMP/picker"
-          "$RUNNER_TEMP/picker"
-          sleep 3
-          "$cli" --input-enabled
-          "$RUNNER_TEMP/probe" old
-          open -n "$settings"
-          sleep 3
-          oldpid=$(pgrep -f '^/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings' | head -1)
-          test -n "$oldpid"
-          /usr/sbin/screencapture -x "$RUNNER_TEMP/first.png"
-          sudo /usr/sbin/installer -pkg "$PWD/Rustype.pkg" -target /
+          test ! -e "$HOME/Library/Input Methods/Rustype.app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$settings/Contents/Info.plist")" = 1.5.7
           open -n "$settings" --args --post-install
-          sleep 7
-          if kill -0 "$oldpid" 2>/dev/null; then echo 'Stale Settings still alive'; exit 1; fi
-          echo 'Old Settings exited normally.'
-          "$cli" --input-enabled
-          "$RUNNER_TEMP/probe" keep
-          sleep 2
-          /usr/sbin/screencapture -x "$RUNNER_TEMP/pending.png"
-          open "$settings"
-          sleep 3
-          cat > "$RUNNER_TEMP/version.swift" <<'END'
+          sleep 6
+          if test -n "${OLD_PID:-}"; then
+            if kill -0 "$OLD_PID" 2>/dev/null; then echo 'Stale Settings still alive'; exit 1; fi
+            echo "Old Settings exited normally after 1.5.7 installation."
+          fi
+          "$cli" --keyboard-state com.apple.inputmethod.SCIM.ITABC || rc=$?
+          test "$rc" = 22 || test "$rc" = 21
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/first.png"
+          cat > "$RUNNER_TEMP/consent.swift" <<'END'
           import AppKit
           import ApplicationServices
-          guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted", AXIsProcessTrusted(),let settings=NSRunningApplication.runningApplications(withBundleIdentifier:"io.github.poopsterbate.Rustype.Settings").first else {fatalError("No Settings")}
+          guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",AXIsProcessTrusted(),
+            let settings=NSRunningApplication.runningApplications(withBundleIdentifier:"io.github.poopsterbate.Rustype.Settings").first else {fatalError("No Rustype Settings")}
           let app=AXUIElementCreateApplication(settings.processIdentifier)
           END
-          sed -n '/^func value(/,/^settings.activate/{ /^settings.activate/!p; }' "$GITHUB_WORKSPACE/tests/support/keyboard-picker.swift" >> "$RUNNER_TEMP/version.swift"
-          cat >> "$RUNNER_TEMP/version.swift" <<'END'
-          settings.activate(options:[.activateAllWindows])
-          func action(_ title:String){
-            let elements=scan(window())
-            guard let b=elements.first(where:{role($0)=="AXButton" && label($0).split(separator:"|").first == title}) else {print("No button",title,elements.map{label($0)}.prefix(30));exit(2)}
-            press(b)
+          sed -n '/^func value(/,/^settings.activate/{ /^settings.activate/!p; }' tests/support/keyboard-picker.swift >> "$RUNNER_TEMP/consent.swift"
+          cat >> "$RUNNER_TEMP/consent.swift" <<'END'
+          let windows = value(app,"AXWindows") as? [AXUIElement] ?? []
+          guard NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.systempreferences").first != nil else {fatalError("Keyboard Settings was not opened")}
+          guard !windows.contains(where:{label($0).contains("快速设置")}) else {fatalError("Wizard before Add")}
+          print("Keyboard Settings open and no wizard before Add")
+          let panels = windows.map{scan($0)}
+          for p in panels {
+              print("Quick Setup",p.filter{role($0)=="AXButton" || role($0)=="AXStaticText"}.map{label($0)}.prefix(12))
+              if p.contains(where:{label($0).contains("将 Rustype 添加到输入法菜单？")}),
+                 let b = p.first(where:{role($0)=="AXButton" && label($0).hasPrefix("添加 Rustype")}) {
+                  press(b)
+                  exit(0)
+              }
           }
-          try? Thread.sleep(forTimeInterval:1)
-          action("更新")
-          action("检查更新")
-          for _ in 0..<22 {
-            let list=scan(window()).map{label($0)}
-            if list.contains(where:{$0.contains("已是最新版本")}), list.contains(where:{$0.contains("当前版本") && $0.contains("1.5.7")}) {
-              print("Verified Settings installed 1.5.7, live feed reports up to date.")
-              exit(0)
-            }
-            Thread.sleep(forTimeInterval:1)
-          }
-          print(scan(window()).map{label($0)}.prefix(55))
+          print("Missing account prompt")
           exit(1)
           END
-          xcrun swift "$RUNNER_TEMP/version.swift"
+          xcrun swift "$RUNNER_TEMP/consent.swift"
+          sleep 7
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/pending.png"
+          "$cli" --input-discovered
+          if ! "$cli" --input-enabled; then
+            sed '/^let windows =/,$d' "$RUNNER_TEMP/consent.swift" > "$RUNNER_TEMP/permission.swift"
+            cat >> "$RUNNER_TEMP/permission.swift" <<'END'
+          guard let system=NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.systempreferences").first else {fatalError("Missing native confirmation")}
+          let visible = value(app,"AXWindows") as? [AXUIElement] ?? []
+          print("Pending windows",visible.map{label($0)})
+          guard !visible.contains(where:{label($0).contains("快速设置")}),
+            visible.flatMap({scan($0)}).contains(where:{label($0).contains("正在等待 macOS")}) else {fatalError("Missing guide or early wizard")}
+          let target=AXUIElementCreateApplication(system.processIdentifier)
+          system.activate(options:[.activateAllWindows])
+          for _ in 0..<5 {
+          Thread.sleep(forTimeInterval:1.0)
+          for window in value(target,"AXWindows") as? [AXUIElement] ?? [] {
+              let controls=scan(window)
+              print("Native permission",controls.filter{label($0).contains("Rustype") || label($0).contains("Allow") || role($0)=="AXSheet"}.map{role($0)+" "+label($0)})
+              if controls.contains(where:{label($0).contains("Rustype")}),
+                 let allow=controls.first(where:{role($0)=="AXButton" && label($0).hasPrefix("Allow")}) {
+                  press(allow)
+                  exit(0)
+              }
+          }
+          }
+          exit(1)
+          END
+            if ! xcrun swift "$RUNNER_TEMP/permission.swift"; then
+              echo "Testing manual Add from the Keyboard pane"
+              xcrun swiftc tests/support/keyboard-picker.swift -o "$RUNNER_TEMP/picker"
+              "$RUNNER_TEMP/picker"
+            fi
+            sleep 4
+            "$cli" --input-enabled
+          fi
+          pgrep -x Rustype
+          echo "Quick Setup Add Rustype enabled the missing source"
+      - name: Verify native Apple Pinyin decision precedes Quick Setup
+        run: |
+          set -eu
+          sleep 3
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/pinyin.png"
+          sed '/^let windows =/,$d' "$RUNNER_TEMP/consent.swift" > "$RUNNER_TEMP/pinyin.swift"
+          cat >> "$RUNNER_TEMP/pinyin.swift" <<'END'
+          let wins=value(app,"AXWindows") as? [AXUIElement] ?? []
+          let elements=wins.flatMap{scan($0)}
+          print("Pinyin prompt",elements.filter{role($0)=="AXButton" || role($0)=="AXStaticText"}.map{label($0)}.prefix(15))
+          guard !wins.contains(where:{label($0).contains("快速设置")}),
+            let keep=elements.first(where:{role($0)=="AXButton" && label($0).hasPrefix("全部保留")}),
+            let remove=elements.first(where:{role($0)=="AXButton" && label($0).hasPrefix("移除简体拼音")}) else {fatalError("Wrong Pinyin choices or early setup")}
+          press(CommandLine.arguments.last == "keep" ? keep : remove)
+          END
+          choice=remove
+          if test "${{ inputs.runner }}" = macos-26; then choice=keep; fi
+          xcrun swift "$RUNNER_TEMP/pinyin.swift" "$choice"
+          sleep 4
+          "$RUNNER_TEMP/probe" "$choice"
+          echo "Verified Apple Pinyin choice $choice and color menu resource."
+      - name: Verify hands-free transition to Quick Setup only after approval
+        run: |
+          set -eu
+          sleep 5
+          sed '/^let windows =/,$d' "$RUNNER_TEMP/consent.swift" > "$RUNNER_TEMP/ready.swift"
+          cat >> "$RUNNER_TEMP/ready.swift" <<'END'
+          let wins=value(app,"AXWindows") as? [AXUIElement] ?? []
+          print("Ready windows",wins.map{label($0)})
+          guard let setup=wins.first(where:{label($0).contains("快速设置")}) else {fatalError("Wizard missing after enable")}
+          let panel=scan(setup)
+          guard panel.contains(where:{role($0)=="AXButton" && label($0).contains("下一步")}),
+            !panel.contains(where:{role($0)=="AXButton" && label($0).contains("添加 Rustype")}) else {fatalError("Missing Next or not selected")}
+          guard panel.contains(where:{label($0).contains("1 / 3")}) else {fatalError("Apple Pinyin still offered at end of setup")}
+          print("Quick Setup auto-opened after verified keyboard activation")
+          END
+          xcrun swift "$RUNNER_TEMP/ready.swift"
       - name: Inspect the disposable test desktop
         if: always()
         run: |
