@@ -18,46 +18,105 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check macOS input mode changes across separate clients
+      - name: Install the verified package on a fresh account and use Simplified Chinese
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           test "$RUNNER_ENVIRONMENT" = github-hosted
           sw_vers
-          cat > "$RUNNER_TEMP/check.swift" <<'END'
-          import Carbon
-          import AppKit
-          guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" else {exit(1)}
-          _ = NSApplication.shared
-          func prop(_ s:TISInputSource,_ k:CFString)->String {
-            guard let raw=TISGetInputSourceProperty(s,k) else {return ""}
-            return String(describing:Unmanaged<AnyObject>.fromOpaque(raw).takeUnretainedValue())
-          }
-          func id(_ s:TISInputSource)->String { prop(s,kTISPropertyInputSourceID) }
-          func sources(_ all:Bool)->[TISInputSource]{ TISCreateInputSourceList(nil,all).takeRetainedValue() as! [TISInputSource] }
-          let mode="com.apple.inputmethod.SCIM.ITABC"
-          let action=CommandLine.arguments[1]
-          if action == "list" {
-            for s in sources(true) where id(s).contains("SCIM") || prop(s,kTISPropertyLocalizedName).contains("Pinyin") {
-              print("Item",id(s),prop(s,kTISPropertyBundleID),prop(s,kTISPropertyInputModeID),prop(s,kTISPropertyInputSourceType),prop(s,kTISPropertyInputSourceIsEnabled),prop(s,kTISPropertyInputSourceIsEnableCapable))
-            }
-          } else if action != "check" {
-            let input=CommandLine.arguments[2]
-            if let s=sources(true).first(where:{id($0)==input}) {
-              let result = action == "add" ? TISEnableInputSource(s) : TISDisableInputSource(s)
-              print("Change",action,input,result,prop(s,kTISPropertyInputSourceIsEnabled))
-            } else {print("Missing",input)}
-          }
-          print("Enabled",action,sources(false).map(id).filter{$0.contains("SCIM") || $0.contains("Chinese") || $0.contains("Pinyin")})
-          END
-          xcrun swiftc "$RUNNER_TEMP/check.swift" -o "$RUNNER_TEMP/tis"
-          T="$RUNNER_TEMP/tis"
-          "$T" list
-          mode=com.apple.inputmethod.SCIM.ITABC
-          parent=com.apple.inputmethod.SCIM
-          b=$parent.WBX
-          for a in "add $parent" "add $mode" "add $b" "remove $mode" "add $mode" "remove $b" "remove $mode" "remove $parent" "add $parent" "add $mode"; do
-            "$T" $a
-            sleep 2
-            "$T" check
-            (defaults read com.apple.HIToolbox AppleEnabledInputSources 2>/dev/null || true) | grep -E 'Bundle ID|Input Mode|KeyboardLayout Name' || true
+          uname -m
+          test ! -e "$HOME/Library/Input Methods/Rustype.app"
+          for i in {1..52}; do
+            run="$(gh run list --workflow macos.yml --branch release/1.5.5 --commit b9ed699cb652b2203237e840f90a084e633020a9 --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
+            test -n "$run" && break
+            sleep 10
           done
+          test -n "$run"
+          echo "Verifying package from $run"
+          gh run download "$run" --name Rustype-mac --dir "$RUNNER_TEMP/pkg"
+          cd "$RUNNER_TEMP/pkg"
+          shasum -a 256 Rustype.pkg
+          if test "${{ inputs.runner }}" != macos-15-intel; then
+            curl -fsSL --retry 3 -o previous.pkg https://github.com/poopsterbate/Rustype/releases/download/v1.5.4/Rustype.pkg
+            echo '3950d6fb47982048d13d48161053d6c71bc4dcdd8b15e6f0bd4b6a9e210dd1ab  previous.pkg' | shasum -a 256 -c -
+            sudo /usr/sbin/installer -pkg "$PWD/previous.pkg" -target /
+            test -e '/Library/Input Methods/Rustype.app'
+            defaults write io.github.poopsterbate.Rustype Started -int 1
+            stage=$(sudo mktemp -d /private/var/tmp/rustype.XXXXXX)
+            sudo cp Rustype.pkg "$stage/Rustype.pkg"
+          fi
+          defaults write io.github.poopsterbate.Rustype Language -int 2
+          if test -n "${stage:-}"; then
+            sudo /usr/sbin/installer -pkg "$stage/Rustype.pkg" -target /
+          else
+            sudo /usr/sbin/installer -pkg "$PWD/Rustype.pkg" -target /
+          fi
+          test ! -e '/Library/Input Methods/Rustype.app'
+          app='/Library/Application Support/Rustype/Rustype.app'
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = 1.5.5
+          codesign --verify --strict --deep "$app"
+          sips -s format png "$app/Contents/Resources/Menu.tiff" --out "$RUNNER_TEMP/Menu.png"
+          echo 'Installed exactly one 1.5.5 input bundle.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Menu
+          path: ${{ runner.temp }}/Menu.png
+      - name: Exercise the packaged Quick Setup prompt without pre-registration
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          settings='/Applications/Rustype Settings.app'
+          cli="$settings/Contents/MacOS/Rustype Settings"
+          if test "${{ inputs.runner }}" = macos-15-intel; then
+            test ! -e "$HOME/Library/Input Methods/Rustype.app"
+            open -n "$settings" --args --post-install
+          fi
+          sleep 4
+          cat > "$RUNNER_TEMP/consent.swift" <<'END'
+          import AppKit
+          import ApplicationServices
+          guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",AXIsProcessTrusted(),
+            let settings=NSRunningApplication.runningApplications(withBundleIdentifier:"io.github.poopsterbate.Rustype.Settings").first else {fatalError("No Rustype Settings")}
+          let app=AXUIElementCreateApplication(settings.processIdentifier)
+          END
+          sed -n '/^func value(/,/^settings.activate/{ /^settings.activate/!p; }' tests/support/keyboard-picker.swift >> "$RUNNER_TEMP/consent.swift"
+          cat >> "$RUNNER_TEMP/consent.swift" <<'END'
+          let windows = value(app,"AXWindows") as? [AXUIElement] ?? []
+          let panels = windows.map{scan($0)}
+          for p in panels {
+              print("Quick Setup",p.filter{role($0)=="AXButton" || role($0)=="AXStaticText"}.map{label($0)}.prefix(12))
+              if p.contains(where:{label($0).contains("将 Rustype 添加到输入法菜单？")}),
+                 let b = p.first(where:{role($0)=="AXButton" && label($0).hasPrefix("添加 Rustype")}) {
+                  press(b)
+                  exit(0)
+              }
+          }
+          print("Missing account prompt")
+          exit(1)
+          END
+          xcrun swift "$RUNNER_TEMP/consent.swift"
+          sleep 9
+          "$cli" --input-discovered
+          if ! "$cli" --input-enabled; then
+            sed '/^let windows =/,$d' "$RUNNER_TEMP/consent.swift" > "$RUNNER_TEMP/permission.swift"
+            cat >> "$RUNNER_TEMP/permission.swift" <<'END'
+          guard let system=NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.systempreferences").first else {fatalError("Missing native confirmation")}
+          let target=AXUIElementCreateApplication(system.processIdentifier)
+          for window in value(target,"AXWindows") as? [AXUIElement] ?? [] {
+              let controls=scan(window)
+              print("Native permission",controls.filter{label($0).contains("Rustype") || role($0)=="AXButton"}.map{label($0)}.prefix(18))
+              if controls.contains(where:{label($0).contains("Rustype 全拼")}),
+                 let allow=controls.first(where:{role($0)=="AXButton" && label($0).hasPrefix("Allow")}) {
+                  press(allow)
+                  exit(0)
+              }
+          }
+          exit(1)
+          END
+            xcrun swift "$RUNNER_TEMP/permission.swift"
+            sleep 4
+            "$cli" --input-enabled
+          fi
+          pgrep -x Rustype
+          echo "Quick Setup Add Rustype enabled the missing source"
