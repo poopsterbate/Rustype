@@ -159,6 +159,32 @@ pub fn processes() -> Vec<Id> {
 const SETTINGS_ID: &str = "io.github.poopsterbate.Rustype.Settings";
 const SETTINGS_PATH: &str = "/Applications/Rustype Settings.app";
 
+// A running menu agent can keep drawing the old monochrome template even
+// after TIS returns RustypeColor.tiff. Only during interactive setup or
+// when Settings is opened, ask this session's menu helper to quit normally
+// once. macOS relaunches it. Never force a quit or restart the input server.
+fn refresh_color_icon_once() {
+    const KEY: &str = "ColorMenuRefreshed";
+    if on(KEY)
+        || text(obj!(bundle(), bundlePath)) != SETTINGS_PATH
+        || !keyboards::fresh_input_check("--input-enabled")
+    {
+        return;
+    }
+    let agents = obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns("com.apple.TextInputMenuAgent"));
+    for agent in items(agents) {
+        let url = obj!(agent, bundleURL);
+        if !url.is_null()
+            && text(obj!(url, path)) == "/System/Library/CoreServices/TextInputMenuAgent.app"
+            && yes!(agent, terminate)
+        {
+            put(KEY, 1);
+            sync();
+            break;
+        }
+    }
+}
+
 // NSBundle caches Info.plist for the life of the process. Installer can
 // replace both bundles while an update check or a Settings window is open.
 pub fn installed_version() -> String {
@@ -457,8 +483,11 @@ impl Settings {
                 self.await_approval(false);
             }
         } else {
-            if self.adding.replace(false) && keyboards::apple_pinyin_present() {
-                self.offer_pinyin_removal();
+            if self.adding.replace(false) {
+                if keyboards::apple_pinyin_present() {
+                    self.offer_pinyin_removal();
+                }
+                refresh_color_icon_once();
             }
             if repair {
                 set!(application(),terminate:NIL);
@@ -1016,6 +1045,9 @@ extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
             return;
         }
         let post_install = arg == "--post-install";
+        if (post_install || arg.is_empty()) && keyboards::enabled() {
+            refresh_color_icon_once();
+        }
         match maintenance::launch(on("Started"), post_install) {
             Launch::Setup => s.start_setup(),
             Launch::Repair if !keyboards::enabled() => s.start_setup(),

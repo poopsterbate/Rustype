@@ -165,6 +165,11 @@ certificate. Updates have a separate signature checked by Rustype Settings.
 7. **Other Pinyin keyboards** only appears for additional Pinyin keyboards.
    Use **Remove** or **Add back** for those keyboards. Wubi stays available.
 
+If the menu bar still shows a black Rustype symbol after an automatic
+update, open **Rustype Settings**. Once per account, Rustype asks macOS
+to reload its input menu helper to show the color icon. The menu may
+briefly disappear. You can keep Apple Pinyin enabled.
+
 Mac Settings uses the same sidebar as Windows. Select **Appearance** to
 preview candidate size, spacing and accent color. Click **RGB** to use
 the Mac color picker. **Restore defaults** resets appearance and typing
@@ -429,6 +434,8 @@ Windows 检测到其他中文键盘或输入法时，会在「翻译」后显示
 5. **自动更新后**，Rustype 会检查当前登录账户已启用的输入法。如果缺少 Rustype，每个版本只会询问一次是否添加。已启用时不会弹窗。
 6. **重新安装**时，直接打开安装包即可，无需先卸载。如果已启用 Rustype，现有输入法选择会保留。
 7. 仅在还有其他拼音输入法时才会显示**其他拼音输入法**步骤，可选择**移除**或**重新添加**这些输入法。五笔会保留。
+
+自动更新后，如果菜单栏仍显示黑色的 Rustype 图标，请打开 **Rustype 设置**。为了显示彩色图标，Rustype 会请求 macOS 重新载入输入法菜单进程，每个账户只执行一次。菜单可能短暂消失。无需移除苹果「简体拼音」。
 
 Mac 版设置与 Windows 版采用相同的侧栏布局。点击「外观」可实时预览候选字大小、字距和主题色。点击 **RGB** 可打开 Mac 系统调色板。「恢复默认设置」可重置外观和输入选项，保留选词记录和更新设置。
 
