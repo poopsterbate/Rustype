@@ -422,22 +422,113 @@ impl Settings {
             detail(),
         );
     }
+    fn keyboard_guide(&self, p: Id) {
+        mark(p, 0., 17., 34.);
+        line(
+            p,
+            "Enable Rustype 全拼",
+            45.,
+            21.,
+            235.,
+            29.,
+            17.,
+            true,
+            ink(),
+        );
+        if self.missing_input.get() {
+            line(
+                p,
+                "macOS hasn’t found Rustype yet. Click Retry to register the keyboard again.",
+                0.,
+                72.,
+                274.,
+                100.,
+                14.,
+                false,
+                detail(),
+            );
+            self.command("Retry", rect(0., 216., 274., 34.), Primary, CheckInput);
+            return;
+        }
+        line(
+            p,
+            "Choose Allow if macOS asks.",
+            0.,
+            66.,
+            274.,
+            38.,
+            14.,
+            true,
+            ink(),
+        );
+        line(
+            p,
+            "No prompt? In Keyboard Settings, click Edit next to Input Sources. Click +, search for Rustype, select Rustype 全拼 and click Add.",
+            0.,
+            99.,
+            274.,
+            82.,
+            13.,
+            false,
+            ink(),
+        );
+        line(
+            p,
+            "Waiting for macOS to enable Rustype…",
+            0.,
+            179.,
+            274.,
+            31.,
+            12.,
+            false,
+            detail(),
+        );
+        self.command(
+            "Open Keyboard Settings",
+            rect(-5., 216., 160., 34.),
+            Link,
+            KeyboardSettings,
+        );
+        self.command(
+            "Check again",
+            rect(157., 216., 117., 34.),
+            Plain,
+            CheckInput,
+        );
+    }
     pub fn draw(&self) {
+        let guide = self.awaiting_approval.get();
         let quick = self.quick.get();
         let tab = self.tab.get();
-        let page = if quick { -1 - self.step.get() } else { tab };
+        let page = if guide {
+            -10
+        } else if quick {
+            -1 - self.step.get()
+        } else {
+            tab
+        };
         let previous = self.page.replace(page);
         let p = self.window;
         set!(p,setAppearance:theme());
-        set!(p,setTitle:label(if quick{"Rustype · Quick setup"}else{"Rustype Settings"}));
+        set!(p,setTitle:label(if guide{"Rustype · Keyboard"}else if quick{"Rustype · Quick setup"}else{"Rustype Settings"}));
         set!(p,setBackgroundColor:paper());
         let y = if previous == page && !self.scroll.get().is_null() {
             bounds(obj!(self.scroll.get(), contentView)).origin.y
         } else {
             0.
         };
-        let (w, h) = if quick { (534., 555.) } else { (780., 656.) };
-        if self.root.get().is_null() || quick != (previous < 0) {
+        let (w, h) = if guide {
+            (314., 268.)
+        } else if quick {
+            (534., 555.)
+        } else {
+            (780., 656.)
+        };
+        if self.root.get().is_null() || guide != (previous == -10) || quick != (previous < 0) {
+            let width = send!(Rect, obj!(class!(NSScreen), mainScreen), visibleFrame)
+                .size
+                .width;
+            set!(p,setLevel:if guide && width >= 1420. { 3isize } else { 0isize });
             set!(p,setContentSize:Size::new(w,h));
             if yes!(p, isVisible) {
                 set!(p, center)
@@ -450,6 +541,12 @@ impl Settings {
         self.scroll.set(NIL);
         let root = panel(obj!(p, contentView), 0., 0., w, h, paper(), 0., NIL);
         self.root.set(root);
+        if guide {
+            let body = panel(root, 20., 0., 274., 268., paper(), 0., NIL);
+            self.body.set(body);
+            self.keyboard_guide(body);
+            return;
+        }
         if quick {
             self.body
                 .set(panel(root, 24., 0., 486., 555., paper(), 0., NIL));
@@ -896,11 +993,7 @@ impl Settings {
             if !self.selected.get() {
                 line(
                     p,
-                    if self.awaiting_approval.get() {
-                        "If macOS asks to enable Rustype 全拼, choose Allow. Otherwise add it under Keyboard → Text Input → Edit → +. Then click Check again."
-                    } else {
-                        "Choose Add Rustype to enable and select Rustype 全拼 for this account."
-                    },
+                    "Choose Add Rustype to enable and select Rustype 全拼 for this account.",
                     2.,
                     450.,
                     481.,
@@ -1018,12 +1111,7 @@ impl Settings {
             }
         }
         if i == 0 && !self.selected.get() {
-            let (label, action) = if self.awaiting_approval.get() {
-                ("Check again", CheckInput)
-            } else {
-                ("Add Rustype", AddInput)
-            };
-            self.command(label, rect(190., 494., 174., 37.), Plain, action);
+            self.command("Add Rustype", rect(190., 494., 174., 37.), Plain, AddInput);
         }
         self.command(
             "Open Keyboard Settings",

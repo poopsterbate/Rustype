@@ -75,9 +75,19 @@ fn setup(s: &Settings) {
     s.step.set(0);
     s.draw();
     assert!(buttons(s).iter().any(|(_, a)| *a == AddInput));
+    s.quick.set(false);
     s.awaiting_approval.set(true);
+    for missing in [true, false] {
+        s.missing_input.set(missing);
+        s.draw();
+        let b = buttons(s);
+        assert!(b.iter().any(|(_, a)| *a == CheckInput));
+        assert!(!b.iter().any(|(_, a)| matches!(a, Next | Done)));
+        assert_eq!(b.iter().any(|(_, a)| *a == KeyboardSettings), !missing);
+    }
+    s.awaiting_approval.set(false);
+    s.quick.set(true);
     s.draw();
-    assert!(buttons(s).iter().any(|(_, a)| *a == CheckInput));
     for (i, key) in ["Traditional", "SuggestionDelayMs", "Translations"]
         .into_iter()
         .enumerate()

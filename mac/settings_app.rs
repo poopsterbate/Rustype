@@ -55,6 +55,8 @@ pub struct Settings {
     pub quick: Cell<bool>,
     pub selected: Cell<bool>,
     pub awaiting_approval: Cell<bool>,
+    repair: Cell<bool>,
+    checks: Cell<u32>,
     pub missing_input: Cell<bool>,
     pub keyboards: RefCell<BTreeMap<String, String>>,
     pub removed: RefCell<BTreeSet<String>>,
@@ -174,9 +176,16 @@ impl Settings {
     }
     fn start_setup(&self) {
         self.registration.cancel();
-        self.prepare();
-        self.show();
-        queue::main_thread(|| with(|s| s.register(false)));
+        self.repair.set(false);
+        if keyboards::enabled() {
+            return self.check_input(false, 0, false);
+        }
+        // Publish the disabled source before Settings snapshots the list.
+        // Only the user's Add action requests permission.
+        keyboards::register();
+        self.keyboard_settings();
+        self.registration
+            .set(timer(0.8, false, |_| with(|s| s.register(false))));
     }
     fn after_update(&self) {
         let key = ns("LastKeyboardPrompt");
@@ -192,9 +201,13 @@ impl Settings {
         self.register(true);
     }
     fn keyboard_settings(&self) {
-        open(
+        if !open(
             obj!(class!(NSURL),URLWithString:ns("x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources")),
-        );
+        ) {
+            open(
+                obj!(class!(NSURL),URLWithString:ns("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")),
+            );
+        }
     }
     fn start_host(&self) {
         if processes().is_empty() {
@@ -227,84 +240,118 @@ impl Settings {
     }
     fn register(&self, repair: bool) {
         self.registration.cancel();
-        if !keyboards::enabled() {
+        self.repair.set(repair);
+        if keyboards::enabled() {
+            return self.check_input(repair, 0, false);
+        }
+        set!(application(),activateIgnoringOtherApps:YES);
+        if !confirm(
+            "Add Rustype to the input menu?",
+            "Click Add Rustype, then Allow in Keyboard Settings. If no prompt appears, click Edit next to Input Sources, click +, search for Rustype and add Rustype 全拼.",
+            "Add Rustype",
+        ) {
             if repair {
-                set!(application(),activateIgnoringOtherApps:YES);
-            }
-            if !confirm(
-                "Add Rustype to the input menu?",
-                "macOS may ask you to allow Rustype 全拼 in Keyboard Settings. Your other keyboards will stay available.",
-                "Add Rustype",
-            ) {
-                if repair {
-                    set!(application(),terminate:NIL);
-                }
-                return;
-            }
-            // The client that registered an upgraded bundle can still have
-            // the old system-wide URL. Request consent from a fresh client
-            // only after the per-user source is visible outside this process.
-            keyboards::register();
-            self.start_host();
-            if keyboards::fresh_input_check("--input-discovered") && self.reopen("--approve-input")
-            {
-                return;
-            }
-            if !self.quick.get() {
-                self.prepare();
+                set!(application(),terminate:NIL);
+            } else {
+                // Keep About, Uninstall and the manual retry available.
+                self.quick.set(false);
+                self.missing_input.set(true);
                 self.show();
             }
-            return self.request_input();
+            return;
         }
-        self.check_input(repair, 0, false);
+        // A client that registered an upgraded bundle may still hold its old URL.
+        keyboards::register();
+        self.start_host();
+        let mode = if repair {
+            "--approve-repair"
+        } else {
+            "--approve-input"
+        };
+        if keyboards::fresh_input_check("--input-discovered") && self.reopen(mode) {
+            return;
+        }
+        self.request_input();
     }
     fn request_input(&self) {
         if keyboards::enabled() {
-            return self.check_input(false, 0, false);
+            return self.check_input(self.repair.get(), 0, false);
         }
         self.start_host();
-        let requested = keyboards::request_approval();
-        self.await_approval();
-        if !requested && self.awaiting_approval.get() {
-            self.keyboard_settings();
-        }
+        self.await_approval(true);
     }
-    fn await_approval(&self) {
-        if !keyboards::fresh_input_check("--input-discovered") {
-            self.awaiting_approval.set(false);
-            self.draw();
-            say(
-                "Rustype is not enabled",
-                "macOS has not registered the Rustype keyboard. Choose Add Rustype to retry registration. You can finish setup without enabling it.",
-            );
+    fn await_approval(&self, request: bool) {
+        self.registration.cancel();
+        self.quick.set(false);
+        self.awaiting_approval.set(true);
+        self.checks.set(0);
+        self.selected.set(false);
+        self.missing_input
+            .set(!keyboards::fresh_input_check("--input-discovered"));
+        self.draw();
+        // Leave the middle of the screen free for the native Allow sheet.
+        let screen = send!(Rect, obj!(class!(NSScreen), mainScreen), visibleFrame);
+        set!(self.window,setFrameOrigin:Point::new(screen.origin.x+12.,screen.origin.y+12.));
+        set!(self.window,orderFront:NIL);
+        if self.missing_input.get() {
+            set!(application(),activateIgnoringOtherApps:YES);
+            set!(self.window,makeKeyAndOrderFront:NIL);
             return;
         }
-        self.awaiting_approval.set(true);
-        self.selected.set(false);
-        self.draw();
-        self.check_approval(false);
+        if request {
+            // A successful TIS call does not guarantee that the pane opened.
+            // Open first so a later URL cannot dismiss the permission sheet.
+            self.keyboard_settings();
+            self.registration.set(timer(0.7, false, |_| {
+                with(|s| {
+                    if s.awaiting_approval.get() {
+                        if !keyboards::enabled() {
+                            keyboards::request_approval();
+                        }
+                        s.watch_approval();
+                    }
+                })
+            }));
+        } else {
+            self.watch_approval();
+        }
+    }
+    fn watch_approval(&self) {
+        self.registration.cancel();
+        self.registration.set(timer(0.8, true, |_| {
+            with(|s| {
+                s.checks.set(s.checks.get().saturating_add(1));
+                s.check_approval(false);
+            })
+        }));
     }
     fn check_approval(&self, explicit: bool) {
-        if !self.awaiting_approval.get() || !self.quick.get() {
+        if !self.awaiting_approval.get() {
             return;
         }
         if keyboards::enabled() {
+            self.registration.cancel();
             self.awaiting_approval.set(false);
-            self.check_input(false, 0, false);
+            self.check_input(self.repair.get(), 0, false);
             return;
         }
-        // A fresh read-only process sees changes made in System Settings
-        // even if the current process still has its original keyboard list.
-        if keyboards::fresh_input_check("--input-enabled") && self.reopen_for_check(false) {
+        // Some TIS clients retain the previous list. Bound automatic helper
+        // launches, but always recheck on a user request or return to the app.
+        let n = self.checks.get();
+        if (explicit || (n <= 100 && n.is_multiple_of(5)))
+            && keyboards::fresh_input_check("--input-enabled")
+            && self.reopen_for_check(self.repair.get())
+        {
+            self.registration.cancel();
+            self.awaiting_approval.set(false);
             return;
         }
         if explicit {
-            self.awaiting_approval.set(false);
-            self.draw();
-            say(
-                "Rustype is not enabled",
-                "If Rustype is missing from the list, quit System Settings and choose Add Rustype to retry registration. You can finish setup without enabling it.",
-            );
+            keyboards::register();
+            self.await_approval(false);
+            if !self.missing_input.get() {
+                self.keyboard_settings();
+            }
         }
     }
     // Wait for the enabled list, never repeat a permission prompt or write.
@@ -325,22 +372,25 @@ impl Settings {
         }
         self.registration.cancel();
         if !running {
-            if repair {
-                self.prepare();
-                self.show();
-            }
             if enabled {
+                set!(application(),activateIgnoringOtherApps:YES);
                 say(
                     "Rustype could not start",
                     "Choose Add Rustype to retry. If the problem continues, reinstall Rustype.pkg.",
                 );
+                if !yes!(self.window, isVisible) {
+                    set!(application(),terminate:NIL);
+                }
             } else {
-                self.await_approval();
+                self.repair.set(repair);
+                self.await_approval(false);
             }
         } else if repair {
             set!(application(),terminate:NIL);
-        } else if self.quick.get() && self.step.get() == 0 && yes!(self.window, isVisible) {
+        } else {
+            self.prepare();
             self.missing_input.set(false);
+            self.show();
             self.selected.set(keyboards::select());
             self.draw();
             let _ = yes!(self.window,makeFirstResponder:self.practice.get());
@@ -823,24 +873,20 @@ extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
             queue::main_thread(|| with(Settings::after_update));
             return;
         }
-        if arg == "--approve-input" {
-            s.prepare();
-            s.show();
+        if matches!(arg.as_str(), "--approve-input" | "--approve-repair") {
+            s.repair.set(arg == "--approve-repair");
             queue::main_thread(|| with(Settings::request_input));
             return;
         }
         if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
             let repair = arg == "--check-repair";
-            if !repair {
-                s.prepare();
-                s.show();
-            }
             queue::main_thread(move || with(|s| s.check_input(repair, 0, false)));
             return;
         }
         let post_install = arg == "--post-install";
         match maintenance::launch(on("Started"), post_install) {
             Launch::Setup => s.start_setup(),
+            Launch::Repair if !keyboards::enabled() => s.start_setup(),
             Launch::Repair => queue::main_thread(|| with(|s| s.register(true))),
             Launch::Settings => {
                 s.missing_input.set(!keyboards::enabled());
@@ -851,7 +897,8 @@ extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
 }
 extern "C-unwind" fn became_active(_: Id, _: Sel, _: Id) {
     with(|s| {
-        if s.awaiting_approval.get() && s.step.get() == 0 {
+        if s.awaiting_approval.get() {
+            s.checks.set(0);
             queue::main_thread(|| with(|s| s.check_approval(false)));
         }
     })

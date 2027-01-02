@@ -146,25 +146,19 @@ certificate. Updates have a separate signature checked by Rustype Settings.
    **Open**. If the button is missing, try opening the package again first.
    Stop if macOS says the package is damaged or contains malware.
    [Apple’s guide](https://support.apple.com/en-us/102445)
-3. Open the package while signed in to the account that will use Rustype.
-   Choose **Add Rustype** when prompted. This requests the Pinyin keyboard
-   for your account and keeps your other keyboards. Rustype Settings may
-   reopen once to check the input menu. In Quick setup, type `nihao` and press
-   **Space** to try **Rustype 全拼**. You should see **你好**.
-4. **Reinstalling?** Run the package again without uninstalling. If you already
-   finished setup, confirm **Add Rustype** if the entry is missing. Your
-   current keyboard stays selected. Choose **Rustype 全拼** from the
-   menu bar.
+3. Open the package in the account that will use Rustype. If the keyboard
+   is missing, Rustype opens **Keyboard Settings** before Quick setup.
+   Click **Add Rustype** and choose **Allow** if macOS asks. If there is
+   no permission dialog, click **Edit** next to Input Sources, click **+**,
+   search for **Rustype**, select **Rustype 全拼** and click **Add**.
+4. Quick setup opens once macOS enables the keyboard. Try `nihao` and
+   **Space** for **你好**. If the guide is still visible, click **Check again**.
+   To retry after cancelling, open **Rustype Settings → About → Quick setup**.
 5. **After an automatic update**, Rustype checks the signed-in user's
    enabled keyboards. If Rustype is missing, it asks once per version
    whether to add it. If it is already enabled, no prompt appears.
-6. **If macOS asks to enable Rustype 全拼**, choose **Allow** and return
-   to Quick setup. If the prompt does not appear, open **Keyboard Settings**.
-   In **Keyboard → Text Input → Edit → + → Chinese, Simplified**, select
-   **Rustype 全拼 → Add**. If the list is stale, quit and reopen System
-   Settings. Return to Quick setup and click **Check again**.
-   **Done** saves your choices even if the keyboard is still pending.
-   To retry later, open **Applications → Rustype Settings → Add Rustype**.
+6. **Reinstalling?** Run the package without uninstalling. If Rustype is
+   already enabled, you can keep using your current keyboard.
 7. **Other Pinyin keyboards** is optional. With Rustype selected, choose
    **Remove** beside Apple Pinyin to take it off your input menu. Choose
    **Add back** on the same page to restore it. Wubi and other modes stay available.
@@ -428,10 +422,10 @@ Windows 检测到其他中文键盘或输入法时，会在「翻译」后显示
 
 1. [下载 Rustype macOS 版](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)，打开 `Rustype.pkg`。支持搭载 Apple 芯片或 Intel 处理器的 Mac，需要 macOS 13 或更高版本。
 2. **若提示「未打开 Rustype.pkg」，且 Apple 无法验证安装包**，点 **完成** 保留文件。此安装包尚无 Apple 开发者 ID 签名，也未经 Apple 公证。确认下载来源可信后，打开 **系统设置 → 隐私与安全性**，向下滚动到 **安全性**，在 `Rustype.pkg` 旁点击 **仍要打开**，再点 **打开**。如果找不到按钮，请先尝试重新打开安装包。如果系统明确提示文件已损坏或包含恶意软件，请停止安装。[Apple 官方说明](https://support.apple.com/zh-cn/102445)
-3. 请登录要使用 Rustype 的账户后打开安装包。出现提示时，点击 **添加 Rustype**。其他输入法会保留。Rustype 设置可能会重新打开一次，检查输入法菜单。在快速设置中输入 `nihao`，按空格试打「你好」。
-4. **重新安装**时，直接打开安装包即可，无需先卸载。若已完成快速设置且菜单中缺少 Rustype，请确认 **添加 Rustype**。当前选中的输入法会保留。请从菜单栏中选择 **Rustype 全拼**。
+3. 请登录要使用 Rustype 的账户后打开安装包。如果尚未启用 Rustype，会先打开「键盘」设置。点击 **添加 Rustype**，如果 macOS 询问是否允许，请点击 **允许**。若没有弹窗，请点击「输入法」旁的 **编辑**，点击 **+**，搜索 **Rustype**，选择 **Rustype 全拼** 并点击 **添加**。
+4. 启用后会自动打开快速设置。输入 `nihao`，按空格试打「你好」。如果仍显示键盘引导窗口，请点击 **重新检查**。取消后可从 **Rustype 设置 → 关于 → 快速设置** 重试。
 5. **自动更新后**，Rustype 会检查当前登录账户已启用的输入法。如果缺少 Rustype，每个版本只会询问一次是否添加。已启用时不会弹窗。
-6. **如果 macOS 询问是否允许启用「Rustype 全拼」**，请点击 **允许**，返回快速设置。若无提示，请点击 **打开键盘设置**，在「键盘 → 文字输入 → 输入法 → 编辑 → + → 简体中文」中选择 **Rustype 全拼 → 添加**。若列表未刷新，请退出并重新打开「系统设置」。返回快速设置，点击 **重新检查**。即使尚未启用输入法，也可点击 **完成** 保存设置。稍后可在 **应用程序 → Rustype 设置 → 添加 Rustype** 中重试。
+6. **重新安装**时，直接打开安装包即可，无需先卸载。如果已启用 Rustype，现有输入法选择会保留。
 7. **其他拼音输入法** 为可选步骤。切换到 Rustype 后，点击「简体拼音」旁的 **移除** 即可将其从输入法菜单中移除。在同一页面点击 **重新添加** 可恢复。五笔等其他输入法会保留。
 
 Mac 版设置与 Windows 版采用相同的侧栏布局。点击「外观」可实时预览候选字大小、字距和主题色。点击 **RGB** 可打开 Mac 系统调色板。「恢复默认设置」可重置外观和输入选项，保留选词记录和更新设置。

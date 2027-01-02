@@ -167,14 +167,17 @@ Open Keyboard Settings	打开键盘设置	開啟鍵盤設定
 Choose Add Rustype to enable and select Rustype 全拼 for this account.	点击「添加 Rustype」为当前账户启用并切换到「Rustype 全拼」。	按一下「加入 Rustype」為目前帳號啟用並切換到「Rustype 全拼」。
 Add Rustype	添加 Rustype	加入 Rustype
 Add Rustype to the input menu?	将 Rustype 添加到输入法菜单？	將 Rustype 加入輸入法選單？
-macOS may ask you to allow Rustype 全拼 in Keyboard Settings. Your other keyboards will stay available.	macOS 可能会在「键盘」设置中请求启用「Rustype 全拼」。请点击「允许」。其他输入法会保留。	macOS 可能會在「鍵盤」設定中請求啟用「Rustype 全拼」。請按一下「允許」。其他輸入法會保留。
+Click Add Rustype, then Allow in Keyboard Settings. If no prompt appears, click Edit next to Input Sources, click +, search for Rustype and add Rustype 全拼.	点击「添加 Rustype」，然后在「键盘」设置中点击「允许」。若没有弹窗，请点击「输入法」旁的「编辑」，点击 +，搜索 Rustype，添加「Rustype 全拼」。	按一下「加入 Rustype」，然後在「鍵盤」設定中按「允許」。若未出現提示，請按「輸入方式」旁的「編輯」，按 +，搜尋 Rustype，加入「Rustype 全拼」。
 Rustype is not enabled	尚未启用 Rustype	尚未啟用 Rustype
 Rustype could not start	Rustype 无法启动	Rustype 無法啟動
 Choose Add Rustype to retry. If the problem continues, reinstall Rustype.pkg.	点击「添加 Rustype」重试。如果问题仍然存在，请重新安装 Rustype.pkg。	按一下「加入 Rustype」重試。如果問題仍然存在，請重新安裝 Rustype.pkg。
-If macOS asks to enable Rustype 全拼, choose Allow. Otherwise add it under Keyboard → Text Input → Edit → +. Then click Check again.	如果 macOS 请求启用「Rustype 全拼」，请点击「允许」。若无提示，可在「键盘 → 文字输入 → 编辑 → +」中添加。然后点击「重新检查」。	若 macOS 要求啟用「Rustype 全拼」，請按一下「允許」。若無提示，可在「鍵盤 → 文字輸入 → 編輯 → +」中加入。然後按一下「重新檢查」。
+Rustype · Keyboard	Rustype · 键盘	Rustype · 鍵盤
+Enable Rustype 全拼	启用 Rustype 全拼	啟用 Rustype 全拼
+Choose Allow if macOS asks.	出现系统提示时，请点击「允许」。	出現系統提示時，請按「允許」。
+No prompt? In Keyboard Settings, click Edit next to Input Sources. Click +, search for Rustype, select Rustype 全拼 and click Add.	没有弹窗？在「键盘」设置中，点击「输入法」旁的「编辑」。点击 +，搜索 Rustype，选中「Rustype 全拼」，点击「添加」。	沒有提示？在「鍵盤」設定中，按「輸入方式」旁的「編輯」。按 +，搜尋 Rustype，選取「Rustype 全拼」，按「加入」。
+Waiting for macOS to enable Rustype…	正在等待 macOS 启用 Rustype…	正在等候 macOS 啟用 Rustype…
+macOS hasn’t found Rustype yet. Click Retry to register the keyboard again.	macOS 尚未找到 Rustype。点击「重试」重新注册输入法。	macOS 尚未找到 Rustype。按「重試」重新註冊輸入法。
 Check again	重新检查	重新檢查
-macOS has not registered the Rustype keyboard. Choose Add Rustype to retry registration. You can finish setup without enabling it.	macOS 尚未注册 Rustype 输入法。请点击「添加 Rustype」重试。你也可以暂不启用，先完成设置。	macOS 尚未註冊 Rustype 輸入法。請按一下「加入 Rustype」重試。你也可以暫不啟用，先完成設定。
-If Rustype is missing from the list, quit System Settings and choose Add Rustype to retry registration. You can finish setup without enabling it.	如果列表中没有 Rustype，请退出「系统设置」，然后点击「添加 Rustype」重新注册。你也可以暂不启用，先完成设置。	如果列表中沒有 Rustype，請結束「系統設定」，然後按一下「加入 Rustype」重新註冊。你也可以暫不啟用，先完成設定。
 Choose your theme and Chinese output. You can change these later in Rustype Settings.	选择主题和中文输出方式，之后可在 Rustype 设置中更改。	選擇佈景主題和中文輸出方式，之後可在 Rustype 設定中更改。
 Open installer	打开安装包	開啟安裝程式
 Download verified. Follow the installer. Finish your word to switch engines.	下载已验证。请按提示安装。当前词输入完毕后会切换到新引擎。	下載已驗證。請依提示安裝。目前的詞輸入完畢後會切換到新引擎。
