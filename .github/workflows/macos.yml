@@ -103,14 +103,18 @@ jobs:
             cat >> "$RUNNER_TEMP/permission.swift" <<'END'
           guard let system=NSRunningApplication.runningApplications(withBundleIdentifier:"com.apple.systempreferences").first else {fatalError("Missing native confirmation")}
           let target=AXUIElementCreateApplication(system.processIdentifier)
+          system.activate(options:[.activateAllWindows])
+          for _ in 0..<4 {
+          Thread.sleep(forTimeInterval:1.0)
           for window in value(target,"AXWindows") as? [AXUIElement] ?? [] {
               let controls=scan(window)
-              print("Native permission",controls.filter{label($0).contains("Rustype") || role($0)=="AXButton"}.map{label($0)}.prefix(18))
-              if controls.contains(where:{label($0).contains("Rustype 全拼")}),
+              print("Native permission",controls.filter{label($0).contains("Rustype") || label($0).contains("Allow") || role($0)=="AXSheet"}.map{role($0)+" "+label($0)})
+              if controls.contains(where:{label($0).contains("Rustype")}),
                  let allow=controls.first(where:{role($0)=="AXButton" && label($0).hasPrefix("Allow")}) {
                   press(allow)
                   exit(0)
               }
+          }
           }
           exit(1)
           END
@@ -120,3 +124,14 @@ jobs:
           fi
           pgrep -x Rustype
           echo "Quick Setup Add Rustype enabled the missing source"
+      - name: Capture failed disposable test desktop
+        if: failure()
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/desktop.png"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-test
+          path: ${{ runner.temp }}/desktop.png
+          retention-days: 1
