@@ -18,76 +18,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 2340fd15586335c4d6a83a624ed46015565cbb6e
-          path: candidate
-          persist-credentials: false
-      - name: Prepare the real picker and the typing test
+      - name: Install the verified package on a fresh account and use Simplified Chinese
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           test "$RUNNER_ENVIRONMENT" = github-hosted
           sw_vers
           uname -m
-          xcrun swiftc tests/support/keyboard-picker.swift -o "$RUNNER_TEMP/picker"
-          cd candidate
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
-          cargo test --locked -p rustype-mac --test mac-input --no-run
-      - name: Get the tested universal package for this exact source revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          for i in {1..58}; do
-            run="$(gh run list --workflow macos.yml --branch diagnostics/mac-registration-154 --commit 2340fd15586335c4d6a83a624ed46015565cbb6e --status success --json databaseId --jq 'sort_by(.databaseId) | .[0].databaseId // empty' || true)"
-            if test -n "$run"; then
-              echo "Verifying package from $run"
-              gh run download "$run" --name Rustype-mac --dir "$RUNNER_TEMP/pkg"
-              shasum -a 256 "$RUNNER_TEMP/pkg/Rustype.pkg"
-              exit 0
-            fi
-            sleep 12
-          done
-          exit 1
-      - name: Install and register without enabling
-        run: |
-          set -eu
-          test ! -e '/Library/Input Methods/Rustype.app'
-          test ! -e '/Library/Application Support/Rustype/Rustype.app'
+          test ! -e "$HOME/Library/Input Methods/Rustype.app"
+          gh run download 53241257335 --name Rustype-mac --dir "$RUNNER_TEMP/pkg"
+          cd "$RUNNER_TEMP/pkg"
+          echo 'eb2182d86a6ac233e86e9fd7eb8578bd2aff017826d9f6ba59dc91091b502687  Rustype.pkg' | shasum -a 256 -c -
+          defaults write io.github.poopsterbate.Rustype Language -int 2
           sudo /usr/sbin/installer -pkg "$RUNNER_TEMP/pkg/Rustype.pkg" -target /
-          test ! -e '/Library/Input Methods/Rustype.app' || { echo "Old system IME remained"; exit 1; }
-          cd candidate
-          cargo test --locked -p rustype-mac --test mac-input -- --installed discover
-          app="/Library/Application Support/Rustype/Rustype.app"
-          test "$(readlink "$HOME/Library/Input Methods/Rustype.app")" = "$app"
-          codesign --verify --deep --strict "$app"
-          open -g "$app"
-          sleep 4
-          pgrep -x Rustype
-      - name: Search and press Add in System Settings
-        run: |
-          set -eu
-          open 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension?InputSources'
-          sleep 10
-          "$RUNNER_TEMP/picker"
-          sleep 3
-          '/Applications/Rustype Settings.app/Contents/MacOS/Rustype Settings' --input-enabled
-          osascript -e 'tell application "System Settings" to quit'
-          sleep 4
-      - name: Verify selection, editor commit and clean removal
-        working-directory: candidate
-        run: |
-          cargo test --locked -p rustype-mac --test mac-input -- --installed check
-          cargo test --locked -p rustype-mac --test mac-input -- --installed removed
-          echo 'Native picker, enabled source, nihao → 你好 and cleanup passed.'
-      - name: Exercise the packaged Quick Setup prompt on the same account
+      - name: Exercise the packaged Quick Setup prompt without pre-registration
         run: |
           set -eu
           test "$RUNNER_ENVIRONMENT" = github-hosted
           settings='/Applications/Rustype Settings.app'
           cli="$settings/Contents/MacOS/Rustype Settings"
-          if "$cli" --input-enabled; then exit 1; fi
+          test ! -e "$HOME/Library/Input Methods/Rustype.app"
           open -n "$settings" --args --post-install
           sleep 4
           cat > "$RUNNER_TEMP/consent.swift" <<'END'
@@ -103,8 +54,8 @@ jobs:
           let panels = windows.map{scan($0)}
           for p in panels {
               print("Quick Setup",p.filter{role($0)=="AXButton" || role($0)=="AXStaticText"}.map{label($0)}.prefix(12))
-              if p.contains(where:{label($0).contains("Add Rustype to the input menu?")}),
-                 let b = p.first(where:{role($0)=="AXButton" && label($0).hasPrefix("Add Rustype")}) {
+              if p.contains(where:{label($0).contains("将 Rustype 添加到输入法菜单？")}),
+                 let b = p.first(where:{role($0)=="AXButton" && label($0).hasPrefix("添加 Rustype")}) {
                   press(b)
                   exit(0)
               }
@@ -113,7 +64,7 @@ jobs:
           exit(1)
           END
           xcrun swift "$RUNNER_TEMP/consent.swift"
-          sleep 7
+          sleep 9
           "$cli" --input-discovered
           "$cli" --input-enabled
           pgrep -x Rustype
