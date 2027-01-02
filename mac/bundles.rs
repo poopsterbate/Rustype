@@ -90,7 +90,8 @@ pub fn assemble(work: &Path) -> io::Result<()> {
         fs::copy("locales/ui.tsv", resources.join("ui.tsv"))?;
         fs::copy(work.join("Rustype.icns"), resources.join("Rustype.icns"))?;
         if is_input {
-            fs::copy(work.join("Menu.tiff"), resources.join("Menu.tiff"))?;
+            // Older installs used Menu.tiff for a monochrome template.
+            fs::copy(work.join("Menu.tiff"), resources.join("RustypeColor.tiff"))?;
             for path in [
                 "LICENSE",
                 "NOTICE.txt",

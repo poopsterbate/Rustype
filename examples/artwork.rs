@@ -54,7 +54,7 @@ fn paint(mask: &mut [u8], n: usize, coords: &[f32], color: u8) {
         }
     }
 }
-fn render(size: usize, menu: bool) -> Vec<u8> {
+fn render(size: usize) -> Vec<u8> {
     let ss = if size < 128 {
         8
     } else if size < 512 {
@@ -66,7 +66,7 @@ fn render(size: usize, menu: bool) -> Vec<u8> {
     let mut mask = vec![0; n * n];
     // The Windows picker and macOS menu provide a fixed, very small slot.
     // Re-centre the asymmetric brush and use the margins for ink at these sizes.
-    let small = size <= 32 || menu;
+    let small = size <= 32;
     for line in include_str!("../scripts/mark.txt").lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -75,7 +75,7 @@ fn render(size: usize, menu: bool) -> Vec<u8> {
         let color = match tokens.next().unwrap() {
             "ink" => 1,
             "red" => 2,
-            "dry" if size >= 40 && !menu => 3,
+            "dry" if size >= 40 => 3,
             "dry" => continue,
             _ => panic!("unknown ink"),
         };
@@ -173,17 +173,18 @@ fn render(size: usize, menu: bool) -> Vec<u8> {
 fn main() {
     let dir = PathBuf::from(env::args_os().nth(1).expect("destination directory"));
     if cfg!(target_os = "linux") {
-        fs::write(dir.join("rustype.png"), render(128, false)).unwrap();
+        fs::write(dir.join("rustype.png"), render(128)).unwrap();
     } else if cfg!(target_os = "macos") {
-        fs::write(dir.join("Rustype.png"), render(1024, false)).unwrap();
-        fs::write(dir.join("Menu.png"), render(36, true)).unwrap();
+        fs::write(dir.join("Rustype.png"), render(1024)).unwrap();
+        // Exactly the 32px Windows ICO frame, including its opaque background.
+        fs::write(dir.join("Menu.png"), render(32)).unwrap();
     } else {
         let sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
         let mut ico = vec![0, 0, 1, 0, sizes.len() as u8, 0];
         let mut offset = 6 + 16 * sizes.len() as u32;
         let mut data = Vec::new();
         for n in sizes {
-            let png = render(n, false);
+            let png = render(n);
             ico.extend([n as u8, n as u8, 0, 0, 1, 0, 32, 0]);
             ico.extend((png.len() as u32).to_le_bytes());
             ico.extend(offset.to_le_bytes());

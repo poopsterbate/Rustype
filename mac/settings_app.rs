@@ -55,6 +55,7 @@ pub struct Settings {
     pub quick: Cell<bool>,
     pub selected: Cell<bool>,
     pub awaiting_approval: Cell<bool>,
+    adding: Cell<bool>,
     repair: Cell<bool>,
     checks: Cell<u32>,
     pub missing_input: Cell<bool>,
@@ -155,6 +156,53 @@ pub fn processes() -> Vec<Id> {
         })
         .collect()
 }
+const SETTINGS_ID: &str = "io.github.poopsterbate.Rustype.Settings";
+const SETTINGS_PATH: &str = "/Applications/Rustype Settings.app";
+
+// NSBundle caches Info.plist for the life of the process. Installer can
+// replace both bundles while an update check or a Settings window is open.
+pub fn installed_version() -> String {
+    let built = env!("RT_VERSION");
+    if text(obj!(bundle(), bundlePath)) != SETTINGS_PATH {
+        return built.into();
+    }
+    let file = format!("{SETTINGS_PATH}/Contents/Info.plist");
+    plist(&file, "CFBundleShortVersionString")
+        .filter(|v| policy::version(v).is_some())
+        .filter(|v| {
+            plist(
+                &format!("{}/Contents/Info.plist", policy::APP),
+                "CFBundleShortVersionString",
+            )
+            .as_ref()
+                == Some(v)
+        })
+        .unwrap_or_else(|| built.into())
+}
+fn retire_previous_settings() {
+    if text(obj!(bundle(), bundlePath)) != SETTINGS_PATH {
+        return;
+    }
+    let current = obj!(class!(NSRunningApplication), currentApplication);
+    let started = obj!(current, launchDate);
+    if started.is_null() {
+        return;
+    }
+    let all =
+        obj!(class!(NSRunningApplication),runningApplicationsWithBundleIdentifier:ns(SETTINGS_ID));
+    for app in items(all) {
+        let date = obj!(app, launchDate);
+        let url = obj!(app, bundleURL);
+        if !date.is_null()
+            && int!(date,compare:started) < 0
+            && !url.is_null()
+            && text(obj!(url, path)) == SETTINGS_PATH
+        {
+            // A normal quit request only. Never stop the typing process.
+            let _ = yes!(app, terminate);
+        }
+    }
+}
 impl Settings {
     fn changed(&self) {
         notify();
@@ -182,6 +230,7 @@ impl Settings {
         }
         // Publish the disabled source before Settings snapshots the list.
         // Only the user's Add action requests permission.
+        self.adding.set(true);
         keyboards::register();
         self.keyboard_settings();
         self.registration
@@ -224,10 +273,11 @@ impl Settings {
     // Some TIS clients retain the old list. Reopen only Rustype Settings
     // once per request. A check never silently requests new access.
     fn reopen_for_check(&self, repair: bool) -> bool {
-        self.reopen(if repair {
-            "--check-repair"
-        } else {
-            "--check-setup"
+        self.reopen(match (repair, self.adding.get()) {
+            (true, true) => "--check-added-repair",
+            (false, true) => "--check-added-setup",
+            (true, false) => "--check-repair",
+            (false, false) => "--check-setup",
         })
     }
     fn reopen(&self, mode: &str) -> bool {
@@ -259,6 +309,7 @@ impl Settings {
         // The system pane may finish opening after the alert appears.
         set!(obj!(prompt,window),setLevel:3isize);
         if int!(prompt, runModal) != 1001 {
+            self.adding.set(false);
             if repair {
                 set!(application(),terminate:NIL);
             } else {
@@ -270,6 +321,7 @@ impl Settings {
             return;
         }
         // A client that registered an upgraded bundle may still hold its old URL.
+        self.adding.set(true);
         keyboards::register();
         self.start_host();
         let mode = if repair {
@@ -349,22 +401,21 @@ impl Settings {
         if !self.awaiting_approval.get() {
             return;
         }
-        if keyboards::enabled() {
-            self.registration.cancel();
-            self.awaiting_approval.set(false);
-            self.check_input(self.repair.get(), 0, false);
-            return;
-        }
         // Some TIS clients retain the previous list. Bound automatic helper
         // launches, but always recheck on a user request or return to the app.
         let n = self.checks.get();
-        if (explicit || (n <= 100 && n.is_multiple_of(5)))
+        let local = keyboards::enabled();
+        if (explicit || (local && n <= 3) || (n <= 100 && n.is_multiple_of(5)))
             && keyboards::fresh_input_check("--input-enabled")
-            && self.reopen_for_check(self.repair.get())
         {
-            self.registration.cancel();
-            self.awaiting_approval.set(false);
-            return;
+            if local || self.reopen_for_check(self.repair.get()) {
+                self.registration.cancel();
+                self.awaiting_approval.set(false);
+                if local {
+                    self.check_input(self.repair.get(), 0, false);
+                }
+                return;
+            }
         }
         if explicit {
             keyboards::register();
@@ -405,15 +456,40 @@ impl Settings {
                 self.repair.set(repair);
                 self.await_approval(false);
             }
-        } else if repair {
-            set!(application(),terminate:NIL);
         } else {
+            if self.adding.replace(false) && keyboards::apple_pinyin_present() {
+                self.offer_pinyin_removal();
+            }
+            if repair {
+                set!(application(),terminate:NIL);
+                return;
+            }
             self.prepare();
             self.missing_input.set(false);
             self.show();
             self.selected.set(keyboards::select());
             self.draw();
             let _ = yes!(self.window,makeFirstResponder:self.practice.get());
+        }
+    }
+    fn offer_pinyin_removal(&self) {
+        set!(self.window,orderOut:NIL);
+        set!(application(),activateIgnoringOtherApps:YES);
+        let dialog = alert(
+            "Remove Apple Pinyin from the input menu?",
+            "Rustype is enabled. You can keep both keyboards or remove Pinyin – Simplified for this account. You can add it back in Keyboard Settings.",
+        );
+        let _ = obj!(dialog,addButtonWithTitle:label("Keep both"));
+        let _ = obj!(dialog,addButtonWithTitle:label("Remove Apple Pinyin"));
+        if int!(dialog, runModal) == 1001
+            && !(keyboards::fresh_input_check("--input-enabled")
+                && keyboards::select()
+                && keyboards::change(keyboards::PINYIN, false))
+        {
+            say(
+                "Couldn’t verify Apple Pinyin removal",
+                "Check the input menu in Keyboard Settings. You can continue using Rustype.",
+            );
         }
     }
     fn pack_changed(&self, id: &str, added: bool) {
@@ -793,7 +869,16 @@ impl Settings {
         if self.busy.replace(true) {
             return;
         }
+        let current = installed_version();
         let next = self.expected.borrow().clone();
+        if next
+            .as_ref()
+            .is_some_and(|item| !policy::newer(&item.version, &current))
+        {
+            self.busy.set(false);
+            self.up_to_date();
+            return;
+        }
         self.failure.set(false);
         self.success.set(false);
         self.status.replace(
@@ -817,7 +902,6 @@ impl Settings {
         }
         self.draw();
         let pin = resource("publisher", "der");
-        let current = version();
         queue::background(0, move || {
             let result = if let Some(item) = next {
                 release::download(&item, &progress, false).map(|p| (None, Some(p)))
@@ -829,6 +913,11 @@ impl Settings {
                     s.watch.cancel();
                     s.busy.set(false);
                     s.expected.take();
+                    if installed_version() != current {
+                        // Discard downloads and check results for a replaced install.
+                        s.update();
+                        return;
+                    }
                     let message = match result {
                         Err(e) => {
                             s.failure.set(true);
@@ -862,6 +951,13 @@ impl Settings {
             })
         })
     }
+    fn up_to_date(&self) {
+        self.expected.take();
+        self.failure.set(false);
+        self.success.set(true);
+        self.status.replace("You're up to date.".into());
+        self.draw()
+    }
 }
 fn transfer(lib: &str, path: &str, op: u32, values: &mut [i32]) -> bool {
     let (Ok(lib), Ok(path)) = (CString::new(lib), CString::new(path)) else {
@@ -889,17 +985,30 @@ unsafe extern "C" {}
 extern "C-unwind" fn launched(_: Id, _: Sel, _: Id) {
     with(|s| {
         let arg = std::env::args().nth(1).unwrap_or_default();
+        // Refresh the menu resource URL even if the keyboard was already
+        // enabled before an upgrade. Registration does not change selection.
+        if matches!(arg.as_str(), "--post-install" | "--post-update") {
+            retire_previous_settings();
+            if keyboards::enabled() {
+                keyboards::register();
+            }
+        }
         if arg == "--post-update" {
             queue::main_thread(|| with(Settings::after_update));
             return;
         }
         if matches!(arg.as_str(), "--approve-input" | "--approve-repair") {
+            s.adding.set(true);
             s.repair.set(arg == "--approve-repair");
             queue::main_thread(|| with(Settings::request_input));
             return;
         }
-        if matches!(arg.as_str(), "--check-repair" | "--check-setup") {
-            let repair = arg == "--check-repair";
+        if matches!(
+            arg.as_str(),
+            "--check-repair" | "--check-setup" | "--check-added-repair" | "--check-added-setup"
+        ) {
+            s.adding.set(arg.starts_with("--check-added-"));
+            let repair = arg.ends_with("-repair");
             queue::main_thread(move || with(|s| s.check_input(repair, 0, false)));
             return;
         }
@@ -920,6 +1029,13 @@ extern "C-unwind" fn became_active(_: Id, _: Sel, _: Id) {
         if s.awaiting_approval.get() {
             s.checks.set(0);
             queue::main_thread(|| with(|s| s.check_approval(false)));
+        } else if !s.busy.get()
+            && s.expected
+                .borrow()
+                .as_ref()
+                .is_some_and(|item| !policy::newer(&item.version, &installed_version()))
+        {
+            s.up_to_date();
         }
     })
 }

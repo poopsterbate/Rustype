@@ -350,9 +350,13 @@ fn eligible(item: Id) -> Option<(String, String)> {
 }
 pub fn others() -> BTreeMap<String, String> {
     let list = sources(None);
-    items(list.0).into_iter().filter_map(eligible).collect()
+    items(list.0)
+        .into_iter()
+        .filter_map(eligible)
+        .filter(|(id, _)| id != PINYIN)
+        .collect()
 }
-const PINYIN: &str = "com.apple.inputmethod.SCIM.ITABC";
+pub const PINYIN: &str = "com.apple.inputmethod.SCIM.ITABC";
 const SCIM: &str = "com.apple.inputmethod.SCIM";
 // Distinguish query results from a normal or failed application exit.
 const ABSENT: i32 = 20;
@@ -413,6 +417,9 @@ fn set_enabled(item: Id, restore: bool) -> bool {
 }
 pub fn apple_pinyin_missing() -> bool {
     fresh_state(PINYIN) == Some(ABSENT)
+}
+pub fn apple_pinyin_present() -> bool {
+    matches!(fresh_state(PINYIN), Some(PRESENT | ONLY_MODE))
 }
 // Uninstall only restores the native input method after administrator
 // approval and file removal. At that point the Settings executable is gone,
@@ -489,6 +496,8 @@ pub fn verify_apple_pinyin() {
     assert_eq!(fresh_state(SCIM), Some(ABSENT));
     assert!(apple_pinyin_missing());
     assert!(change(PINYIN, true), "add Apple Pinyin");
+    assert!(apple_pinyin_present());
+    assert!(!others().contains_key(PINYIN));
     assert!(!apple_pinyin_missing());
     assert_eq!(fresh_state(PINYIN), Some(ONLY_MODE));
     assert!(change(PINYIN, false), "remove sole Apple Pinyin");

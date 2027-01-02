@@ -4,6 +4,12 @@ Setup	安装	安裝
 Rustype Setup	安装 Rustype	安裝 Rustype
 Uninstall Rustype	卸载 Rustype	解除安裝 Rustype
 Restore Apple Pinyin for this account	为当前账户恢复苹果「简体拼音」	為目前帳號恢復 Apple「簡體拼音」
+Remove Apple Pinyin from the input menu?	要从输入法菜单移除苹果「简体拼音」吗？	要從輸入法選單移除 Apple「簡體拼音」嗎？
+Rustype is enabled. You can keep both keyboards or remove Pinyin – Simplified for this account. You can add it back in Keyboard Settings.	Rustype 已启用。你可以同时保留两种输入法，也可以仅为当前账户移除「简体拼音」。以后可在「键盘」设置中重新添加。	Rustype 已啟用。你可以同時保留兩種輸入法，也可以只為目前帳號移除「簡體拼音」。之後可在「鍵盤」設定中重新加入。
+Keep both	全部保留	全部保留
+Remove Apple Pinyin	移除简体拼音	移除簡體拼音
+Couldn’t verify Apple Pinyin removal	未能确认是否已移除简体拼音	無法確認是否已移除簡體拼音
+Check the input menu in Keyboard Settings. You can continue using Rustype.	请在「键盘」设置中检查输入法列表。你可以继续使用 Rustype。	請在「鍵盤」設定中檢查輸入法列表。你可以繼續使用 Rustype。
 Apple Pinyin is available again. Your preferences and learned words were kept.	已恢复苹果「简体拼音」。偏好设置和选词记录已保留。	已恢復 Apple「簡體拼音」。偏好設定和選字記錄已保留。
 Couldn’t confirm Apple Pinyin. Add Pinyin – Simplified in Keyboard → Text Input → Edit → +.	未能确认苹果「简体拼音」是否已恢复。请在「键盘 → 文字输入 → 编辑 → +」中添加「简体拼音」。	無法確認 Apple「簡體拼音」是否已恢復。請在「鍵盤 → 文字輸入 → 編輯 → +」中加入「簡體拼音」。
 Remove Rustype and its updater for everyone on this Mac? Finish typing first. Rustype will switch keyboards if needed. Preferences and learned words will be kept.	要为这台 Mac 上的所有用户卸载 Rustype 和更新程序吗？请先完成输入。必要时会自动切换输入法。偏好设置和选词记录会保留。	要為這台 Mac 上的所有使用者解除安裝 Rustype 和更新程式嗎？請先完成輸入。必要時會自動切換輸入法。偏好設定和選字記錄會保留。

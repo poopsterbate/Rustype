@@ -238,9 +238,13 @@ fn main() {
         assert!(!file("_CodeSignature/CodeResources").1.is_empty());
         slices(file(&format!("MacOS/{exe}")), &[]);
         if exe == "Rustype" {
-            assert_eq!(value(&meta, "tsInputMethodIconFileKey"), "Menu.tiff");
-            assert_eq!(value(&meta, "tsInputMethodPaletteIconFileKey"), "Menu.tiff");
-            assert!(!file("Resources/Menu.tiff").1.is_empty());
+            for key in [
+                "tsInputMethodIconFileKey",
+                "tsInputMethodPaletteIconFileKey",
+            ] {
+                assert_eq!(value(&meta, key), "RustypeColor.tiff");
+            }
+            assert!(!file("Resources/RustypeColor.tiff").1.is_empty());
             assert!(meta.descendants().any(|n| {
                 n.has_tag_name("key")
                     && n.text() == Some("tsInputMethodIsTemplate")

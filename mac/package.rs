@@ -51,10 +51,10 @@ fn artwork(work: &Path) -> io::Result<()> {
         "tiff",
         "-s",
         "dpiWidth",
-        "144",
+        "128",
         "-s",
         "dpiHeight",
-        "144",
+        "128",
         work.join("Menu.png"),
         "--out",
         work.join("Menu.tiff")

@@ -151,7 +151,10 @@ certificate. Updates have a separate signature checked by Rustype Settings.
    Click **Add Rustype** and choose **Allow** if macOS asks. If there is
    no permission dialog, click **Edit** next to Input Sources, click **+**,
    search for **Rustype**, select **Rustype 全拼** and click **Add**.
-4. Quick setup opens once macOS enables the keyboard. Try `nihao` and
+4. Once Rustype is enabled, if Apple Pinyin is present, choose **Keep both**
+   or **Remove Apple Pinyin** before Quick setup. Removal only affects
+   Pinyin – Simplified in this account. You can add it back in Keyboard Settings.
+   When Quick setup opens, try `nihao` and
    **Space** for **你好**. If the guide is still visible, click **Check again**.
    To retry after cancelling, open **Rustype Settings → About → Quick setup**.
 5. **After an automatic update**, Rustype checks the signed-in user's
@@ -159,9 +162,8 @@ certificate. Updates have a separate signature checked by Rustype Settings.
    whether to add it. If it is already enabled, no prompt appears.
 6. **Reinstalling?** Run the package without uninstalling. If Rustype is
    already enabled, you can keep using your current keyboard.
-7. **Other Pinyin keyboards** is optional. With Rustype selected, choose
-   **Remove** beside Apple Pinyin to take it off your input menu. Choose
-   **Add back** on the same page to restore it. Wubi and other modes stay available.
+7. **Other Pinyin keyboards** only appears for additional Pinyin keyboards.
+   Use **Remove** or **Add back** for those keyboards. Wubi stays available.
 
 Mac Settings uses the same sidebar as Windows. Select **Appearance** to
 preview candidate size, spacing and accent color. Click **RGB** to use
@@ -423,10 +425,10 @@ Windows 检测到其他中文键盘或输入法时，会在「翻译」后显示
 1. [下载 Rustype macOS 版](https://github.com/poopsterbate/Rustype/releases/latest/download/Rustype.pkg)，打开 `Rustype.pkg`。支持搭载 Apple 芯片或 Intel 处理器的 Mac，需要 macOS 13 或更高版本。
 2. **若提示「未打开 Rustype.pkg」，且 Apple 无法验证安装包**，点 **完成** 保留文件。此安装包尚无 Apple 开发者 ID 签名，也未经 Apple 公证。确认下载来源可信后，打开 **系统设置 → 隐私与安全性**，向下滚动到 **安全性**，在 `Rustype.pkg` 旁点击 **仍要打开**，再点 **打开**。如果找不到按钮，请先尝试重新打开安装包。如果系统明确提示文件已损坏或包含恶意软件，请停止安装。[Apple 官方说明](https://support.apple.com/zh-cn/102445)
 3. 请登录要使用 Rustype 的账户后打开安装包。如果尚未启用 Rustype，会先打开「键盘」设置。点击 **添加 Rustype**，如果 macOS 询问是否允许，请点击 **允许**。若没有弹窗，请点击「输入法」旁的 **编辑**，点击 **+**，搜索 **Rustype**，选择 **Rustype 全拼** 并点击 **添加**。
-4. 启用后会自动打开快速设置。输入 `nihao`，按空格试打「你好」。如果仍显示键盘引导窗口，请点击 **重新检查**。取消后可从 **Rustype 设置 → 关于 → 快速设置** 重试。
+4. 启用 Rustype 后，如果已启用苹果「简体拼音」，会先询问要**全部保留**还是**移除简体拼音**。移除仅影响当前账户，以后可在「键盘」设置中重新添加。快速设置打开后，输入 `nihao`，按空格试打「你好」。如果仍显示键盘引导窗口，请点击 **重新检查**。取消后可从 **Rustype 设置 → 关于 → 快速设置** 重试。
 5. **自动更新后**，Rustype 会检查当前登录账户已启用的输入法。如果缺少 Rustype，每个版本只会询问一次是否添加。已启用时不会弹窗。
 6. **重新安装**时，直接打开安装包即可，无需先卸载。如果已启用 Rustype，现有输入法选择会保留。
-7. **其他拼音输入法** 为可选步骤。切换到 Rustype 后，点击「简体拼音」旁的 **移除** 即可将其从输入法菜单中移除。在同一页面点击 **重新添加** 可恢复。五笔等其他输入法会保留。
+7. 仅在还有其他拼音输入法时才会显示**其他拼音输入法**步骤，可选择**移除**或**重新添加**这些输入法。五笔会保留。
 
 Mac 版设置与 Windows 版采用相同的侧栏布局。点击「外观」可实时预览候选字大小、字距和主题色。点击 **RGB** 可打开 Mac 系统调色板。「恢复默认设置」可重置外观和输入选项，保留选词记录和更新设置。
 

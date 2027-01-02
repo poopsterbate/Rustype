@@ -5,6 +5,9 @@ mod signed;
 #[allow(unused_imports)]
 pub use signed::{Release, version};
 pub const PLATFORM: &str = "Rustype-Mac-1";
+pub fn newer(offered: &str, installed: &str) -> bool {
+    matches!((version(offered), version(installed)), (Some(a), Some(b)) if a > b)
+}
 pub fn typing_id(id: &str) -> bool {
     id.len() == 24
         && id
@@ -145,6 +148,10 @@ mod tests {
             assert!(parse(&s).is_none())
         }
         assert!(version("1.10.1") > version("1.9.9"));
+        assert!(newer("1.5.7", "1.5.6"));
+        assert!(!newer("1.5.6", "1.5.6"));
+        assert!(!newer("1.5.5", "1.5.6"));
+        assert!(!newer("1.5.7", "unknown"));
         assert!(typing_id("000000000000000000000001"));
         assert!(!typing_id("00000000000000000000000/"));
     }

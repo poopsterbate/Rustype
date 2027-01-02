@@ -50,10 +50,10 @@
 		<string>zh-Hant</string>
 	</array>
 	<key>tsInputMethodIconFileKey</key>
-	<string>Menu.tiff</string>
+	<string>RustypeColor.tiff</string>
 	<key>tsInputMethodIsTemplate</key>
 	<false/>
 	<key>tsInputMethodPaletteIconFileKey</key>
-	<string>Menu.tiff</string>
+	<string>RustypeColor.tiff</string>
 </dict>
 </plist>

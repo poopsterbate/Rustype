@@ -5,7 +5,7 @@ use crate::{
     pages::{self, Kind as Row, languages},
     prefs::*,
     release,
-    settings::{Action, Action::*, Settings, processes},
+    settings::{Action, Action::*, Settings, installed_version, processes},
     style::{Kind::*, *},
 };
 // NSTextAlignment swaps Center and Right between Apple silicon and Intel.
@@ -412,7 +412,7 @@ impl Settings {
         );
         line(
             p,
-            &format!("Rustype   {}", version()),
+            &format!("Rustype   {}", installed_version()),
             21.,
             619.,
             150.,
@@ -772,7 +772,7 @@ impl Settings {
         );
         line(
             p,
-            &format!("{}    {}", tr("Installed version"), version()),
+            &format!("{}    {}", tr("Installed version"), installed_version()),
             20.,
             207.,
             236.,
@@ -861,7 +861,7 @@ impl Settings {
             detail(),
         );
         panel(p, 445., 105., 81., 30., alpha(action(), 0.1), 6., NIL);
-        set!(line(p,&format!("v{}",version()),445.,112.,81.,20.,13.,true,action()),setAlignment:CENTER);
+        set!(line(p,&format!("v{}",installed_version()),445.,112.,81.,20.,13.,true,action()),setAlignment:CENTER);
         line(p, "Privacy policy", 0., 185., 500., 25., 18., true, ink());
         panel(p, 0., 220., 546., 300., surface(), 12., border());
         for (title, y) in [
