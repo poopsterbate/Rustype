@@ -86,6 +86,8 @@ jobs:
           print("Missing account prompt")
           exit(1)
           END
+          open -g 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension'
+          sleep 7
           xcrun swift "$RUNNER_TEMP/consent.swift"
           sleep 7
           "$cli" --input-discovered
