@@ -53,7 +53,9 @@ jobs:
           T="$RUNNER_TEMP/tis"
           "$T" list
           mode=com.apple.inputmethod.SCIM.ITABC
-          for a in "add $mode" "add com.apple.inputmethod.SCIM" "add $mode" "remove $mode" "add $mode" "remove $mode"; do
+          parent=com.apple.inputmethod.SCIM
+          b=$parent.WBX
+          for a in "add $parent" "add $mode" "add $b" "remove $mode" "add $mode" "remove $b" "remove $mode" "remove $parent" "add $parent" "add $mode"; do
             "$T" $a
             sleep 2
             "$T" check
